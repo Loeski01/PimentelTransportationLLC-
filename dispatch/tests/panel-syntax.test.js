@@ -46,9 +46,10 @@ test('welcome sign uses passenger surname and company branding',()=>{
  const html=fs.readFileSync(path.join(__dirname,'..','private-panel.html'),'utf8');
  assert.match(html,/Cartel de bienvenida/);
  assert.match(html,/background:black;color:white/);
- assert.match(html,/PIMENTEL TRANSPORTATION/);
+ assert.match(html,/logo.alt='Pimentel Transportation LLC'/);
+ assert.match(html,/logo.src=new URL\('\/welcome-logo\.png'/);
  assert.match(html,/t\.passenger_surname\.toUpperCase\(\)/);
- assert.match(html,/brand\.style\.cssText='color:#edc652;font-size:clamp\(32px,7vw,90px\)/);
+ assert.match(html,/viewport.content='width=device-width,initial-scale=1'/);
  assert.match(html,/close\.onclick=\(\)=>w\.close\(\)/);
 });
 
