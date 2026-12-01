@@ -1,6 +1,6 @@
 'use strict';
 
-const fleetGalleries = document.querySelectorAll('#suburban-2027-gallery, #comfort-gallery');
+const fleetGalleries = document.querySelectorAll('#suburban-2027-gallery, #escalade-gallery, #comfort-gallery');
 if (fleetGalleries.length && typeof HTMLDialogElement !== 'undefined' &&
     typeof HTMLDialogElement.prototype.showModal === 'function') {
   const dialog = document.createElement('dialog');
