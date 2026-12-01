@@ -124,6 +124,27 @@ function airportPickup(address, location) {
   return /\b(logan|airport|aeropuerto|bos international|boston logan|manchester.boston regional|boston airport|tf green|t\. ?f\. ?green|bradley international|pvd airport)\b/i.test(value);
 }
 
+// FAA Logan airport reference point, used for the promotion's straight-line radius.
+const LOGAN_REFERENCE = {lat: 42.36294444, lon: -71.00638889};
+const LOGAN_PROMOTION_RADIUS_MILES = 6;
+
+function loganAirportEndpoint(address, location) {
+  const airportName = /\b(?:logan(?: international)? (?:airport|aeropuerto)|aeropuerto(?: internacional)? (?:de )?(?:boston )?logan|boston logan|(?:bos|kbos) (?:international )?airport|logan terminal [a-e])\b/i;
+  return /^(?:bos|kbos)$/i.test(address.trim()) ||
+    airportName.test(address) || airportName.test(location.display_name);
+}
+
+function insideLoganPromotionRadius(location) {
+  const radians = degrees => degrees * Math.PI / 180;
+  const latitude = radians(Number(location.lat));
+  const referenceLatitude = radians(LOGAN_REFERENCE.lat);
+  const longitudeDelta = radians(Number(location.lon) - LOGAN_REFERENCE.lon);
+  const halfChord = Math.sin((latitude - referenceLatitude) / 2) ** 2 +
+    Math.cos(latitude) * Math.cos(referenceLatitude) * Math.sin(longitudeDelta / 2) ** 2;
+  const distanceMiles = 3958.7613 * 2 * Math.asin(Math.min(1, Math.sqrt(halfChord)));
+  return distanceMiles <= LOGAN_PROMOTION_RADIUS_MILES;
+}
+
 const SERVICE_RATES = Object.freeze({
   luxury: {base:35, mile:3.5, minute:0.5, minimum:65, hourly:95},
   comfort: {base:30, mile:2.75, minute:0.35, minimum:55, hourly:75}
@@ -153,7 +174,13 @@ async function calculateFare(from, to, tier = 'luxury') {
     amount: Math.round(Math.max(rates.minimum, transportFare + airportFee) * 100), currency: "usd" };
   if (quoteCache.size >= 500) quoteCache.delete(quoteCache.keys().next().value);
   const transportOnlyCents = Math.round(Math.max(rates.minimum, transportFare) * 100);
-  Object.defineProperty(quote, "transportOnlyCents", {value: transportOnlyCents});
+  Object.defineProperties(quote, {
+    transportOnlyCents: {value: transportOnlyCents},
+    loganLocalTransfer: {value:
+      (loganAirportEndpoint(from, a) && insideLoganPromotionRadius(b)) ||
+      (loganAirportEndpoint(to, b) && insideLoganPromotionRadius(a))
+    }
+  });
   quoteCache.set(key, { value: quote, expires: Date.now() + 300000 });
   return quote;
 }
@@ -179,7 +206,7 @@ function regularSavings(cents, enabled) {
 
 async function calculateRegularFare(from, to, tier) {
   const [fare, enabled] = await Promise.all([calculateFare(from, to, tier), regularDiscountEnabled()]);
-  const discountCents = regularSavings(fare.amount, enabled);
+  const discountCents = regularSavings(fare.amount, enabled && !fare.loganLocalTransfer);
   return {...fare, originalFareCents:fare.amount, discountCents, amount:fare.amount - discountCents};
 }
 

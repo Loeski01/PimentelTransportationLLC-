@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
-function route({mailFails=false,intakeFails=false,promotion=false}={}){
+function route({mailFails=false,intakeFails=false,promotion=false,locations=[]}={}){
  const routes={};const app={use(){},get(){},post(path,fn){routes[path]=fn},listen(){}};const express=()=>app;express.json=()=>()=>{};
  let forwarded,mailCalls=0,mapCalls=0;
  const context=vm.createContext({console:{log(){},error(){}},process:{env:{BREVO_API_KEY:'test',BREVO_SENDER_EMAIL:'sender@example.com',BOOKING_DISPATCH_PRODUCTION_ENABLED:'true',BOOKING_SERVICE_SECRET:'x'.repeat(40),BOOKING_DISPATCH_URL:'https://dispatch.onrender.com/booking/intake'}},URL,AbortSignal,AbortController,setTimeout,clearTimeout,Buffer,
@@ -8,7 +8,7 @@ function route({mailFails=false,intakeFails=false,promotion=false}={}){
   fetch:async url=>{
    if(String(url).endsWith('/dispatch/website-promotion'))return {ok:true,json:async()=>({enabled:promotion})};
    if(String(url).includes('brevo.com')){mailCalls++;return {ok:!mailFails,status:503,json:async()=>({messageId:'test'})}}
-   mapCalls++;return {ok:true,json:async()=>mapCalls<=2?[{lat:'42',lon:'-71',display_name:'Boston'}]:{code:'Ok',routes:[{distance:16093.44,duration:1200}]}};
+   mapCalls++;return {ok:true,json:async()=>mapCalls<=2?[locations[mapCalls-1]??{lat:'42',lon:'-71',display_name:'Boston'}]:{code:'Ok',routes:[{distance:16093.44,duration:1200}]}};
   }
  });
  vm.runInContext(fs.readFileSync('server.js','utf8'),context);
@@ -35,4 +35,23 @@ test('regular booking applies the current promotion and rejects stale prices',as
  const stale=route({promotion:true});
  assert.equal((await stale.call()).status,409);
  assert.equal(stale.forwarded,undefined);
+});
+
+test('Logan radius excludes local one-way bookings in both directions',async()=>{
+ const airport={lat:'42.3656',lon:'-71.0096',display_name:'Boston Logan International Airport'};
+ const near={lat:'42.35',lon:'-71.07',display_name:'Boston'};
+ const far={lat:'42.49',lon:'-71.15',display_name:'Woburn'};
+ const cases=[
+  ['Boston Logan International Airport','Boston',[airport,near],9000],
+  ['Boston','Boston Logan International Airport',[near,airport],8000],
+  ['Boston Logan International Airport','Woburn',[airport,far],8100],
+  ['Woburn','Boston Logan International Airport',[far,airport],7200],
+  ['Logan Street, Boston','Boston',[near,near],8100]
+ ];
+ for(const [from,to,locations,expectedFareCents] of cases){
+  const h=route({promotion:true,locations});
+  const r=await h.call({from,to,expectedFareCents});
+  assert.equal(r.status,200,from+' to '+to);
+  assert.equal(h.forwarded.fareCents,expectedFareCents);
+ }
 });
