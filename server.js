@@ -128,6 +128,23 @@ function airportPickup(address, location) {
 const LOGAN_REFERENCE = {lat: 42.36294444, lon: -71.00638889};
 const LOGAN_PROMOTION_RADIUS_MILES = 6;
 
+const {ring: loganAirportBoundary} = require("./booking/logan-airport-boundary.json");
+
+function insideLoganAirport(location) {
+  const lat = Number(location.lat);
+  const lon = Number(location.lon);
+  let inside = false;
+  for (let i = 1; i < loganAirportBoundary.length; i++) {
+    const [west, south] = loganAirportBoundary[i - 1];
+    const [east, north] = loganAirportBoundary[i];
+    if ((south > lat) !== (north > lat) &&
+        lon < west + (east - west) * (lat - south) / (north - south)) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
 function loganAirportEndpoint(address, location) {
   const airportName = /\b(?:logan(?: international)? (?:airport|aeropuerto)|aeropuerto(?: internacional)? (?:de )?(?:boston )?logan|boston logan|(?:bos|kbos) (?:international )?airport|logan terminal [a-e])\b/i;
   const loganStreetAddress = /^1\s+harborside\s+(?:dr\.?|drive)(?=[,\s]|$)/i;
@@ -135,7 +152,7 @@ function loganAirportEndpoint(address, location) {
     /\b(?:boston|02128)\b/i.test(value);
   return isLoganStreetAddress(address) || isLoganStreetAddress(location.display_name || '') ||
     /^(?:bos|kbos)$/i.test(address.trim()) ||
-    airportName.test(address) || airportName.test(location.display_name);
+    airportName.test(address) || airportName.test(location.display_name) || insideLoganAirport(location);
 }
 
 function insideLoganPromotionRadius(location) {

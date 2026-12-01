@@ -4,7 +4,7 @@ function route({mailFails=false,intakeFails=false,promotion=false,locations=[]}=
  const routes={};const app={use(){},get(){},post(path,fn){routes[path]=fn},listen(){}};const express=()=>app;express.json=()=>()=>{};
  let forwarded,mailCalls=0,mapCalls=0;
  const context=vm.createContext({console:{log(){},error(){}},process:{env:{BREVO_API_KEY:'test',BREVO_SENDER_EMAIL:'sender@example.com',BOOKING_DISPATCH_PRODUCTION_ENABLED:'true',BOOKING_SERVICE_SECRET:'x'.repeat(40),BOOKING_DISPATCH_URL:'https://dispatch.onrender.com/booking/intake'}},URL,AbortSignal,AbortController,setTimeout,clearTimeout,Buffer,
-  require(name){if(name==='express')return express;if(name==='stripe')return function(){};if(name==='node:crypto')return require(name);if(name==='node:timers/promises')return {setTimeout:async()=>{}};if(name==='./booking/production-dispatch-sender')return {createProductionDispatchSender:()=>async b=>{forwarded=b;if(intakeFails)throw Error('intake failed');return {stored:true,reference:b.reference}}};throw Error('Unexpected dependency '+name)},
+  require(name){if(name==='express')return express;if(name==='stripe')return function(){};if(name==='node:crypto')return require(name);if(name==='./booking/logan-airport-boundary.json')return require('./logan-airport-boundary.json');if(name==='node:timers/promises')return {setTimeout:async()=>{}};if(name==='./booking/production-dispatch-sender')return {createProductionDispatchSender:()=>async b=>{forwarded=b;if(intakeFails)throw Error('intake failed');return {stored:true,reference:b.reference}}};throw Error('Unexpected dependency '+name)},
   fetch:async url=>{
    if(String(url).endsWith('/dispatch/website-promotion'))return {ok:true,json:async()=>({enabled:promotion})};
    if(String(url).includes('brevo.com')){mailCalls++;return {ok:!mailFails,status:503,json:async()=>({messageId:'test'})}}
@@ -49,6 +49,8 @@ test('Logan radius excludes local one-way bookings in both directions',async()=>
   ['Boston Logan International Airport','Woburn',[airport,far],8100],
   ['Woburn','Boston Logan International Airport',[far,airport],7200],
   [street,'Boston',[streetLocation,near],9000],
+  ['Terminal access road','Boston',[{...airport,display_name:'Terminal access road'},near],9000],
+  ['Boston','Terminal access road',[near,{...airport,display_name:'Terminal access road'}],8000],
   ['Boston',street,[near,streetLocation],8000],
   [street,'Woburn',[streetLocation,far],8100],
   ['11 Harborside Dr, Boston, MA, 02128','Boston',[near,near],7200],
