@@ -10,6 +10,21 @@ const validTripPhone = phone => !phone || /^\+[1-9][0-9]{7,14}$/.test(phone);
 function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms}) {
   if (!db || !requireAdmin || !requireDriver) throw new Error('Missing dispatch security dependencies');
   const router = express.Router();
+  router.get('/website-promotion',async(req,res,next)=>{
+    try {
+      const {rows}=await db.query('SELECT enabled FROM website_promotion WHERE singleton');
+      const enabled=rows[0]?.enabled ?? (process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true');
+      res.set('Cache-Control','no-store').json({enabled});
+    } catch(e){next(e)}
+  });
+  router.post('/admin/website-promotion',requireAdmin,async(req,res,next)=>{
+    const enabled=req.body?.enabled;
+    if(typeof enabled!=='boolean')return res.sendStatus(400);
+    try {
+      await db.query('INSERT INTO website_promotion(singleton,enabled) VALUES(TRUE,$1) ON CONFLICT(singleton) DO UPDATE SET enabled=EXCLUDED.enabled',[enabled]);
+      res.set('Cache-Control','no-store').json({enabled});
+    } catch(e){next(e)}
+  });
   // A trip update and its audit record must commit together.
   async function updateAndAudit(sql,params,actorRole,actorId,action){
     const client=await db.connect();
