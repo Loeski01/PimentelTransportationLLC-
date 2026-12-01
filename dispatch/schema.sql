@@ -44,3 +44,8 @@ CREATE TABLE IF NOT EXISTS dispatch_admin_notifications (
 CREATE INDEX IF NOT EXISTS dispatch_admin_notifications_unread_idx
  ON dispatch_admin_notifications(read_at,created_at DESC);
 -- No public permissions or row-level access are granted by this schema.
+
+CREATE TABLE IF NOT EXISTS website_promotion (
+  singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+  enabled BOOLEAN NOT NULL
+);

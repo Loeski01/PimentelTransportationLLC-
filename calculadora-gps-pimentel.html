@@ -106,7 +106,7 @@ document.documentElement.lang = siteLanguage;
 <section id="result" class="result" aria-live="polite">
 <h2><span data-es="Tarifa estimada">Estimated fare</span></h2>
 <div id="total" class="total"></div>
-<div id="roundTripBreakdown" hidden><div class="detail"><span><span data-es="Tarifa de ida">Outbound fare</span></span><span id="outboundFare"></span></div><div class="detail"><span><span data-es="Tarifa de regreso">Return fare</span></span><span id="returnFare"></span></div><div class="detail"><span><span data-es="Ahorro de ida y vuelta (10%)">Round-trip savings (10%)</span></span><span id="roundTripSavings"></span></div></div>
+<p id="regularSavings" hidden></p><div id="roundTripBreakdown" hidden><div class="detail"><span><span data-es="Tarifa de ida">Outbound fare</span></span><span id="outboundFare"></span></div><div class="detail"><span><span data-es="Tarifa de regreso">Return fare</span></span><span id="returnFare"></span></div><div class="detail"><span><span data-es="Ahorro de ida y vuelta (10%)">Round-trip savings (10%)</span></span><span id="roundTripSavings"></span></div></div>
 <div class="detail"><span><span data-es="Distancia">Distance</span></span><span id="distance"></span></div>
 <div class="detail"><span><span data-es="Tiempo estimado">Estimated duration</span></span><span id="duration"></span></div>
 <div class="detail"><span><span data-es="Tarifa base">Base fare</span></span><span id="base"></span></div>
@@ -344,6 +344,9 @@ $('calculate').addEventListener('click',async()=>{
     $('airportCost').textContent=usd(roundTrip?quote.roundTripData.extrasCents/100:airport);
     $('total').textContent=usd(total);
     $('roundTripBreakdown').hidden=!roundTrip;
+    $('regularSavings').hidden=roundTrip||!(quote.discountCents>0);
+    $('regularSavings').textContent=$('regularSavings').hidden?'':siteText("Original fare: ","Tarifa original: ")+usd(quote.originalFareCents/100)+
+      siteText(" · 10% savings: "," · Ahorro del 10%: ")+usd(quote.discountCents/100);
     if(roundTrip){$('outboundFare').textContent=usd(quote.roundTripData.outboundFareCents/100);$('returnFare').textContent=usd(quote.roundTripData.returnFareCents/100);$('roundTripSavings').textContent='−'+usd(quote.roundTripData.discountCents/100);}
     if($('from').value.trim()!==from||$('to').value.trim()!==to||tripTypeSelect.value!==(roundTrip?'round_trip':'one_way')||(roundTrip&&Object.entries(schedule).some(([key,value])=>$(key==='date'?'outboundDate':key==='time'?'outboundTime':key).value!==value))){
       showStatus(siteText("Trip details changed. Recalculate the fare.", "Las direcciones cambiaron. Vuelve a calcular la tarifa."),true);

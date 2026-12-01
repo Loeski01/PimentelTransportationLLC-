@@ -157,10 +157,36 @@ async function calculateFare(from, to, tier = 'luxury') {
   quoteCache.set(key, { value: quote, expires: Date.now() + 300000 });
   return quote;
 }
+async function regularDiscountEnabled() {
+  if (process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED !== "true" || !process.env.BOOKING_DISPATCH_URL) return false;
+  try {
+    const url = new URL("/dispatch/website-promotion", process.env.BOOKING_DISPATCH_URL);
+    const response = await fetch(url, {redirect:"error", signal:AbortSignal.timeout(3500)});
+    if (response.status === 404) return false;
+    if (response.ok) {
+      const {enabled} = await response.json();
+      if (typeof enabled === "boolean") return enabled;
+    }
+  } catch {
+    // Quote checks below prevent a stale price from reaching dispatch or Stripe.
+  }
+  throw new QuoteError(503, "PROMOTION_UNAVAILABLE", "No se pudo verificar la tarifa vigente. Inténtalo nuevamente.");
+}
+
+function regularSavings(cents, enabled) {
+  return enabled ? Math.round(cents / 10) : 0;
+}
+
+async function calculateRegularFare(from, to, tier) {
+  const [fare, enabled] = await Promise.all([calculateFare(from, to, tier), regularDiscountEnabled()]);
+  const discountCents = regularSavings(fare.amount, enabled);
+  return {...fare, originalFareCents:fare.amount, discountCents, amount:fare.amount - discountCents};
+}
+
 app.post("/api/quote", async (req, res) => {
   const { from, to, tier = 'luxury' } = req.body || {};
   if (!validAddresses(from, to)) return res.status(400).json({ code: "INVALID_ADDRESS", error: "Escribe las dos direcciones (máximo 200 caracteres cada una)." });
-  try { res.setHeader("Cache-Control", "no-store"); res.json(await calculateFare(from.trim(), to.trim(), tier)); }
+  try { res.setHeader("Cache-Control", "no-store"); res.json(await calculateRegularFare(from.trim(), to.trim(), tier)); }
   catch (error) { sendError(res, error); }
 });
 
@@ -299,7 +325,7 @@ app.post("/api/create-checkout-session", async (req, res) => {
     return res.status(400).json({ error: "Propina o datos de pago inválidos." });
   }
   try {
-    const { amount } = await calculateFare(from.trim(), to.trim(), tier);
+    const { amount } = await calculateRegularFare(from.trim(), to.trim(), tier);
     if (amount !== expectedFareCents) return res.status(409).json({ error: "La tarifa cambió. Vuelve a calcular y revisa el total antes de pagar." });
     const gratuity = tipPercent ? Math.round(amount * tipPercent / 100) : tipCents;
     if (paymentKind === "tip_only" && gratuity < 50) return res.status(400).json({ error: "Para pagar solo la propina, elige al menos $0.50." });
@@ -372,6 +398,12 @@ async function sendBookingEmail({to, subject, text, replyTo}) {
     clearTimeout(timeout);
   }
 }
+app.get("/api/website-promotion", async (req,res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {res.json({enabled:await regularDiscountEnabled()});}
+  catch(error){sendError(res,error);}
+});
+
 // Hourly requests use the same durable production dispatch intake as one-way bookings.
 // The existing dispatch schema stores the hourly metadata in special_instructions
 // until dedicated service-type columns and admin presentation are deployed.
@@ -386,8 +418,19 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  const tier=cleanHourly(b.tier||"luxury",20);
  const {calculateHourlyBooking}=require("./booking/hourly-pricing");
  let pricing;
- try{pricing=calculateHourlyBooking({hours:b.hours,tier,tipPercent:b.tipPercent,tipCents:b.tipCents});}
- catch{return res.status(400).json({error:"Invalid hourly duration, tier or tip."});}
+ try{
+  pricing=calculateHourlyBooking({hours:b.hours,tier,tipPercent:b.tipPercent,tipCents:b.tipCents});
+  const discountCents=regularSavings(pricing.fareCents,await regularDiscountEnabled());
+  const fareCents=pricing.fareCents-discountCents;
+  const tipCents=b.tipPercent?Math.round(fareCents*b.tipPercent/100):pricing.tipCents;
+  if((discountCents || b.expectedFareCents !== undefined) && b.expectedFareCents !== fareCents)
+   return res.status(409).json({code:"FARE_CHANGED",error:"The hourly fare changed. Review the new total before booking."});
+  pricing={...pricing,originalFareCents:pricing.fareCents,discountCents,fareCents,tipCents,totalCents:fareCents+tipCents};
+ }
+ catch(error){
+  if(error instanceof QuoteError)return sendError(res,error);
+  return res.status(400).json({error:"Invalid hourly duration, tier or tip."});
+ }
  if(!name||!phone||!emailPattern.test(email)||!from||!/^\d{4}-\d{2}-\d{2}$/.test(date)||
     !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!/^\d{1,2}$/.test(passengers)||
     Number(passengers)<1||Number(passengers)>30)
@@ -398,7 +441,7 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  const reference="PT-"+require("node:crypto").randomBytes(8).toString("hex").toUpperCase();
  const destination=itinerary||"Hourly chauffeur service — itinerary to be confirmed";
  const metadata=["SERVICE TYPE: HOURLY / SERVICIO POR HORAS","HOURS / HORAS: "+pricing.hours,
-   "RATE / TARIFA POR HORA: $"+(pricing.fareCents/pricing.hours/100).toFixed(2),
+   "RATE / TARIFA POR HORA: $"+(pricing.originalFareCents/pricing.hours/100).toFixed(2),
    "ITINERARY / ITINERARIO: "+(itinerary||"To be confirmed"),"NOT A ONE-WAY TRANSFER",
    "CUSTOMER DETAILS: "+details].join("\n");
  try{
@@ -460,7 +503,7 @@ app.post("/api/booking-request", async (req, res) => {
   try {
     if (quotePending && process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED !== "true")
       return res.status(503).json({error:"La recepción de cotizaciones no está disponible. Contacta a la compañía."});
-    const fare = quotePending ? {amount:null} : await calculateFare(from, to, tier);
+    const fare = quotePending ? {amount:null} : await calculateRegularFare(from, to, tier);
     if (!quotePending && fare.amount !== body.expectedFareCents) return res.status(409).json({ error: "La tarifa cambió. Calcula nuevamente antes de reservar." });
     const tip = quotePending && tipPercent ? 0 : tipPercent ? Math.round(fare.amount * tipPercent / 100) : tipCents;
     const dollars = cents => "$" + (cents / 100).toFixed(2);

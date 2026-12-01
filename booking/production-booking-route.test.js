@@ -1,11 +1,12 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
-function route({mailFails=false,intakeFails=false}={}){
+function route({mailFails=false,intakeFails=false,promotion=false}={}){
  const routes={};const app={use(){},get(){},post(path,fn){routes[path]=fn},listen(){}};const express=()=>app;express.json=()=>()=>{};
  let forwarded,mailCalls=0,mapCalls=0;
- const context=vm.createContext({console:{log(){},error(){}},process:{env:{BREVO_API_KEY:'test',BREVO_SENDER_EMAIL:'sender@example.com',BOOKING_DISPATCH_PRODUCTION_ENABLED:'true',BOOKING_SERVICE_SECRET:'x'.repeat(40),BOOKING_DISPATCH_URL:'https://dispatch.onrender.com/booking/intake'}},AbortSignal,AbortController,setTimeout,clearTimeout,Buffer,
+ const context=vm.createContext({console:{log(){},error(){}},process:{env:{BREVO_API_KEY:'test',BREVO_SENDER_EMAIL:'sender@example.com',BOOKING_DISPATCH_PRODUCTION_ENABLED:'true',BOOKING_SERVICE_SECRET:'x'.repeat(40),BOOKING_DISPATCH_URL:'https://dispatch.onrender.com/booking/intake'}},URL,AbortSignal,AbortController,setTimeout,clearTimeout,Buffer,
   require(name){if(name==='express')return express;if(name==='stripe')return function(){};if(name==='node:crypto')return require(name);if(name==='node:timers/promises')return {setTimeout:async()=>{}};if(name==='./booking/production-dispatch-sender')return {createProductionDispatchSender:()=>async b=>{forwarded=b;if(intakeFails)throw Error('intake failed');return {stored:true,reference:b.reference}}};throw Error('Unexpected dependency '+name)},
   fetch:async url=>{
+   if(String(url).endsWith('/dispatch/website-promotion'))return {ok:true,json:async()=>({enabled:promotion})};
    if(String(url).includes('brevo.com')){mailCalls++;return {ok:!mailFails,status:503,json:async()=>({messageId:'test'})}}
    mapCalls++;return {ok:true,json:async()=>mapCalls<=2?[{lat:'42',lon:'-71',display_name:'Boston'}]:{code:'Ok',routes:[{distance:16093.44,duration:1200}]}};
   }
@@ -24,3 +25,14 @@ test('unpriced request persists null fare without calling maps and preserves tip
  assert.equal(r.data.received,true);assert.equal(h.mailCalls,2);
 });
 test('unpriced intake failure sends no received notices',async()=>{const h=route({intakeFails:true});const r=await h.call({quotePending:true});assert.equal(r.status,502);assert.equal(h.mailCalls,0)});
+
+test('regular booking applies the current promotion and rejects stale prices',async()=>{
+ const active=route({promotion:true});
+ const accepted=await active.call({expectedFareCents:7200,tipPercent:10});
+ assert.equal(accepted.status,200);
+ assert.equal(active.forwarded.fareCents,7200);
+ assert.equal(active.forwarded.tipCents,720);
+ const stale=route({promotion:true});
+ assert.equal((await stale.call()).status,409);
+ assert.equal(stale.forwarded,undefined);
+});

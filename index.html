@@ -372,7 +372,7 @@ document.documentElement.lang = siteLanguage;
 <div id="quoteResult" hidden style="border:1px solid #d4af37;border-radius:10px;padding:16px;margin-top:15px;text-align:center">
 <h3><span data-es="Tarifa estimada">Estimated fare</span></h3>
 <p id="quoteTotal" style="font-size:24px;color:#fff;font-weight:bold;margin:5px"></p>
-<p id="quoteDetails"></p>
+<p id="quotePromotion" hidden></p><p id="quoteDetails"></p>
 <p style="font-size:13px"><span data-es="Estimado sin peajes, estacionamiento ni espera adicional. Sujeto a confirmación.">Estimate excludes tolls, parking and extra waiting. Subject to confirmation.</span></p>
 </div>
 <p id="grandTotal" aria-live="polite"></p><p id="hourlyTotal" aria-live="polite" hidden></p></div>
@@ -410,6 +410,9 @@ document.documentElement.lang = siteLanguage;
 const API='https://pimenteltransportationllc.onrender.com';
 const el=id=>document.getElementById(id);
 const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
+const promotionText=(original,discount)=>siteText("Original fare: ","Tarifa original: ")+money(original)+
+ siteText(" · 10% savings: "," · Ahorro del 10%: ")+money(discount);
+
 let quote=null;
 const selectedTier=()=>document.querySelector('input[name="tier"]:checked').value;
 const tierName=()=>selectedTier()==='comfort'?siteText("Comfort Private Ride", "Viaje privado Comfort"):siteText("Executive Black SUV", "SUV ejecutiva negra");
@@ -464,6 +467,8 @@ el('calcular').addEventListener('click',async()=>{
   if(el('serviceType').value==='hourly'||selectedTier()!==tier||el('origen').value.trim()!==from||el('destino').value.trim()!==to)throw new Error(siteText("Updating fare for the new addresses.", "Actualizando tarifa para las nuevas direcciones."));
   quote={from,to,tier,amount:data.amount};
   el('quoteTotal').textContent=money(data.amount);
+  el('quotePromotion').hidden=!(data.discountCents>0);
+  el('quotePromotion').textContent=data.discountCents>0?promotionText(data.originalFareCents,data.discountCents):'';
   el('quoteDetails').textContent=data.miles.toFixed(1)+siteText(" miles · ", " millas · ")+Math.round(data.minutes)+siteText(" minutes · Airport: $", " minutos · Aeropuerto: $")+Number(data.airportFee||0).toFixed(2);
   el('quoteResult').hidden=false;el('quoteStatus').textContent=siteText("Fare calculated. Complete your request.", "Tarifa calculada. Completa tu solicitud.");
   updateTotals();
@@ -579,14 +584,42 @@ el('unifiedForm').addEventListener('submit',async event=>{
   if(!hours.value.trim()||!Number.isFinite(h)||h<(selectedTier()==='comfort'?2:3)||!Number.isSafeInteger(Math.round(h*rate)))throw new Error(siteText("Minimum 3 hours for SUV or 2 for Comfort", "Mínimo 3 horas SUV o 2 Comfort."));
   return Math.round(h*rate);
  }
+ let hourlyPromotion=null;
+ let hourlyPromotionRequest;
  function refreshHourly(){
   if(type.value!=='hourly')return;
+  if(hourlyPromotion===null){
+   el('hourlyTotal').textContent=siteText("Checking hourly fare…","Consultando tarifa por horas…");
+   return;
+  }
   try{
-   const amount=hourlyAmount(),tip=tipData();
+   const original=hourlyAmount(),tip=tipData();
+   const discount=hourlyPromotion?Math.round(original/10):0;
+   const amount=original-discount;
    const gratuity=tip.tipPercent?Math.round(amount*tip.tipPercent/100):tip.tipCents;
-   el('hourlyTotal').innerHTML='<span class="final-total-detail">'+siteText("Service: ", "Servicio: ")+money(amount)+' · '+siteText("Tip: ", "Propina: ")+money(gratuity)+'</span><span class="final-total-label">'+siteText("Estimated total including tip", "Total estimado con propina")+'</span><strong class="final-total-amount">'+money(amount+gratuity)+'</strong>';
+   el('hourlyTotal').innerHTML='<span class="final-total-detail">'+(discount?promotionText(original,discount)+' · ':'')+siteText("Service: ", "Servicio: ")+money(amount)+' · '+siteText("Tip: ", "Propina: ")+money(gratuity)+'</span><span class="final-total-label">'+siteText("Estimated total including tip", "Total estimado con propina")+'</span><strong class="final-total-amount">'+money(amount+gratuity)+'</strong>';
   }catch(e){el('hourlyTotal').textContent=e.message;}
   el('envios').style.display='none';
+ }
+ async function loadHourlyPromotion(){
+  if(hourlyPromotionRequest)return hourlyPromotionRequest;
+  hourlyPromotion=null;
+  refreshHourly();
+  hourlyPromotionRequest=(async()=>{
+   try{
+    const response=await fetch(API+'/api/website-promotion',{signal:AbortSignal.timeout(8000)});
+    if(response.status===404){hourlyPromotion=false;return}
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(typeof data.enabled!=='boolean')throw Error();
+    hourlyPromotion=data.enabled;
+   }catch{
+    el('hourlyTotal').textContent=siteText("Hourly fare unavailable. Try again.","Tarifa por horas no disponible. Inténtalo nuevamente.");
+   }finally{
+    if(hourlyPromotion!==null)refreshHourly();
+   }
+  })();
+  try{await hourlyPromotionRequest}finally{hourlyPromotionRequest=null}
  }
  function changeService(){
   const hourly=type.value==='hourly';
@@ -598,16 +631,21 @@ el('unifiedForm').addEventListener('submit',async event=>{
   el('quoteStatus').textContent='';el('bookingStatus').textContent='';
   el('pago').hidden=hourly;paymentLabel.hidden=hourly;paymentNotice.hidden=hourly;
   el('submitBooking').textContent=hourly?siteText("SEND REQUEST", "ENVIAR SOLICITUD"):siteText("CONTINUE", "CONTINUAR");
-  el('envios').style.display='none';refreshHourly();
+  el('envios').style.display='none';if(hourly)loadHourlyPromotion();
  }
 
  window.sendHourlyRequest=async function(){
   const v=id=>el(id).value.trim();
   const btn=el('submitBooking');
-  let hoursValue,tip;
+  let hoursValue,tip,expectedFareCents;
   try{
    hoursValue=Number(v('hours'));
-   hourlyAmount();
+   if(hourlyPromotion===null){
+    await loadHourlyPromotion();
+    throw Error(siteText("Review the hourly fare and submit again.","Revisa la tarifa por horas y vuelve a enviar."));
+   }
+   const original=hourlyAmount();
+   expectedFareCents=original-(hourlyPromotion?Math.round(original/10):0);
    if(!Number.isFinite(hoursValue)||hoursValue*4!==Math.round(hoursValue*4))throw Error(siteText("Use quarter-hour increments.", "Usa incrementos de 15 minutos."));
    tip=tipData();
   }catch(e){el('bookingStatus').textContent=e.message;return;}
@@ -619,9 +657,14 @@ el('unifiedForm').addEventListener('submit',async event=>{
     method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
     body:JSON.stringify({name:v('nombre'),email:v('email'),phone:v('telefono'),
      from:v('origen'),itinerary:v('destino'),date:v('fecha'),time:v('hora'),
-     passengers:v('pasajeros'),details:v('detalles'),tier:selectedTier(),hours:hoursValue,...tip})
+     passengers:v('pasajeros'),details:v('detalles'),tier:selectedTier(),hours:hoursValue,expectedFareCents,...tip})
    });
    const data=await response.json();
+   if(response.status===409&&data.code==='FARE_CHANGED'){
+    await loadHourlyPromotion();
+    el('bookingStatus').textContent=siteText("The fare changed. Review the total and submit again.","La tarifa cambió. Revisa el total y vuelve a enviar.");
+    return;
+   }
    if(!response.ok||data.received!==true||!data.reference)throw Error(data.error||siteText("Dispatch receipt unverified.", "Recepción en despacho sin verificar."));
    el('envios').hidden=true;el('envios').style.display='none';
    el('bookingStatus').textContent=siteText("Request received: ", "Solicitud recibida: ")+data.reference+
