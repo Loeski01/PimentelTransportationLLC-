@@ -127,6 +127,18 @@ section>p{max-width:790px;margin:12px auto 28px;color:#cfc9be}
 .galeria img{width:100%;height:205px;border:0;border-radius:0;display:block;transition:transform .3s;object-fit:cover}
 .galeria figure:hover img{transform:scale(1.035)}
 .galeria figcaption{padding:9px 12px;font-size:12px;color:#e7d09b;text-align:left}
+#fleet .fleet-gallery-preview{grid-template-columns:repeat(2,minmax(0,1fr))}
+.fleet-gallery-preview figure:nth-child(n+3){display:none}
+.fleet-gallery-preview a{display:block}
+.fleet-gallery-preview a:focus-visible{outline:3px solid #edc652;outline-offset:-3px}
+.fleet-photo-dialog{width:min(880px,calc(100% - 24px));max-height:calc(100% - 24px);box-sizing:border-box;padding:12px;border:1px solid #d4af37;border-radius:12px;background:#151515;color:#fff}
+.fleet-photo-dialog::backdrop{background:#000c}
+.fleet-photo-dialog form{text-align:right;margin-bottom:8px}
+.fleet-photo-dialog img{display:block;width:100%;max-height:70dvh;object-fit:contain}
+.fleet-photo-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.fleet-photo-dialog button{min-height:44px;padding:6px 12px;color:#fff;background:#262626;border:1px solid #d4af37;border-radius:6px;font:inherit}
+.fleet-photo-dialog button:disabled{opacity:.45}
+
 #cotizar{background:linear-gradient(#0b0c0e,#181714)}
 #cotizar form{background:#1a1b1e;border:1px solid #62502b;box-shadow:0 20px 60px #0008;border-radius:12px;padding:clamp(20px,4vw,38px)}
 input,select,textarea{background:#f8f6f1;color:#171717;border:1px solid #c8b78f}
@@ -180,6 +192,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 
 <link rel="stylesheet" href="./assets/address-suggestions.css?v=5686e4ad">
 <script defer src="./assets/address-suggestions.js"></script>
+<script defer src="./assets/fleet-gallery.js"></script>
 <style>
 .site-language{display:inline-block;margin:10px 0 0;padding:8px 12px;min-height:40px;color:#f3d486;background:#161616;border:2px solid #f3d486;border-radius:2px;font:inherit;font-weight:bold;cursor:pointer}
 .site-language:focus-visible{outline:2px solid white;outline-offset:2px}
