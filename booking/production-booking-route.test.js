@@ -41,11 +41,17 @@ test('Logan radius excludes local one-way bookings in both directions',async()=>
  const airport={lat:'42.3656',lon:'-71.0096',display_name:'Boston Logan International Airport'};
  const near={lat:'42.35',lon:'-71.07',display_name:'Boston'};
  const far={lat:'42.49',lon:'-71.15',display_name:'Woburn'};
+ const street='1 Harborside Dr, Boston, MA, 02128';
+ const streetLocation={...airport,display_name:street};
  const cases=[
   ['Boston Logan International Airport','Boston',[airport,near],9000],
   ['Boston','Boston Logan International Airport',[near,airport],8000],
   ['Boston Logan International Airport','Woburn',[airport,far],8100],
   ['Woburn','Boston Logan International Airport',[far,airport],7200],
+  [street,'Boston',[streetLocation,near],9000],
+  ['Boston',street,[near,streetLocation],8000],
+  [street,'Woburn',[streetLocation,far],8100],
+  ['11 Harborside Dr, Boston, MA, 02128','Boston',[near,near],7200],
   ['Logan Street, Boston','Boston',[near,near],8100]
  ];
  for(const [from,to,locations,expectedFareCents] of cases){

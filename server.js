@@ -130,7 +130,11 @@ const LOGAN_PROMOTION_RADIUS_MILES = 6;
 
 function loganAirportEndpoint(address, location) {
   const airportName = /\b(?:logan(?: international)? (?:airport|aeropuerto)|aeropuerto(?: internacional)? (?:de )?(?:boston )?logan|boston logan|(?:bos|kbos) (?:international )?airport|logan terminal [a-e])\b/i;
-  return /^(?:bos|kbos)$/i.test(address.trim()) ||
+  const loganStreetAddress = /^1\s+harborside\s+(?:dr\.?|drive)(?=[,\s]|$)/i;
+  const isLoganStreetAddress = value => loganStreetAddress.test(value.trim()) &&
+    /\b(?:boston|02128)\b/i.test(value);
+  return isLoganStreetAddress(address) || isLoganStreetAddress(location.display_name || '') ||
+    /^(?:bos|kbos)$/i.test(address.trim()) ||
     airportName.test(address) || airportName.test(location.display_name);
 }
 
@@ -168,7 +172,8 @@ async function calculateFare(from, to, tier = 'luxury') {
   if (data.code !== "Ok" || !route || !Number.isFinite(route.distance) || !Number.isFinite(route.duration) || route.distance < 0 || route.duration < 0) throw new Error("Invalid route response");
   const miles = route.distance / 1609.344;
   const minutes = route.duration / 60;
-  const airportFee = airportPickup(from, a) ? 10 : 0;
+  const loganPickup = loganAirportEndpoint(from, a);
+  const airportFee = (loganPickup || airportPickup(from, a)) ? 10 : 0;
   const transportFare = rates.base + miles * rates.mile + minutes * rates.minute;
   const quote = { tier, miles, minutes, base: rates.base, mileage: miles * rates.mile, time: minutes * rates.minute, airportFee,
     amount: Math.round(Math.max(rates.minimum, transportFare + airportFee) * 100), currency: "usd" };
@@ -177,7 +182,7 @@ async function calculateFare(from, to, tier = 'luxury') {
   Object.defineProperties(quote, {
     transportOnlyCents: {value: transportOnlyCents},
     loganLocalTransfer: {value:
-      (loganAirportEndpoint(from, a) && insideLoganPromotionRadius(b)) ||
+      (loganPickup && insideLoganPromotionRadius(b)) ||
       (loganAirportEndpoint(to, b) && insideLoganPromotionRadius(a))
     }
   });
