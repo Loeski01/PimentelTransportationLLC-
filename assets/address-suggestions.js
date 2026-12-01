@@ -117,7 +117,9 @@ function matchesRequestedAddress(query, properties) {
   const street = normalize(properties.street);
   if (number && (!street || !input.includes(street))) return false;
   const place = normalize(properties.city || properties.town || properties.village || properties.locality);
-  // When Boston is explicitly requested, never suggest a property in Newbury or another city.
-  if (/\bboston\b/i.test(query) && place && place !== 'boston') return false;
+  // Photon can label an address in Boston by neighborhood instead of city.
+  const jamaicaPlainInBoston = place === 'jamaica plain' &&
+    ['massachusetts', 'ma'].includes(normalize(properties.state));
+  if (/\bboston\b/i.test(query) && place && place !== 'boston' && !jamaicaPlainInBoston) return false;
   return true;
 }
