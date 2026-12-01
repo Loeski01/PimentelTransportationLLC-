@@ -365,14 +365,22 @@ document.documentElement.lang = siteLanguage;
 <p><span data-es="Completa tu solicitud. La tarifa se calcula automáticamente al ingresar las direcciones. La reserva requiere aprobación.">Complete your request. Your fare is calculated automatically after you enter the addresses. Bookings require approval.</span></p>
 <div class="booking-steps" aria-label="Booking process" data-es-aria-label="Proceso de reserva"><span><span data-es="1 · Ruta">1 · Route</span></span><span><span data-es="2 · Tarifa">2 · Estimate</span></span><span><span data-es="3 · Solicitud">3 · Request</span></span><span><span data-es="4 · Aprobación">4 · Approval</span></span></div>
 <form id="unifiedForm" style="max-width:650px">
-<label for="nombre"><span data-es="Nombre completo *">Full name *</span></label><input id="nombre" required maxlength="100" autocomplete="name">
-<label for="telefono"><span data-es="Phone / Teléfono *">Phone *</span></label><input id="telefono" type="tel" required maxlength="40" autocomplete="tel">
-<label for="email"><span data-es="Email / Correo electrónico *">Email *</span></label><input id="email" type="email" required maxlength="254" autocomplete="email" placeholder="customer@example.com" data-es-placeholder="cliente@example.com">
 <label for="serviceType"><span data-es="Tipo de servicio">Service</span></label><select id="serviceType"><option value="transfer">Point-to-point transfer</option><option value="hourly">Hourly chauffeur</option></select>
 <div id="hourlyFields" hidden><label for="hours"><span data-es="Horas (SUV mínimo 3, Comfort mínimo 2)">Hours (SUV minimum 3, Comfort minimum 2)</span></label><input id="hours" type="number" min="3" step="any" value="3"><p id="hourlyRateText"><span data-es="$95 por hora · Mínimo $285. Sin máximo de horas. Sujeto a aprobación.">$95 per hour · Minimum $285. No maximum hours. Subject to approval.</span></p><p><span data-es="Envía la solicitud por WhatsApp o correo. El pago se coordina después de la aprobación.">Send your request by WhatsApp or email. Payment is arranged after approval.</span></p></div>
 <label for="origen"><span data-es="Pickup / Dirección de recogida *">Pickup *</span></label><input id="origen" required maxlength="200" autocomplete="street-address" placeholder="Boston Logan Airport, MA">
 <label for="destino"><span data-es="Drop-off / Destino *">Drop-off *</span></label><input id="destino" required maxlength="200" placeholder="Woburn, MA">
 <button type="button" id="calcular" class="boton" hidden><span data-es="CALCULAR TARIFA GPS">GET FARE</span></button>
+<div id="requestSummary" style="margin-top:20px;border-top:1px solid #55451c;padding-top:12px"><h3><span data-es="Resumen de tu solicitud">Request summary</span></h3><p id="quoteStatus" role="status" aria-live="polite"></p>
+<div id="quoteResult" hidden style="border:1px solid #d4af37;border-radius:10px;padding:16px;margin-top:15px;text-align:center">
+<h3><span data-es="Tarifa estimada">Estimated fare</span></h3>
+<p id="quoteTotal" style="font-size:24px;color:#fff;font-weight:bold;margin:5px"></p>
+<p id="quotePromotion" hidden></p><p id="quoteDetails"></p>
+<p style="font-size:13px"><span data-es="Estimado sin peajes, estacionamiento ni espera adicional. Sujeto a confirmación.">Estimate excludes tolls, parking and extra waiting. Subject to confirmation.</span></p>
+</div>
+<p id="hourlyTotal" aria-live="polite" hidden></p></div>
+<label for="nombre"><span data-es="Nombre completo *">Full name *</span></label><input id="nombre" required maxlength="100" autocomplete="name">
+<label for="telefono"><span data-es="Phone / Teléfono *">Phone *</span></label><input id="telefono" type="tel" required maxlength="40" autocomplete="tel">
+<label for="email"><span data-es="Email / Correo electrónico *">Email *</span></label><input id="email" type="email" required maxlength="254" autocomplete="email" placeholder="customer@example.com" data-es-placeholder="cliente@example.com">
 <label for="fecha"><span data-es="Pickup date / Fecha *">Pickup date *</span></label><input id="fecha" type="date" required>
 <label for="hora"><span data-es="Pickup time / Hora *">Pickup time *</span></label><input id="hora" type="time" required>
 <label for="pasajeros"><span data-es="Pasajeros">Passengers</span></label><select id="pasajeros"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option value="6 or more / 6 o más">6 or more</option></select>
@@ -382,14 +390,7 @@ document.documentElement.lang = siteLanguage;
 <label for="detalles"><span data-es="Vuelo u otros detalles">Flight number or other details</span></label><textarea id="detalles" rows="3"></textarea>
 <label for="pago"><span data-es="Preferencia de pago">Payment preference</span></label><select id="pago"><option value="later">Pay after trip</option><option value="now">Pay now by card (Stripe)</option><option value="coordinate">Arrange with company</option></select>
 <p style="font-size:13px"><span data-es="Pago con tarjeta por Stripe. La solicitud requiere aprobación.">Card payments through Stripe. Requests require company approval.</span></p>
-<div id="requestSummary" style="margin-top:20px;border-top:1px solid #55451c;padding-top:12px"><h3><span data-es="Resumen de tu solicitud">Request summary</span></h3><p id="quoteStatus" role="status" aria-live="polite"></p>
-<div id="quoteResult" hidden style="border:1px solid #d4af37;border-radius:10px;padding:16px;margin-top:15px;text-align:center">
-<h3><span data-es="Tarifa estimada">Estimated fare</span></h3>
-<p id="quoteTotal" style="font-size:24px;color:#fff;font-weight:bold;margin:5px"></p>
-<p id="quotePromotion" hidden></p><p id="quoteDetails"></p>
-<p style="font-size:13px"><span data-es="Estimado sin peajes, estacionamiento ni espera adicional. Sujeto a confirmación.">Estimate excludes tolls, parking and extra waiting. Subject to confirmation.</span></p>
-</div>
-<p id="grandTotal" aria-live="polite"></p><p id="hourlyTotal" aria-live="polite" hidden></p></div>
+<p id="grandTotal" aria-live="polite"></p>
 <button type="submit" class="boton" id="submitBooking"><span data-es="ENVIAR SOLICITUD">SEND REQUEST</span></button>
 <p id="bookingStatus" role="status" aria-live="polite"></p>
 </form>
@@ -475,7 +476,7 @@ el('calcular').addEventListener('click',async()=>{
  if(el('serviceType').value==='hourly')return;
  const currentRoute=()=>el('serviceType').value!=='hourly'&&selectedTier()===tier&&el('origen').value.trim()===from&&el('destino').value.trim()===to;
  if(!from||!to){el('quoteStatus').textContent=siteText("Enter pickup and destination, including city and state.", "Escribe recogida y destino, con ciudad y estado.");return;}
- const btn=el('calcular');btn.disabled=true;el('quoteStatus').textContent=siteText("Calculating fare; keep filling in your details. The first request may take up to 75 seconds.", "Calculando tarifa; puedes seguir completando tus datos. La primera consulta puede tardar hasta 75 segundos.");
+ const btn=el('calcular');btn.disabled=true;el('quoteStatus').textContent=siteText("Calculating fare. The first request may take up to 75 seconds.", "Calculando tarifa. La primera consulta puede tardar hasta 75 segundos.");
  quote=null;el('quoteResult').hidden=true;updateTotals();
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),75000);
  try{
