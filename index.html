@@ -447,24 +447,30 @@ function updateTotals(){
 }
 el('tip').addEventListener('change',updateTotals);
 el('tipAmount').addEventListener('input',updateTotals);
+function setManualQuoteButton(required){
+ el('submitBooking').textContent=required?siteText("REQUEST A QUOTE", "SOLICITAR COTIZACIÓN"):siteText("CONTINUE", "CONTINUAR");
+}
 for(const id of ['origen','destino'])el(id).addEventListener('input',()=>{
  quote=null;el('quoteResult').hidden=true;el('quoteStatus').textContent=siteText("Updating fare for the new addresses.", "Actualizando tarifa para las nuevas direcciones.");
+ if(el('serviceType').value!=='hourly')setManualQuoteButton(false);
  updateTotals();el('envios').style.display='none';
 });
 el('unifiedForm').addEventListener('input',()=>{el('envios').style.display='none';});
 el('calcular').addEventListener('click',async()=>{
- const from=el('origen').value.trim(),to=el('destino').value.trim();
+ const from=el('origen').value.trim(),to=el('destino').value.trim(),tier=selectedTier();
+ if(el('serviceType').value==='hourly')return;
+ const currentRoute=()=>el('serviceType').value!=='hourly'&&selectedTier()===tier&&el('origen').value.trim()===from&&el('destino').value.trim()===to;
  if(!from||!to){el('quoteStatus').textContent=siteText("Enter pickup and destination, including city and state.", "Escribe recogida y destino, con ciudad y estado.");return;}
  const btn=el('calcular');btn.disabled=true;el('quoteStatus').textContent=siteText("Calculating fare; keep filling in your details. The first request may take up to 75 seconds.", "Calculando tarifa; puedes seguir completando tus datos. La primera consulta puede tardar hasta 75 segundos.");
  quote=null;el('quoteResult').hidden=true;updateTotals();
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),75000);
  try{
-  const tier=selectedTier();
   const response=await fetch(API+'/api/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from,to,tier}),signal:controller.signal});
   const data=await response.json();
   if(!response.ok)throw new Error((data.error ? siteText("Unable to calculate the fare. You can request a quote.", "No se pudo calcular la tarifa. Puedes solicitar una cotización.") : siteText("Unable to calculate the fare.", "No se pudo calcular la tarifa.")));
   if(!Number.isSafeInteger(data.amount)||data.amount<0||!Number.isFinite(data.miles)||!Number.isFinite(data.minutes))throw new Error(siteText("Unable to verify the fare.", "No se pudo verificar la tarifa."));
-  if(el('serviceType').value==='hourly'||selectedTier()!==tier||el('origen').value.trim()!==from||el('destino').value.trim()!==to)throw new Error(siteText("Updating fare for the new addresses.", "Actualizando tarifa para las nuevas direcciones."));
+  if(!currentRoute())return;
+  setManualQuoteButton(false);
   quote={from,to,tier,amount:data.amount};
   el('quoteTotal').textContent=money(data.amount);
   el('quotePromotion').hidden=!(data.discountCents>0);
@@ -472,7 +478,14 @@ el('calcular').addEventListener('click',async()=>{
   el('quoteDetails').textContent=data.miles.toFixed(1)+siteText(" miles · ", " millas · ")+Math.round(data.minutes)+siteText(" minutes · Airport: $", " minutos · Aeropuerto: $")+Number(data.airportFee||0).toFixed(2);
   el('quoteResult').hidden=false;el('quoteStatus').textContent=siteText("Fare calculated. Complete your request.", "Tarifa calculada. Completa tu solicitud.");
   updateTotals();
- }catch(e){el('quoteStatus').textContent=e.name==='AbortError'?siteText("GPS timed out. You can send your request for a quote.", "El GPS tardó demasiado. Puedes enviar tu solicitud para cotización."):e.message;}
+ }catch{
+  if(!currentRoute())return;
+  setManualQuoteButton(true);
+  el('quoteStatus').textContent=siteText(
+   "Automatic fare is unavailable. Complete your details and select Request a Quote. You won't be charged.",
+   "La tarifa automática no está disponible. Completa tus datos y selecciona Solicitar cotización. No se realizará ningún cobro."
+  );
+ }
  finally{clearTimeout(timer);btn.disabled=false;}
 });
 el('unifiedForm').addEventListener('submit',async event=>{
