@@ -62,3 +62,27 @@ CREATE TABLE IF NOT EXISTS passenger_ratings (
   score SMALLINT NOT NULL CHECK (score BETWEEN 1 AND 5),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conrelid = 'passenger_screens'::regclass
+      AND conname = 'passenger_screens_vehicle_id_check' AND pg_get_constraintdef(oid) LIKE '%ipad-backup%'
+  ) THEN
+    ALTER TABLE passenger_screens DROP CONSTRAINT IF EXISTS passenger_screens_vehicle_id_check;
+    ALTER TABLE passenger_screens ADD CONSTRAINT passenger_screens_vehicle_id_check
+      CHECK (vehicle_id IN ('vehicle-1', 'vehicle-2', 'ipad-backup'));
+  END IF;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conrelid = 'passenger_ratings'::regclass
+      AND conname = 'passenger_ratings_vehicle_id_check' AND pg_get_constraintdef(oid) LIKE '%ipad-backup%'
+  ) THEN
+    ALTER TABLE passenger_ratings DROP CONSTRAINT IF EXISTS passenger_ratings_vehicle_id_check;
+    ALTER TABLE passenger_ratings ADD CONSTRAINT passenger_ratings_vehicle_id_check
+      CHECK (vehicle_id IN ('vehicle-1', 'vehicle-2', 'ipad-backup'));
+  END IF;
+END $$;

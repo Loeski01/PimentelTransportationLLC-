@@ -57,4 +57,16 @@ CREATE TABLE IF NOT EXISTS pt_booking_edit_grant_uses (
   consumed_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS pt_booking_edit_grant_expiry_idx ON pt_booking_edit_grant_uses(expires_at);
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conrelid = 'pt_customer_bookings'::regclass
+      AND conname = 'pt_customer_bookings_source_vehicle_check' AND pg_get_constraintdef(oid) LIKE '%ipad-backup%'
+  ) THEN
+    ALTER TABLE pt_customer_bookings DROP CONSTRAINT IF EXISTS pt_customer_bookings_source_vehicle_check;
+    ALTER TABLE pt_customer_bookings ADD CONSTRAINT pt_customer_bookings_source_vehicle_check
+      CHECK (source_vehicle IN ('vehicle-1', 'vehicle-2', 'ipad-backup'));
+  END IF;
+END $$;
+
 COMMIT;

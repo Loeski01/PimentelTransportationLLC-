@@ -423,8 +423,8 @@ for(const radio of document.querySelectorAll('input[name="tier"]'))radio.addEven
  el('cotizar').scrollIntoView({behavior:'smooth'});
 });
 const params=new URLSearchParams(location.search);
-const sourceVehicle = ['vehicle-1','vehicle-2'].includes(params.get('vehicle')) ? params.get('vehicle') : undefined;
-const sourceLabel = ({'vehicle-1':'Vehículo 1 · Suburban','vehicle-2':'Vehículo 2'})[sourceVehicle];
+const sourceVehicle = ['vehicle-1','vehicle-2','ipad-backup'].includes(params.get('vehicle')) ? params.get('vehicle') : undefined;
+const sourceLabel = ({'vehicle-1':'Vehículo 1 · Suburban','vehicle-2':'Vehículo 2','ipad-backup':'iPad de respaldo'})[sourceVehicle];
 if (sourceVehicle) el('pago').querySelector('[value="now"]').disabled = true;
 const tripType=el('serviceType');
 const roundTripShortcut=el('openRoundTrip');

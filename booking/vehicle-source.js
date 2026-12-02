@@ -2,7 +2,8 @@
 
 const vehicles = Object.freeze({
   'vehicle-1': 'Vehículo 1 · Suburban',
-  'vehicle-2': 'Vehículo 2'
+  'vehicle-2': 'Vehículo 2',
+  'ipad-backup': 'iPad de respaldo'
 });
 
 function vehicleLabel(id) {

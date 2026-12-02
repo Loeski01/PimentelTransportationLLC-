@@ -149,7 +149,19 @@ async function startDispatch(){
   }
   if(process.env.BOOKING_SCHEMA_PRODUCTION_ENABLED==='true'||process.env.BOOKING_SCHEMA_STAGING_ENABLED==='true'){
    await client.query('ALTER TABLE booking_requests ALTER COLUMN fare_cents DROP NOT NULL');
-   await client.query("ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS source_vehicle TEXT CHECK (source_vehicle IN ('vehicle-1','vehicle-2'))");
+   await client.query("ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS source_vehicle TEXT CHECK (source_vehicle IN ('vehicle-1','vehicle-2','ipad-backup'))");
+   await client.query(`DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_constraint WHERE conrelid = 'booking_requests'::regclass
+         AND conname = 'booking_requests_source_vehicle_check'
+         AND pg_get_constraintdef(oid) LIKE '%ipad-backup%'
+     ) THEN
+       ALTER TABLE booking_requests DROP CONSTRAINT IF EXISTS booking_requests_source_vehicle_check;
+       ALTER TABLE booking_requests ADD CONSTRAINT booking_requests_source_vehicle_check
+         CHECK (source_vehicle IN ('vehicle-1', 'vehicle-2', 'ipad-backup'));
+     END IF;
+   END $$`);
    await client.query("ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS acceptance_notice_status TEXT NOT NULL DEFAULT 'pending' CHECK(acceptance_notice_status IN ('pending','sending','sent','failed','unknown'))");
    await client.query('ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS acceptance_notice_sent_at TIMESTAMPTZ');
    await client.query('ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS acceptance_message_id TEXT');

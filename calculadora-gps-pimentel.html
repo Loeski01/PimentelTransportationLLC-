@@ -220,7 +220,7 @@ function showStatus(message,error=false){
 
 const screenParams = new URLSearchParams(window.location.search);
 const screenVehicle = screenParams.get('vehicle');
-const sourceVehicle = ['vehicle-1','vehicle-2'].includes(screenVehicle) ? screenVehicle : undefined;
+const sourceVehicle = ['vehicle-1','vehicle-2','ipad-backup'].includes(screenVehicle) ? screenVehicle : undefined;
 const sharedScreen = sourceVehicle && screenParams.get('sharedScreen') === '1' && window.parent !== window;
 if (sharedScreen) {
  for (const id of ['customerName','phone','roundTripBookingEmail']) $(id).autocomplete = 'off';
