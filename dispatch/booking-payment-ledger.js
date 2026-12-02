@@ -34,7 +34,7 @@ function statusSelect(enabled){
  WHEN p.closed_at IS NOT NULL THEN 'closed'
  ELSE 'checkout_pending' END FROM booking_advance_payments p WHERE p.reference=b.reference) AS payment_status`;
 }
-function registerPaymentLedger(router,{db,auth,requireAdmin,roundTripProduction}){
+function registerPaymentLedger(router,{db,auth,requireAdmin,roundTripProduction,wakeRefundProcessor}){
  const transaction=async(fn)=>{
   const client=await db.connect();
   try{await client.query('BEGIN');const x=await fn(client);await client.query('COMMIT');return x;}
@@ -112,7 +112,7 @@ function registerPaymentLedger(router,{db,auth,requireAdmin,roundTripProduction}
   const reference=req.params.reference;
   if(typeof reference!=='string'||!/^PT-[A-Z0-9-]{4,64}$/.test(reference))return 400;
   const {table,qualifier,pending,extra}=bookingTarget(round);
-  return transaction(async(client)=>{
+  const result=await transaction(async(client)=>{
    const q=await client.query(`SELECT status FROM ${table} WHERE reference=$1 ${qualifier} FOR UPDATE`,[reference]);
    const current=q.rows[0]?.status;
    if(current===(round?'dispatched':'transferred')){
@@ -131,6 +131,8 @@ function registerPaymentLedger(router,{db,auth,requireAdmin,roundTripProduction}
     WHERE reference=$1 RETURNING stripe_intent`,[reference]);
    return {rejected:true,refundQueued:Boolean(p.rows[0]?.stripe_intent),checkoutWasOpened:Boolean(p.rowCount)};
   });
+  if(result?.checkoutWasOpened&&wakeRefundProcessor)void wakeRefundProcessor();
+  return result;
  };}
  post('/:reference/reject',requireAdmin,reject(false));
  if(roundTripProduction)post('/round-trip/:reference/reject',requireAdmin,reject(true));

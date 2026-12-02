@@ -22,7 +22,7 @@ function bostonPickupTime(localDate,localTime){
   if(matches.length!==1)throw RangeError('Invalid, nonexistent or ambiguous Boston pickup time');
   return matches[0];
 }
-function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTripProduction=false,bookingPayments=false,productionDatabaseName,stagingEditSecret,stagingEditNotificationEmail,publicOrigin}){
+function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTripProduction=false,bookingPayments=false,wakeRefundProcessor,productionDatabaseName,stagingEditSecret,stagingEditNotificationEmail,publicOrigin}){
  if(typeof secret!=='string'||Buffer.byteLength(secret)<32)throw Error('Staging booking intake secret missing');
  const r=express.Router();
  require('./booking-acceptance').registerAcceptanceRoute(r,{db,requireAdmin,sendAcceptance});
@@ -52,7 +52,7 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
  const paymentLedger=require('./booking-payment-ledger');
  const payEnabled=production&&bookingPayments;
  const paymentStatus=paymentLedger.statusSelect(payEnabled);
- if(payEnabled)paymentLedger.registerPaymentLedger(r,{db,auth,requireAdmin,roundTripProduction});
+ if(payEnabled)paymentLedger.registerPaymentLedger(r,{db,auth,requireAdmin,roundTripProduction,wakeRefundProcessor});
  r.get('/environment',auth,async(req,res,next)=>{
   try{const q=await db.query('SELECT current_database() AS name');res.set('Cache-Control','no-store').json({mode:production?'production':'staging',databaseVerified:production&&!!productionDatabaseName&&q.rows[0].name===productionDatabaseName,...(roundTripProduction?{roundTripReady:true}:{})})}catch(e){next(e)}
  });

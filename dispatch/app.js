@@ -24,6 +24,17 @@ const roundTripProduction=process.env.ROUND_TRIP_PRODUCTION_ENABLED==='true';
 const bookingPayments=process.env.BOOKING_ADVANCE_PAYMENT_ENABLED==='true';
 if(bookingPayments&&(process.env.BOOKING_INTAKE_PRODUCTION_ENABLED!=='true'||process.env.BOOKING_SCHEMA_PRODUCTION_ENABLED!=='true'))throw Error('Booking payment ledger requires verified production intake and schema');
 if(roundTripProduction && process.env.BOOKING_INTAKE_PRODUCTION_ENABLED!=='true')throw Error('Production booking intake required');
+async function wakeRefundProcessor(){
+ if(!bookingPayments)return;
+ try{
+  const due=await db.query(`SELECT 1 FROM booking_advance_payments WHERE rejected_at IS NOT NULL AND retry_at<=now()
+   AND ((stripe_intent IS NULL AND stripe_session IS NOT NULL AND closed_at IS NULL)
+    OR (stripe_intent IS NOT NULL AND (refund_status IS NULL OR refund_status='pending'))) LIMIT 1`);
+  if(due.rowCount)await fetch('https://pimenteltransportationllc.onrender.com/api/booking-refunds-wake',{
+   method:'POST',redirect:'error',headers:{'X-Booking-Service-Key':process.env.BOOKING_SERVICE_SECRET},
+   signal:AbortSignal.timeout(30000)});
+ }catch{console.error('Advance payment worker wake will retry');}
+}
 app.set('trust proxy',1);
 app.use(express.json({limit:'16kb'}));
 // Reject cross-site browser writes even when cookies are present.
@@ -72,7 +83,7 @@ if(process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'){
  if(process.env.NODE_ENV!=='production')throw Error('Production intake requires NODE_ENV=production');
  if(process.env.BOOKING_SCHEMA_PRODUCTION_ENABLED!=='true')throw Error('Production booking schema must be enabled');
  const {router}=require('./booking-staging-router');
- app.use('/booking',router({db,secret:process.env.BOOKING_SERVICE_SECRET,requireAdmin:role('admin'),sendAcceptance,publicOrigin:process.env.RENDER_EXTERNAL_URL,production:true,roundTripProduction,bookingPayments,stagingEditSecret:process.env.ROUND_TRIP_EDIT_SECRET,stagingEditNotificationEmail:process.env.BOOKING_NOTIFY_EMAIL,productionDatabaseName:process.env.DISPATCH_PRODUCTION_DATABASE_NAME}));
+ app.use('/booking',router({db,secret:process.env.BOOKING_SERVICE_SECRET,requireAdmin:role('admin'),sendAcceptance,publicOrigin:process.env.RENDER_EXTERNAL_URL,production:true,roundTripProduction,bookingPayments,wakeRefundProcessor,stagingEditSecret:process.env.ROUND_TRIP_EDIT_SECRET,stagingEditNotificationEmail:process.env.BOOKING_NOTIFY_EMAIL,productionDatabaseName:process.env.DISPATCH_PRODUCTION_DATABASE_NAME}));
  app.get('/booking-admin',(req,res,next)=>{if(!req.session?.userId||req.session.role!=='admin')return res.redirect('/panel?open=bookings');next()},role('admin'),(req,res)=>{res.set('Cache-Control','no-store');const base=process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'?'/booking':'/booking-staging';res.type('html').send(require('node:fs').readFileSync(require('node:path').join(__dirname,'booking-admin.html'),'utf8').replace('__BOOKING_API_BASE__',JSON.stringify(base)))});
 }
 app.use(require('./passenger/router').createPassengerRouter({db,requireAdmin:role('admin')}));
@@ -171,6 +182,7 @@ async function startDispatch(){
   console.info('Dispatch startup: schema initialization complete');
  }catch(err){await client.query('ROLLBACK');throw err}
  finally{client.release()}
+ if(bookingPayments)setInterval(()=>void wakeRefundProcessor(),65000).unref();
  app.listen(Number(process.env.PORT)||3100,()=>console.info('Dispatch startup: HTTP listener ready'));
 }
 if(require.main===module)startDispatch().catch(err=>{console.error('Dispatch database initialization failed:',err.code||err.name);process.exit(1)});
