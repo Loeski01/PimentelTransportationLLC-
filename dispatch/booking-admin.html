@@ -40,6 +40,7 @@ async function loadRoundTrips(){
    element('p','Return / Regreso · '+to+' → '+from+' · '+b.return_leg.date+' '+b.return_leg.time),
    element('p','Fare / Tarifa · $'+(Number(b.fare_cents)/100).toFixed(2)),
    element('p','Estado del correo: '+b.acceptance_notice_status));
+  if(b.source_vehicle_label)card.append(element('strong','Origen · '+b.source_vehicle_label));
   function action(label,path,success){
    const button=element('button',label);
    button.onclick=async()=>{
@@ -77,6 +78,7 @@ async function load(){
    element('p',b.pickup_address+' → '+b.destination_address),
    element('p',b.fare_cents===null?'Tarifa pendiente de cotización':'Tarifa estimada: $'+(b.fare_cents/100).toFixed(2)),
    element('p','Estado: '+b.status));
+  if(b.source_vehicle_label)card.append(element('strong','Origen · '+b.source_vehicle_label));
   if(b.special_instructions)card.append(element('p',b.special_instructions));
   const button=element('button',b.status==='received'?'Enviar a despacho':'Enviado a despacho');
   button.disabled=b.status!=='received'||b.fare_cents===null;
