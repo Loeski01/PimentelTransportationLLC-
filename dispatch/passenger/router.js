@@ -108,12 +108,15 @@ function createPassengerRouter({ db, requireAdmin }) {
 
   const assets = {
     'logo.png': 'pimentel-approved-logo.png', 'icon-192.png': 'passenger-icon-192.png',
-    'icon-512.png': 'passenger-icon-512.png', 'venmo.png': 'venmo.png', 'zelle.png': 'zelle.png',
-    'cash-app.png': 'cash-app.png', 'airport.webp': 'airport-transfer.webp',
+    'icon-512.png': 'passenger-icon-512.png',
+    'airport.webp': 'airport-transfer.webp',
     'executive.webp': 'executive-chauffeur.webp', 'escalade.webp': 'escalade-1.webp'
   };
   router.get('/passenger-assets/:file', (req, res) => {
     const { file } = req.params;
+    if (['cash-app.png', 'venmo.png', 'zelle.png'].includes(file)) {
+      return res.sendFile(path.join(__dirname, 'payments', file));
+    }
     if (!Object.hasOwn(assets, file)) return res.sendStatus(404);
     res.sendFile(path.join(__dirname, '../../assets', assets[file]));
   });
