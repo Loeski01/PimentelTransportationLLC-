@@ -371,6 +371,7 @@ if (roundTripTest || roundTripProduction) {
       if (stored?.stored !== true || stored.reference !== reference || stored.status !== "pending") {
         throw new Error("Invalid test intake acknowledgement");
       }
+      const checkout=await checkoutFor(body.payNow,{reference,mode:'round_trip',amount:quote.totalCents,email});
       if (roundTripProduction && sourceLabel && mailReady) {
         try {
           await sendBookingEmail({
@@ -381,7 +382,6 @@ if (roundTripTest || roundTripProduction) {
           });
         } catch { console.error("Round-trip admin notification failed after dispatch persistence"); }
       }
-      const checkout=await checkoutFor(body.payNow,{reference,mode:'round_trip',amount:quote.totalCents,email});
       return res.status(201).json({ reference, status: "pending", fareCents: quote.totalCents,...checkout });
     } catch (error) {
       if (error instanceof QuoteError) return sendError(res, error);
@@ -552,6 +552,7 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
   if(!ack||ack.stored!==true||ack.reference!==reference)throw Error("Dispatch acknowledgement invalid");
  }catch(e){console.error("Hourly dispatch intake failed:",e.message);
    return res.status(503).json({error:"Hourly dispatch receipt not verified. Contact the company before retrying."});}
+ const checkout=await checkoutFor(b.payNow,{reference,mode:'hourly',amount:pricing.totalCents,email});
  const summary=["Hourly request / Solicitud por horas: "+reference,"Passenger / Pasajero: "+name,
    "Email: "+email,"Phone: "+phone,"Pickup: "+from,"Date: "+date,"Time: "+time,
    "Hours: "+pricing.hours,"Itinerary: "+destination,"Tier: "+tier,"Passengers: "+passengers,
@@ -564,7 +565,6 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  try{await sendBookingEmail({to:email,replyTo:notificationEmail,subject:"Request received / Solicitud recibida - "+reference,
    text:"Your hourly service request is received but NOT confirmed until approved. / Solicitud recibida, NO confirmada hasta aprobación.\n\n"+summary});customerNoticeSent=true;}
  catch(e){console.error("Hourly customer notification failed:",e.message);}
- const checkout=await checkoutFor(b.payNow,{reference,mode:'hourly',amount:pricing.totalCents,email});
  res.status(201).json({received:true,reference,status:"pending",adminNoticeSent,customerNoticeSent,...checkout});
 });
 
@@ -628,6 +628,7 @@ app.post("/api/booking-request", async (req, res) => {
       if (!ack || ack.stored !== true || ack.reference !== reference)
         throw new Error("Dispatch intake acknowledgement invalid");
     }
+    const checkout=await checkoutFor(body.payNow,{reference,mode:'one_way',amount:fare.amount+tip,email});
     const summary = [
       "Solicitud: " + reference, "Nombre: " + name, "Correo: " + email,
       "Teléfono: " + phone, "Fecha: " + date, "Hora: " + time,
@@ -663,7 +664,6 @@ app.post("/api/booking-request", async (req, res) => {
     } catch (error) {
       console.error("Customer email delivery error:", error.message);
     }
-    const checkout=await checkoutFor(body.payNow,{reference,mode:'one_way',amount:fare.amount+tip,email});
     res.json({ reference, received: true, dispatchStored: true, customerNoticeSent, adminNoticeSent,...checkout });
   } catch (error) {
     console.error("Booking request failed:", error.message);
