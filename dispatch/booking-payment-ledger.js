@@ -113,9 +113,20 @@ function registerPaymentLedger(router,{db,auth,requireAdmin,roundTripProduction}
   if(typeof reference!=='string'||!/^PT-[A-Z0-9-]{4,64}$/.test(reference))return 400;
   const {table,qualifier,pending,extra}=bookingTarget(round);
   return transaction(async(client)=>{
-   const q=await client.query(`UPDATE ${table} SET status='cancelled',updated_at=now() ${extra}
-     WHERE reference=$1 AND status=$2 ${qualifier} RETURNING reference`,[reference,pending]);
-   if(!q.rowCount)return 409;
+   const q=await client.query(`SELECT status FROM ${table} WHERE reference=$1 ${qualifier} FOR UPDATE`,[reference]);
+   const current=q.rows[0]?.status;
+   if(current===(round?'dispatched':'transferred')){
+    const keys=round?[reference+'-OUTBOUND',reference+'-RETURN']:[reference];
+    const trips=await client.query(`SELECT id,status FROM dispatch_trips
+     WHERE booking_reference=ANY($1::text[]) ORDER BY id FOR UPDATE`,[keys]);
+    if(trips.rowCount!==keys.length||trips.rows.some(t=>t.status!=='pending'))return 409;
+    for(const trip of trips.rows){
+     await client.query("UPDATE dispatch_trips SET status='rejected',updated_at=now() WHERE id=$1",[trip.id]);
+     await client.query("INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,'admin',$2,'rejected')",
+      [trip.id,String(req.session?.userId||'admin')]);
+    }
+   }else if(current!==pending)return 409;
+   await client.query(`UPDATE ${table} SET status='cancelled',updated_at=now() ${extra} WHERE reference=$1`,[reference]);
    const p=await client.query(`UPDATE booking_advance_payments SET rejected_at=now(),retry_at=now(),updated_at=now()
     WHERE reference=$1 RETURNING stripe_intent`,[reference]);
    return {rejected:true,refundQueued:Boolean(p.rows[0]?.stripe_intent),checkoutWasOpened:Boolean(p.rowCount)};

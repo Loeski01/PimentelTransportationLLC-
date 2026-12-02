@@ -25,7 +25,9 @@ test('isolated PostgreSQL booking, asynchronous payment, rejection and single re
   await root.query('CREATE SCHEMA '+name);
   await db.query(schema);
   await db.query(`CREATE TABLE booking_requests(reference text PRIMARY KEY,status text,fare_cents integer,tip_cents integer,updated_at timestamptz default now());
-    CREATE TABLE pt_customer_bookings(reference text PRIMARY KEY,status text,fare_cents integer,tip_cents integer,trip_type text,version integer,updated_at timestamptz default now());`);
+    CREATE TABLE pt_customer_bookings(reference text PRIMARY KEY,status text,fare_cents integer,tip_cents integer,trip_type text,version integer,updated_at timestamptz default now());
+    CREATE TABLE dispatch_trips(id bigserial PRIMARY KEY,booking_reference text,status text,updated_at timestamptz DEFAULT now());
+    CREATE TABLE dispatch_trip_audit(trip_id bigint,actor_role text,actor_id text,action text);`);
   await db.query("INSERT INTO booking_requests VALUES($1,'received',12000,1000),($2,'received',12000,0),($3,'received',12000,0)",[pt(1),pt(2),pt(4)]);
   await db.query("INSERT INTO pt_customer_bookings VALUES($1,'pending',12000,0,'round_trip',1)",[pt(3)]);
   assert.equal((await post('/payments/reserve',{reference:pt(1),amount:13000,mode:'one_way'},'wrong')).status,403);
@@ -45,10 +47,16 @@ test('isolated PostgreSQL booking, asynchronous payment, rejection and single re
    assert.equal(row.payment_status,n===2?'refund_pending':'paid');
    assert.equal((await post('/payments/paid',{reference,mode,amount,session,intent:'pi_wrong_999'})).status,409);
   }
+  await db.query("UPDATE booking_requests SET status='transferred' WHERE reference=$1",[pt(1)]);
+  await db.query("UPDATE pt_customer_bookings SET status='dispatched' WHERE reference=$1",[pt(3)]);
+  await db.query("INSERT INTO dispatch_trips(booking_reference,status) VALUES ($1,'pending'),($2,'pending'),($3,'approved')",[pt(1),pt(3)+'-OUTBOUND',pt(3)+'-RETURN']);
+  assert.equal((await post('/round-trip/'+pt(3)+'/reject',{},'admin-only')).status,409);
+  await db.query("UPDATE dispatch_trips SET status='pending' WHERE status='approved'");
   assert.equal((await post('/'+pt(1)+'/reject')).status,403);
   assert.equal((await post('/'+pt(1)+'/reject',{},'admin-only')).status,200);
   assert.equal((await post('/round-trip/'+pt(3)+'/reject',{},'admin-only')).status,200);
   assert.deepEqual(await read(pt(3)),{status:'cancelled',payment_status:'refund_pending'});
+  assert.equal((await db.query("SELECT * FROM dispatch_trip_audit WHERE action='rejected'")).rowCount,3);
   const claims=await Promise.all(Array.from({length:5},async()=>((await (await post('/payments/claim')).json()).item)));
   const paid=claims.filter(Boolean);assert.equal(paid.length,3);
   assert.equal(new Set(paid.map(x=>x.reference)).size,3);
