@@ -19,6 +19,16 @@ if(advancePayment){
   try{res.sendStatus(await advancePayment.webhook(req.body,req.get('Stripe-Signature')));}
   catch{res.sendStatus(503);}
  });
+ app.post('/api/booking-refunds-wake',(req,res)=>{
+  const key=process.env.BOOKING_SERVICE_SECRET;
+  const supplied=req.get('X-Booking-Service-Key');
+  if(typeof supplied!=='string')return res.sendStatus(403);
+  const {createHash,timingSafeEqual}=require('node:crypto');
+  const digest=value=>createHash('sha256').update(value).digest();
+  if(!timingSafeEqual(digest(supplied),digest(key)))return res.sendStatus(403);
+  void advancePayment.work();
+  res.sendStatus(202);
+ });
  const refundWorker=setInterval(()=>void advancePayment.work(),25000);
  refundWorker.unref();
 }
