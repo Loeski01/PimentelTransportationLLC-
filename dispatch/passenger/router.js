@@ -100,7 +100,7 @@ function createPassengerRouter({ db, requireAdmin }) {
     const start = '/passenger/' + vehicle + '/';
     res.type('application/manifest+json').send({
       id: start, start_url: start, scope: start, display: 'standalone', orientation: 'landscape',
-      name: 'Passenger Screen · ' + vehicleLabel(vehicle), short_name: 'Passenger Screen',
+      name: 'Passenger Screen · ' + vehicleLabel(vehicle), short_name: vehicle === 'ipad-backup' ? 'Pimentel iPad' : 'Passenger Screen',
       background_color: '#121212', theme_color: '#121212',
       icons: [192, 512].map(size => ({ src: '/passenger-assets/icon-' + size + '.png', sizes: size + 'x' + size, type: 'image/png' }))
     });
