@@ -17,12 +17,14 @@ const text = (en, es) => spanish ? es : en;
 const photos = ['airport.webp', 'executive.webp', 'escalade.webp'];
 let photo = 0;
 const landscapeSlides = [
+  { file: 'faneuil-hall.webp', title: ['Historic Faneuil Hall', 'Faneuil Hall histórico'], credit: 'Bestbudbrian · CC BY-SA 4.0' },
+  { file: 'beacon-hill-art.webp', title: ['Beacon Hill at sunset', 'Beacon Hill al atardecer'], credit: ['AI illustration', 'Ilustración con IA'] },
+  { file: 'old-state-house.webp', title: ['Old State House · Downtown Boston', 'Old State House · Centro de Boston'], credit: 'Bethany Wagner · CC BY-SA 4.0' },
   { file: 'seaport.webp', title: ['Fan Pier · Seaport', 'Fan Pier · Seaport'], credit: 'Beyond My Ken · CC BY-SA 4.0' },
-  { file: 'logan-runways.webp', title: ['Boston Logan International Airport', 'Aeropuerto Internacional Boston Logan'], credit: 'Luciof · CC BY-SA 3.0' },
+  { file: 'uss-constitution.webp', title: ['USS Constitution · Boston Harbor', 'USS Constitution · Puerto de Boston'], credit: 'James Devine · U.S. Navy' },
+  { file: 'public-garden-art.webp', title: ['Spring at Boston Public Garden', 'Primavera en el Jardín Público de Boston'], credit: ['AI illustration', 'Ilustración con IA'] },
   { file: 'back-bay.webp', title: ['Commonwealth Avenue · Back Bay', 'Commonwealth Avenue · Back Bay'], credit: 'Ajay Suresh · CC BY 2.0' },
-  { file: 'logan-landing.webp', title: ['Arrival at Boston Logan', 'Aterrizaje en Boston Logan'], credit: '4300streetcar · CC BY 4.0' },
-  { file: 'skyline.webp', title: ['Boston skyline · Charles River', 'Panorama de Boston · Río Charles'], credit: 'Chris Rycroft · CC BY 2.0' },
-  { file: 'logan-takeoff.webp', title: ['Departure over Boston Harbor', 'Despegue sobre el puerto de Boston'], credit: 'Nandaro · CC BY-SA 3.0' }
+  { file: 'skyline.webp', title: ['Boston skyline · Charles River', 'Panorama de Boston · Río Charles'], credit: 'Chris Rycroft · CC BY 2.0' }
 ];
 const serviceSlides = [
   { file: 'suburban.webp', title: ['Executive SUV service', 'Servicio en SUV ejecutiva'] },
@@ -32,7 +34,7 @@ const serviceSlides = [
   { file: 'escalade-interior.webp', title: ['Hourly chauffeur service', 'Chofer privado por horas'] },
   { file: 'suburban.webp', title: ['Private round-trip rides', 'Traslados privados de ida y vuelta'] }
 ];
-const brandedSlides = landscapeSlides.flatMap((scene, index) => [scene, serviceSlides[index]]);
+const brandedSlides = landscapeSlides.flatMap((scene, index) => serviceSlides[index] ? [scene, serviceSlides[index]] : [scene]);
 const idleShow = byId('idle-show');
 let idlePhoto = byId('idle-photo');
 const dismissIdle = byId('idle-dismiss');
@@ -45,7 +47,7 @@ function renderSlide() {
   const slide = slides[slideIndex];
   idlePhoto.src = '/passenger-assets/' + slide.file;
   byId('idle-caption').textContent = text(...slide.title);
-  byId('idle-credit').textContent = slide.credit ?? '';
+  byId('idle-credit').textContent = Array.isArray(slide.credit) ? text(...slide.credit) : slide.credit ?? '';
   slideIndex = (slideIndex + 1) % slides.length;
 }
 

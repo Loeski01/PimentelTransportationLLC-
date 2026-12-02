@@ -144,7 +144,8 @@ function createPassengerRouter({ db, requireAdmin }) {
       return res.sendFile(path.join(__dirname, 'payments', file));
     }
     if (['seaport.webp', 'back-bay.webp', 'skyline.webp', 'suburban.webp',
-      'logan-runways.webp', 'logan-landing.webp', 'logan-takeoff.webp'].includes(file)) {
+      'faneuil-hall.webp', 'old-state-house.webp', 'uss-constitution.webp',
+      'beacon-hill-art.webp', 'public-garden-art.webp'].includes(file)) {
       return res.set('Cache-Control', 'public, max-age=3600').sendFile(path.join(__dirname, 'slides', file));
     }
     if (!Object.hasOwn(assets, file)) return res.sendStatus(404);
