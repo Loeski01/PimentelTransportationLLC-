@@ -49,6 +49,65 @@
 }
 #tripEditor::backdrop { background: #000a; }
 #tripEditorError { color: #ffb4a7; }
+#welcomeSign {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: auto;
+  background: black;
+  color: white;
+  text-align: center;
+}
+.welcome-sign-layout {
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 3vh, 40px);
+  padding: 76px 4vw 24px;
+}
+.welcome-sign-logo {
+  display: block;
+  width: min(92vw, 1100px, 150vh);
+  width: min(92vw, 1100px, 150dvh);
+  height: auto;
+  color: #d4af37;
+  font-size: clamp(24px, 5vw, 60px);
+  font-weight: 700;
+}
+#welcomeSurname {
+  color: white;
+  font-size: clamp(36px, min(15vw, 25vh), 205px);
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  margin: 0;
+}
+.welcome-sign-close {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
+  background: #d4af37;
+  color: black;
+  border-radius: 50%;
+  width: 52px;
+  height: 52px;
+  font-size: 36px;
+  line-height: 1;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
 </style></head><body><main><h1>Pimentel Transportation LLC</h1><p><small>Para instalar en iPhone: abre esta página en Safari, pulsa Compartir y selecciona Añadir a pantalla de inicio.</small></p><p>Panel de despacho — servidor privado. Reservas sujetas a aprobación y asignación manual por el administrador.</p><section id="login"><h2>Acceso</h2><label>Tipo de acceso<select id="role"><option value="admin">Administrador</option><option value="driver">Conductor</option></select></label><label id="driverField" hidden>Número de conductor<input id="driverId" type="number" min="1" autocomplete="off"></label><label id="passwordField">Contraseña de administrador<input id="password" type="password" autocomplete="current-password"></label><label id="pinField" hidden>PIN de cuatro dígitos<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></label><button id="loginBtn">Entrar</button></section><section id="admin" hidden><p><a href="/booking-admin" style="display:inline-block;background:#edc652;color:#171717;padding:14px 18px;border-radius:8px;font-weight:700;text-decoration:none">Ver reservas del website · Enviar a despacho</a></p><h2>Promoción web</h2><button id="websitePromotion" type="button" disabled aria-pressed="false">Descuento del 10%</button><p id="promotionStatus" role="status"></p><h2>Crear viaje</h2><label>Apellido<input id="surname" maxlength="250"></label><label>Teléfono del pasajero (internacional, ejemplo +16175550123)<input id="passengerPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="off"></label><label>Recogida<input id="pickup" maxlength="250"></label><label>Destino<input id="destination" maxlength="250"></label><label>Fecha y hora<input id="pickupAt" type="datetime-local"></label><button id="create">Crear viaje pendiente</button><h2>Nuevo conductor</h2><label>Nombre<input id="newDriverName" maxlength="100"></label><label>PIN (4 números)<input id="newDriverPin" type="password" inputmode="numeric" maxlength="4"></label><button id="addDriver">Registrar conductor</button><div id="driversList"></div><h2>Notificaciones de conductores</h2><div id="adminNotifications" aria-live="polite"></div><h2>Viajes</h2><button id="refreshAdmin">Actualizar</button><button id="deleteCompleted">Limpiar pantalla</button><button id="showHistory">Ver historial oculto</button><div id="history" hidden></div><div id="trips"></div></section><section id="driver" hidden><h2>Mis viajes asignados</h2><button id="refreshDriver">Actualizar</button><div id="myTrips"></div></section><section id="session" hidden><button id="logout">Cerrar sesión</button></section><p id="msg" role="status"></p><dialog id="driverNameEditor" aria-labelledby="driverNameTitle">
   <form id="driverNameForm">
     <h2 id="driverNameTitle">Editar nombre del conductor</h2>
@@ -71,7 +130,16 @@
     <button id="closeTripEditor" type="button">Cerrar</button>
   </form>
 </dialog>
-</main><script>
+</main><dialog id="welcomeSign" aria-label="Cartel de bienvenida">
+  <div class="welcome-sign-layout">
+    <img class="welcome-sign-logo" src="/welcome-logo.png" alt="Pimentel Transportation LLC" width="2172" height="724">
+    <h1 id="welcomeSurname"></h1>
+  </div>
+  <form method="dialog">
+    <button class="welcome-sign-close" type="submit" aria-label="Cerrar cartel" autofocus>×</button>
+  </form>
+</dialog>
+<script>
 const el=id=>document.getElementById(id),msg=s=>el('msg').textContent=s;const api=async(path,method='GET',data)=>{const r=await fetch(path,{method,headers:{'Content-Type':'application/json'},credentials:'same-origin',body:data?JSON.stringify(data):undefined});if(!r.ok)throw Error('Solicitud fallida ('+r.status+')');return r.status===204?null:r.json()};const estadoViaje={pending:'Pendiente',approved:'Aprobado',assigned:'Asignado',accepted:'Aceptado',rejected:'Rechazado',started:'Viaje iniciado',completed:'Finalizado',cancelled:'Cancelado',no_show:'NO-SHOW registrado'};const textoEstado=s=>estadoViaje[s]||s;const safe=s=>String(s??'');const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=safe(text);return e};const button=(label,fn)=>{const b=node('button',label);b.onclick=fn;return b};const act=async(fn)=>{try{msg('');await fn()}catch(e){msg(e.message)}};el('role').onchange=()=>{const d=el('role').value==='driver';el('driverField').hidden=!d;el('pinField').hidden=!d;el('passwordField').hidden=d};el('loginBtn').onclick=()=>act(async()=>{const role=el('role').value;await api('/auth/login','POST',role==='admin'?{role,password:el('password').value}:{role,driverId:Number(el('driverId').value),pin:el('pin').value});el('password').value='';el('pin').value='';el('login').hidden=true;el('session').hidden=false;el(role).hidden=false;await(role==='admin'?loadAdmin():loadDriver())});const hiddenTripKey='pimentel-admin-hidden-completed-v1';const getHiddenTrips=()=>{try{return new Set(JSON.parse(localStorage.getItem(hiddenTripKey)||'[]').map(String))}catch{return new Set()}};const saveHiddenTrips=ids=>localStorage.setItem(hiddenTripKey,JSON.stringify([...ids]));const isCompleted=t=>t.status==='completed';el('deleteCompleted').onclick=()=>act(async()=>{const trips=await api('/dispatch/admin/trips');const completed=trips.filter(isCompleted);if(!completed.length){msg('No hay viajes completados para limpiar.');return}const ids=getHiddenTrips();completed.forEach(t=>ids.add(String(t.id)));saveHiddenTrips(ids);msg('Pantalla limpia: '+completed.length+' viajes completados ocultos. No se borró ningún registro.');await loadAdmin()});el('showHistory').onclick=()=>{el('history').hidden=!el('history').hidden;el('showHistory').textContent=el('history').hidden?'Ver historial oculto':'Ocultar historial';};el('logout').onclick=()=>act(async()=>{await api('/auth/logout','POST');location.reload()});el('addDriver').onclick=()=>act(async()=>{await api('/dispatch/admin/drivers','POST',{displayName:el('newDriverName').value,pin:el('newDriverPin').value});el('newDriverName').value='';el('newDriverPin').value='';msg('Conductor registrado');await loadAdmin()});el('create').onclick=()=>act(async()=>{await api('/dispatch/admin/trips','POST',{passengerSurname:el('surname').value,passengerPhone:el('passengerPhone').value,pickupAddress:el('pickup').value,destinationAddress:el('destination').value,pickupAt:el('pickupAt').value?new Date(el('pickupAt').value).toISOString():null});msg('Viaje creado, pendiente de aprobación');await loadAdmin()});
 const driverNameEditor = el('driverNameEditor');
 const driverNameForm = el('driverNameForm');
@@ -142,34 +210,8 @@ const navLink = (label, url) => {
   mapLinks.append(a);
 };
 const target=encodeURIComponent(goingToDestination?t.destination_address:t.pickup_address);navLink('Google Maps','https://www.google.com/maps/dir/?api=1&destination='+target+'&travelmode=driving');navLink('Apple Maps','https://maps.apple.com/?daddr='+target+'&dirflg=d');navLink('Waze','https://waze.com/ul?q='+target+'&navigate=yes');box.append(navigation);}const sign=button('Cartel de bienvenida',()=>{
- const w=window.open('','_blank');
- if(!w){msg('Permite ventanas emergentes para ver el cartel');return}
- const doc=w.document;
- doc.documentElement.lang='es';
- doc.title='Bienvenida';
- const viewport=doc.createElement('meta');
- viewport.name='viewport';
- viewport.content='width=device-width,initial-scale=1';
- doc.head.append(viewport);
- doc.body.style.cssText='background:black;color:white;text-align:center;font-family:system-ui;margin:0';
- const layout=doc.createElement('main');
- layout.style.cssText='box-sizing:border-box;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(12px,3vh,40px);padding:76px 4vw 24px';
- const close=doc.createElement('button');
- close.textContent='×';
- close.setAttribute('aria-label','Cerrar cartel');
- close.style.cssText='position:fixed;top:12px;right:16px;background:#d4af37;color:black;border:0;border-radius:50%;width:52px;height:52px;font-size:36px;cursor:pointer';
- close.onclick=()=>w.close();
- const logo=doc.createElement('img');
- logo.alt='Pimentel Transportation LLC';
- logo.src=new URL('/welcome-logo.png',window.location.href).href;
- logo.width=2172;
- logo.height=724;
- logo.style.cssText='display:block;width:min(92vw,1100px,150dvh);height:auto;color:#d4af37;font-size:clamp(24px,5vw,60px);font-weight:700';
- const surname=doc.createElement('h1');
- surname.textContent=t.passenger_surname.toUpperCase();
- surname.style.cssText='font-size:clamp(36px,min(15vw,25vh),205px);line-height:1.05;overflow-wrap:anywhere;max-width:100%;margin:0';
- layout.append(logo,surname);
- doc.body.append(layout,close);
+ el('welcomeSurname').textContent=t.passenger_surname.toUpperCase();
+ el('welcomeSign').showModal();
 });box.append(sign);if(t.status==='accepted'&&!t.on_my_way_at)box.append(button('En camino',()=>act(async()=>{await api('/dispatch/driver/trips/'+t.id+'/on-my-way','POST');msg('Salida registrada; administrador notificado');await loadDriver()})));if(t.status==='accepted'&&t.on_my_way_at&&!t.arrived_at)box.append(button('Llegué al punto de recogida',()=>act(async()=>{if(!confirm('¿Confirmas que estás en el punto de recogida? Comenzará la espera de 15 minutos.'))return;await api('/dispatch/driver/trips/'+t.id+'/arrive','POST');await loadDriver()})));if(t.status==='accepted'&&t.arrived_at){const countdown=node('div','');countdown.setAttribute('role','timer');countdown.setAttribute('aria-live','polite');countdown.style.cssText='display:block!important;visibility:visible!important;background:#151515;border:2px solid #edc652;border-radius:12px;padding:18px;margin:14px 0;color:#edc652;font-size:22px;font-weight:800;text-align:center';let wasWaiting=false;const updateCountdown=()=>{if(!countdown.isConnected){clearInterval(interval);return}const remaining=Math.max(0,900000-(Date.now()-Date.parse(t.arrived_at)));if(remaining)wasWaiting=true;const minutes=Math.floor(remaining/60000),seconds=Math.floor((remaining%60000)/1000);countdown.textContent=remaining?'Espera NO-SHOW: '+String(minutes).padStart(2,'0')+':'+String(seconds).padStart(2,'0')+' restantes.':'Ya se cumplieron los 15 minutos de espera. Pulsa Actualizar para revisar.';if(!remaining){clearInterval(interval);if(wasWaiting)loadDriver().catch(e=>msg(e.message))}};box.append(countdown);const interval=setInterval(updateCountdown,1000);setTimeout(updateCountdown,0);}const transitions={assigned:['accepted','rejected'],accepted:(t.on_my_way_at&&t.arrived_at?['started','no_show']:[]),started:['completed']};for(const s of transitions[t.status]||[]){if(s==='no_show'&&(!t.arrived_at||Date.now()-Date.parse(t.arrived_at)<900000))continue;box.append(button(({accepted:'Aceptar viaje',rejected:'Rechazar viaje',started:'Iniciar viaje',completed:'Finalizar viaje',no_show:'NO-SHOW · pasajero ausente'})[s],()=>act(async()=>{if(s==='no_show'&&!confirm('¿Confirmas que llegaste al punto de recogida y el pasajero no se presentó? Esta acción quedará registrada y se notificará en el panel del administrador al actualizarlo.'))return;if(['rejected','completed'].includes(s)&&!confirm(s==='rejected'?'¿Rechazar este viaje?':'¿Confirmar que finalizó el viaje?'))return;await api('/dispatch/driver/trips/'+t.id+'/status','POST',{status:s,confirmAtPickup:s==='no_show'});await loadDriver()})))}tripList.append(box);
   }
 }

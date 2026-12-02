@@ -45,12 +45,13 @@ test('no-show countdown refreshes driver actions automatically at zero',()=>{
 test('welcome sign uses passenger surname and company branding',()=>{
  const html=fs.readFileSync(path.join(__dirname,'..','private-panel.html'),'utf8');
  assert.match(html,/Cartel de bienvenida/);
- assert.match(html,/background:black;color:white/);
- assert.match(html,/logo.alt='Pimentel Transportation LLC'/);
- assert.match(html,/logo.src=new URL\('\/welcome-logo\.png'/);
- assert.match(html,/t\.passenger_surname\.toUpperCase\(\)/);
- assert.match(html,/viewport.content='width=device-width,initial-scale=1'/);
- assert.match(html,/close\.onclick=\(\)=>w\.close\(\)/);
+ assert.match(html,/<dialog id="welcomeSign"/);
+ assert.match(html,/#welcomeSign\s*\{[^}]*background: black;[^}]*color: white;/);
+ assert.match(html,/src="\/welcome-logo\.png" alt="Pimentel Transportation LLC"/);
+ assert.match(html,/el\('welcomeSurname'\)\.textContent=t\.passenger_surname\.toUpperCase\(\)/);
+ assert.match(html,/el\('welcomeSign'\)\.showModal\(\)/);
+ assert.match(html,/<form method="dialog">\s*<button[^>]*aria-label="Cerrar cartel"/);
+ assert.doesNotMatch(html,/window\.open\('','_blank'\)/);
 });
 
 test('driver offers explicit start and finish trip actions',()=>{
