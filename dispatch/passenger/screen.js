@@ -16,6 +16,75 @@ let current = { mode: 'partner', tips: false };
 const text = (en, es) => spanish ? es : en;
 const photos = ['airport.webp', 'executive.webp', 'escalade.webp'];
 let photo = 0;
+const landscapeSlides = [
+  { file: 'seaport.webp', title: ['Fan Pier · Seaport', 'Fan Pier · Seaport'], credit: 'Beyond My Ken · CC BY-SA 4.0' },
+  { file: 'back-bay.webp', title: ['Commonwealth Avenue · Back Bay', 'Commonwealth Avenue · Back Bay'], credit: 'Ajay Suresh · CC BY 2.0' },
+  { file: 'skyline.webp', title: ['Boston skyline · Charles River', 'Panorama de Boston · Río Charles'], credit: 'Chris Rycroft · CC BY 2.0' }
+];
+const brandedSlides = [
+  landscapeSlides[0], { file: 'suburban.webp', title: ['Executive SUV service', 'Servicio en SUV ejecutiva'] },
+  landscapeSlides[1], { file: 'airport.webp', title: ['Boston Logan Airport transfers', 'Traslados al aeropuerto Boston Logan'] },
+  landscapeSlides[2], { file: 'executive.webp', title: ['Corporate transportation', 'Transporte corporativo'] }
+];
+const idleShow = byId('idle-show');
+let idlePhoto = byId('idle-photo');
+const dismissIdle = byId('idle-dismiss');
+let inactivityTimer;
+let slideTimer;
+let slideIndex = 0;
+
+function renderSlide() {
+  const slides = current.mode === 'pimentel' ? brandedSlides : landscapeSlides;
+  const slide = slides[slideIndex];
+  idlePhoto.src = '/passenger-assets/' + slide.file;
+  byId('idle-caption').textContent = text(...slide.title);
+  byId('idle-credit').textContent = slide.credit ?? '';
+  slideIndex = (slideIndex + 1) % slides.length;
+}
+
+function startSlides() {
+  clearInterval(slideTimer);
+  slideIndex = 0;
+  const image = document.createElement('img');
+  image.id = 'idle-photo';
+  image.alt = '';
+  image.addEventListener('error', () => {
+    if (!idleShow.hidden) wakeScreen();
+  });
+  idlePhoto.replaceWith(image);
+  idlePhoto = image;
+  byId('idle-booking').hidden = byId('idle-brand').hidden = current.mode !== 'pimentel';
+  renderSlide();
+  slideTimer = setInterval(renderSlide, 8000);
+}
+
+function countInactivity() {
+  clearTimeout(inactivityTimer);
+  if (dialog.open || !idleShow.hidden) return;
+  inactivityTimer = setTimeout(() => {
+    if (dialog.open) return;
+    idleShow.hidden = false;
+    byId('passenger-home').inert = true;
+    startSlides();
+    dismissIdle.focus({ preventScroll: true });
+  }, 45000);
+}
+
+function wakeScreen() {
+  clearInterval(slideTimer);
+  idleShow.hidden = true;
+  byId('passenger-home').inert = false;
+  byId('language').focus({ preventScroll: true });
+  countInactivity();
+}
+
+dismissIdle.onclick = wakeScreen;
+document.addEventListener('pointerdown', countInactivity);
+document.addEventListener('keydown', event => {
+  if (!idleShow.hidden && event.key === 'Escape') wakeScreen();
+  else countInactivity();
+});
+
 
 function add(tag, value, parent = content) {
   const element = document.createElement(tag);
@@ -35,6 +104,7 @@ function show(name, title) {
   byId('activity-title').textContent = title;
   content.replaceChildren();
   if (!dialog.open) dialog.showModal();
+  countInactivity();
 }
 
 function close() {
@@ -42,6 +112,7 @@ function close() {
   clearTimeout(bookingTimer);
   dialog.close();
   content.replaceChildren();
+  countInactivity();
 }
 
 function translate() {
@@ -56,6 +127,7 @@ dialog.addEventListener('cancel', event => { event.preventDefault(); close(); })
 
 function render(state) {
   const branded = state.mode === 'pimentel';
+  const modeChanged = current.mode !== state.mode;
   if ((activity === 'book' && !branded) || (activity === 'tip' && !state.tips)) close();
   current = state;
   document.body.classList.toggle('branded', branded);
@@ -63,6 +135,7 @@ function render(state) {
   if (branded && !byId('fleet').hasAttribute('src')) byId('fleet').src = '/passenger-assets/' + photos[photo];
   byId('tip').hidden = !state.tips;
   translate();
+  if (modeChanged && !idleShow.hidden) startSlides();
 }
 
 async function sync() {
@@ -227,9 +300,10 @@ function games() {
 
 byId('games').onclick = games;
 setInterval(() => {
-  if (current.mode !== 'pimentel') return;
+  if (current.mode !== 'pimentel' || !idleShow.hidden) return;
   photo = (photo + 1) % photos.length;
   byId('fleet').src = '/passenger-assets/' + photos[photo];
 }, 8500);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+countInactivity();
 sync();

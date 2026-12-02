@@ -117,6 +117,9 @@ function createPassengerRouter({ db, requireAdmin }) {
     if (['cash-app.png', 'venmo.png', 'zelle.png'].includes(file)) {
       return res.sendFile(path.join(__dirname, 'payments', file));
     }
+    if (['seaport.webp', 'back-bay.webp', 'skyline.webp', 'suburban.webp'].includes(file)) {
+      return res.set('Cache-Control', 'public, max-age=3600').sendFile(path.join(__dirname, 'slides', file));
+    }
     if (!Object.hasOwn(assets, file)) return res.sendStatus(404);
     res.sendFile(path.join(__dirname, '../../assets', assets[file]));
   });
