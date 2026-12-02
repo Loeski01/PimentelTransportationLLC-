@@ -47,7 +47,9 @@ async function getJSON(url, signal) {
     });
   } catch (error) {
     // Do not record a request URL, street address, or routing coordinates.
-    console.error("Map provider network error:", new URL(url).hostname, error.name);
+    const networkCode = error.cause?.code || error.code;
+    const detail = typeof networkCode === "string" && /^[A-Z][A-Z0-9_]{1,40}$/.test(networkCode) ? networkCode : "UNKNOWN";
+    console.error("Map provider network error:", new URL(url).hostname, error.name, detail);
     throw error;
   }
   if (!response.ok) {
