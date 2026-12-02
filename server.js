@@ -4,6 +4,45 @@ const express = require("express");
 const Stripe = require("stripe");
 
 const app = express();
+const stripeKey = process.env.STRIPE_SECRET_KEY;
+const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRetries: 0 }) : null;
+const advanceCheckoutOpen = process.env.BOOKING_ADVANCE_CHECKOUT_OPEN === 'true';
+const advancePayment = process.env.BOOKING_ADVANCE_PAYMENT_ENABLED === 'true' &&
+ process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED === 'true' ?
+ require('./booking/advance-payment').createPaymentService({
+  stripe,key:process.env.BOOKING_SERVICE_SECRET,webhookSecret:process.env.BOOKING_STRIPE_WEBHOOK_SECRET,
+  accountId:process.env.BOOKING_STRIPE_ACCOUNT_ID,
+  dispatchUrl:process.env.BOOKING_DISPATCH_URL,promotedHost:process.env.BOOKING_DISPATCH_PROMOTED_HOST,env:process.env.NODE_ENV
+ }) : null;
+if(advancePayment){
+ app.post('/api/booking-stripe-webhook',express.raw({type:'application/json',limit:'256kb'}), async(req,res)=>{
+  try{res.sendStatus(await advancePayment.webhook(req.body,req.get('Stripe-Signature')));}
+  catch{res.sendStatus(503);}
+ });
+ app.post('/api/booking-refunds-wake',(req,res)=>{
+  const key=process.env.BOOKING_SERVICE_SECRET;
+  const supplied=req.get('X-Booking-Service-Key');
+  if(typeof supplied!=='string')return res.sendStatus(403);
+  const {createHash,timingSafeEqual}=require('node:crypto');
+  const digest=value=>createHash('sha256').update(value).digest();
+  if(!timingSafeEqual(digest(supplied),digest(key)))return res.sendStatus(403);
+  void advancePayment.work();
+  res.sendStatus(202);
+ });
+ const refundWorker=setInterval(()=>void advancePayment.work(),25000);
+ refundWorker.unref();
+}
+async function checkoutFor(wanted,fields){
+ if(!wanted)return {};
+ try{return {checkoutUrl:await advancePayment.checkout(fields)};}
+ catch{console.error('Checkout preparation incomplete for a persisted booking');return {checkoutUnavailable:true};}
+}
+function validatePaymentChoice(body,res,allow=true){
+ if(body.payNow===undefined||body.payNow===false)return true;
+ if(body.payNow!==true||!allow){res.status(400).json({error:'A confirmed price is required to open checkout.'});return false;}
+ if(!advancePayment||!advanceCheckoutOpen){res.status(503).json({error:'Online payment is not available at the moment.'});return false;}
+ return true;
+}
 app.use(express.json({ limit: "10kb" }));app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", "https://loeski01.github.io");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -16,13 +55,15 @@ app.use(express.json({ limit: "10kb" }));app.use((req, res, next) => {
   next();
 });
 
-const stripeKey = process.env.STRIPE_SECRET_KEY;
-const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRetries: 0 }) : null;
-
 const SITE = "https://loeski01.github.io";
 const BASE_PATH = "/PimentelTransportationLLC-";
 const CALCULATOR = SITE + BASE_PATH + "/calculadora-gps-pimentel.html";
 
+app.get('/api/booking-payment-options',async(req,res)=>{
+ res.setHeader('Cache-Control','no-store');
+ const configured=Boolean(advancePayment&&await advancePayment.available());
+ res.json({payNow:configured&&advanceCheckoutOpen,configured});
+});
 app.get("/", (req, res) => {
   res.json({ service: "Pimentel Transportation Payments", status: "online" });
 });
@@ -296,6 +337,7 @@ if (roundTripTest || roundTripProduction) {
   app.post(roundTripTest ? "/api/test/round-trip-request" : "/api/round-trip-request", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const body = req.body || {};
+    if(!validatePaymentChoice(body,res,!roundTripTest))return;
     const { name, phone, email, passengers, expectedFareCents, sourceVehicle } = body;
     const sourceLabel = vehicleLabel(sourceVehicle);
     if (sourceVehicle != null && !sourceLabel) return res.status(400).json({error:"Invalid booking source."});
@@ -339,6 +381,7 @@ if (roundTripTest || roundTripProduction) {
       if (stored?.stored !== true || stored.reference !== reference || stored.status !== "pending") {
         throw new Error("Invalid test intake acknowledgement");
       }
+      const checkout=await checkoutFor(body.payNow,{reference,mode:'round_trip',amount:quote.totalCents,email});
       if (roundTripProduction && sourceLabel && mailReady) {
         try {
           await sendBookingEmail({
@@ -349,7 +392,7 @@ if (roundTripTest || roundTripProduction) {
           });
         } catch { console.error("Round-trip admin notification failed after dispatch persistence"); }
       }
-      return res.status(201).json({ reference, status: "pending", fareCents: quote.totalCents });
+      return res.status(201).json({ reference, status: "pending", fareCents: quote.totalCents,...checkout });
     } catch (error) {
       if (error instanceof QuoteError) return sendError(res, error);
       return res.status(502).json({ code: "INTAKE_UNVERIFIED", error: "Booking receipt could not be verified." });
@@ -473,7 +516,9 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  res.setHeader("Cache-Control","no-store");
  if(process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED!=="true"||!mailReady)
   return res.status(503).json({error:"Hourly booking reception is not available yet."});
- const b=req.body||{},cleanHourly=(v,max)=>typeof v==="string"?v.trim().slice(0,max):"";
+ const b=req.body||{};
+ if(!validatePaymentChoice(b,res))return;
+ const cleanHourly=(v,max)=>typeof v==="string"?v.trim().slice(0,max):"";
  const sourceLabel = vehicleLabel(b.sourceVehicle);
  if (b.sourceVehicle != null && !sourceLabel) return res.status(400).json({error:"Invalid booking source."});
  const name=cleanHourly(b.name,100),phone=cleanHourly(b.phone,40),email=cleanHourly(b.email,254);
@@ -517,6 +562,7 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
   if(!ack||ack.stored!==true||ack.reference!==reference)throw Error("Dispatch acknowledgement invalid");
  }catch(e){console.error("Hourly dispatch intake failed:",e.message);
    return res.status(503).json({error:"Hourly dispatch receipt not verified. Contact the company before retrying."});}
+ const checkout=await checkoutFor(b.payNow,{reference,mode:'hourly',amount:pricing.totalCents,email});
  const summary=["Hourly request / Solicitud por horas: "+reference,"Passenger / Pasajero: "+name,
    "Email: "+email,"Phone: "+phone,"Pickup: "+from,"Date: "+date,"Time: "+time,
    "Hours: "+pricing.hours,"Itinerary: "+destination,"Tier: "+tier,"Passengers: "+passengers,
@@ -529,7 +575,7 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  try{await sendBookingEmail({to:email,replyTo:notificationEmail,subject:"Request received / Solicitud recibida - "+reference,
    text:"Your hourly service request is received but NOT confirmed until approved. / Solicitud recibida, NO confirmada hasta aprobación.\n\n"+summary});customerNoticeSent=true;}
  catch(e){console.error("Hourly customer notification failed:",e.message);}
- res.status(201).json({received:true,reference,status:"pending",adminNoticeSent,customerNoticeSent});
+ res.status(201).json({received:true,reference,status:"pending",adminNoticeSent,customerNoticeSent,...checkout});
 });
 
 const bookingThrottle = new Map();
@@ -549,7 +595,7 @@ app.post("/api/booking-request", async (req, res) => {
   const body = req.body || {};
   const sourceLabel = vehicleLabel(body.sourceVehicle);
   if (body.sourceVehicle != null && !sourceLabel) return res.status(400).json({error:"Invalid booking source."});
-  if (sourceLabel && process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED !== "true")
+  if (process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED !== "true")
     return res.status(503).json({error:"Dispatch intake is unavailable."});
   const name = clean(body.name, 100), phone = clean(body.phone, 40);
   const email = clean(body.email, 254), from = clean(body.from, 200), to = clean(body.to, 200);
@@ -559,6 +605,7 @@ app.post("/api/booking-request", async (req, res) => {
   const tier = clean(body.tier || 'luxury', 20);
   const tipPercent = Number(body.tipPercent), tipCents = Number(body.tipCents);
   const quotePending = body.quotePending === true;
+  if(!validatePaymentChoice(body,res,!quotePending))return;
   if (!name || !phone || !emailPattern.test(email) || !validAddresses(from, to) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) ||
       (!quotePending && (!Number.isSafeInteger(body.expectedFareCents) || body.expectedFareCents < 0)) ||
@@ -569,17 +616,14 @@ app.post("/api/booking-request", async (req, res) => {
   }
   bookingThrottle.set(ip, Date.now());
   try {
-    if (quotePending && process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED !== "true")
-      return res.status(503).json({error:"La recepción de cotizaciones no está disponible. Contacta a la compañía."});
     const fare = quotePending ? {amount:null} : await calculateRegularFare(from, to, tier);
     if (!quotePending && fare.amount !== body.expectedFareCents) return res.status(409).json({ error: "La tarifa cambió. Calcula nuevamente antes de reservar." });
     const tip = quotePending && tipPercent ? 0 : tipPercent ? Math.round(fare.amount * tipPercent / 100) : tipCents;
     const dollars = cents => "$" + (cents / 100).toFixed(2);
     const reference = "PT-" + require("node:crypto").randomBytes(8).toString("hex").toUpperCase();
-    let dispatchStored = false;
     // Forward to the dedicated production dispatch only after explicit activation.
     // Do not send to staging or confirm the booking when intake fails.
-    if (process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED === "true") {
+    {
       const {createProductionDispatchSender} = require("./booking/production-dispatch-sender");
       const forward = createProductionDispatchSender({
         enabled: true,
@@ -593,8 +637,8 @@ app.post("/api/booking-request", async (req, res) => {
       });
       if (!ack || ack.stored !== true || ack.reference !== reference)
         throw new Error("Dispatch intake acknowledgement invalid");
-      dispatchStored = true;
     }
+    const checkout=await checkoutFor(body.payNow,{reference,mode:'one_way',amount:fare.amount+tip,email});
     const summary = [
       "Solicitud: " + reference, "Nombre: " + name, "Correo: " + email,
       "Teléfono: " + phone, "Fecha: " + date, "Hora: " + time,
@@ -616,7 +660,6 @@ app.post("/api/booking-request", async (req, res) => {
     adminNoticeSent = true;
     } catch (error) {
       // A persisted request remains received even when the email provider fails.
-      if (!dispatchStored) throw error;
       console.error("Admin notification failed after dispatch persistence");
     }
     let customerNoticeSent = false;
@@ -631,7 +674,7 @@ app.post("/api/booking-request", async (req, res) => {
     } catch (error) {
       console.error("Customer email delivery error:", error.message);
     }
-    res.json({ reference, received: true, customerNoticeSent, adminNoticeSent });
+    res.json({ reference, received: true, dispatchStored: true, customerNoticeSent, adminNoticeSent,...checkout });
   } catch (error) {
     console.error("Booking request failed:", error.message);
     if (error.status) return sendError(res, error);
