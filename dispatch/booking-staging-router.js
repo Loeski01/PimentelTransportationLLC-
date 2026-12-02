@@ -64,7 +64,7 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
    res.set('Cache-Control','no-store');
    try{
     const result=await db.query(`SELECT reference,customer_name,outbound,return_leg,fare_cents,status,
-      acceptance_notice_status,source_vehicle FROM pt_customer_bookings b WHERE trip_type='round_trip'
+      acceptance_notice_status,source_vehicle,created_at FROM pt_customer_bookings b WHERE trip_type='round_trip'
       AND NOT EXISTS (SELECT 1 FROM booking_inbox_archive a WHERE a.booking_type='round_trip' AND a.reference=b.reference)
       ORDER BY created_at DESC LIMIT 100`);
     res.json({editLinksAvailable:Boolean(stagingEditSecret&&publicOrigin&&sendAcceptance),bookings:result.rows.map(row=>({...row,source_vehicle_label:vehicleLabel(row.source_vehicle)}))});
@@ -202,7 +202,7 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
  r.get('/inbox',requireAdmin,async(req,res,next)=>{
   try{const q=await db.query(`SELECT reference,passenger_name,pickup_address,destination_address,
    pickup_local_date::text AS pickup_local_date,pickup_local_time::text AS pickup_local_time,
-   service_tier,fare_cents,special_instructions,source_vehicle,status,dispatch_trip_id,acceptance_notice_status FROM booking_requests b
+   service_tier,fare_cents,special_instructions,source_vehicle,status,dispatch_trip_id,acceptance_notice_status,created_at FROM booking_requests b
    WHERE NOT EXISTS (SELECT 1 FROM booking_inbox_archive a WHERE a.booking_type='one_way' AND a.reference=b.reference)
    ORDER BY created_at DESC LIMIT 100`);
    res.set('Cache-Control','no-store').json(q.rows.map(row=>({...row,source_vehicle_label:vehicleLabel(row.source_vehicle)})))

@@ -1,4 +1,4 @@
-<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reservas | Pimentel</title><style>body{background:#111;color:#f8f4e8;font:16px system-ui;margin:auto;max-width:780px;padding:24px}h1{color:#d8b45c}.booking{border:1px solid #8c753b;border-radius:12px;padding:16px;margin:14px 0}button,a{background:#d8b45c;color:#111;border:0;border-radius:8px;padding:10px 14px;font-weight:700}button:disabled{opacity:.5}.archive{display:block;margin-top:12px;background:#b42323;color:#fff;border:1px solid #a65e53}p{overflow-wrap:anywhere}</style><h1>Pimentel · Reservas</h1><p><a href="/panel">Volver a despacho</a> <button id="refresh">Actualizar</button></p><p id="message">Cargando...</p><div id="list"></div><section id="roundTrips" hidden><h2>Round trips / Ida y vuelta</h2><div id="roundTripList"></div></section><script>
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reservas | Pimentel</title><style>body{background:#111;color:#f8f4e8;font:16px system-ui;margin:auto;max-width:780px;padding:24px}h1{color:#d8b45c}.booking{border:1px solid #8c753b;border-radius:12px;padding:16px;margin:14px 0}button,a{background:#d8b45c;color:#111;border:0;border-radius:8px;padding:10px 14px;font-weight:700}button:disabled{opacity:.5}.archive{display:block;margin-top:12px;background:#b42323;color:#fff;border:1px solid #a65e53}p{overflow-wrap:anywhere}.badge{display:inline-block;border:1px solid #d8b45c;border-radius:100px;color:#efd38a;padding:3px 10px;font-weight:700}label{display:inline-block;margin:8px 0}select{font:inherit;max-width:100%}</style><h1>Pimentel · Reservas</h1><p><a href="/panel">Volver a despacho</a> <button id="refresh">Actualizar</button></p><label for="serviceFilter">Tipo de servicio: </label> <select id="serviceFilter"><option value="all">Todos</option><option value="transfer">Solo ida</option><option value="round_trip">Ida y vuelta</option><option value="hourly">Por horas</option></select><p id="message" role="status">Cargando...</p><div id="list"></div><script>
 const bookingBase=__BOOKING_API_BASE__;
 const list=document.getElementById('list'),message=document.getElementById('message');
 function element(tag,value){const e=document.createElement(tag);e.textContent=String(value??'');return e}
@@ -22,24 +22,29 @@ function archiveButton(base, reference, card){
  };
  return button;
 }
-async function loadRoundTrips(){
+const serviceFilter=document.getElementById('serviceFilter');
+const serviceLabels={transfer:'Solo ida',round_trip:'Ida y vuelta',hourly:'Por horas'};
+let entries=[],roundTripWarning='';
+function bookingCard(type){
+ const card=element('section','');card.className='booking';
+ const badge=element('span',serviceLabels[type]);badge.className='badge';card.append(badge);
+ return card;
+}
+function render(){
+ const visible=entries.filter(({type})=>serviceFilter.value==='all'||type===serviceFilter.value);
+ list.replaceChildren(...visible.map(({card})=>card));
+ message.textContent=(visible.length?'Reservas: '+visible.length+(visible.length!==entries.length?' de '+entries.length:''):'No hay reservas para mostrar')+
+   (roundTripWarning?' · '+roundTripWarning:'');
+}
+function roundTripCard(b,editLinksAvailable){
  const base=bookingBase+'/round-trip';
- const response=await fetch(base+'/inbox',{cache:'no-store'});
- const section=document.getElementById('roundTrips');
- if(response.status===404){section.hidden=true;return}
- if(!response.ok)throw Error('No se pudieron cargar las reservas de ida y vuelta.');
- const {bookings,editLinksAvailable}=await response.json();
- const container=document.getElementById('roundTripList');
- container.replaceChildren();
- section.hidden=!bookings.length;
- for(const b of bookings){
-  const card=element('section','');card.className='booking';
+ const card=bookingCard('round_trip');
   const {from,to,date,time}=b.outbound;
   card.append(element('h3',b.reference+' · '+b.customer_name),
    element('p','Outbound / Ida · '+from+' → '+to+' · '+date+' '+time),
    element('p','Return / Regreso · '+to+' → '+from+' · '+b.return_leg.date+' '+b.return_leg.time),
    element('p','Fare / Tarifa · $'+(Number(b.fare_cents)/100).toFixed(2)),
-   element('p','Estado del correo: '+b.acceptance_notice_status));
+   element('p','Estado: '+b.status),element('p','Estado del correo: '+b.acceptance_notice_status));
   if(b.source_vehicle_label)card.append(element('strong','Origen · '+b.source_vehicle_label));
   function action(label,path,success){
    const button=element('button',label);
@@ -64,16 +69,10 @@ async function loadRoundTrips(){
    action('Send confirmation / Enviar confirmación','confirm','El proveedor aceptó el correo de confirmación.');
   }
   card.append(archiveButton(base,b.reference,card));
-  container.append(card);
- }
+ return card;
 }
-async function load(){
- const response=await fetch(bookingBase+'/inbox',{credentials:'same-origin',cache:'no-store'});
- if(response.status===403){message.textContent='Inicia sesión como administrador en el panel.';return}
- if(!response.ok)throw Error('No se pudieron cargar las reservas ('+response.status+')');
- const records=await response.json();list.replaceChildren();
- for(const b of records){
-  const card=element('section','');card.className='booking';
+function standardCard(b,type){
+ const card=bookingCard(type);
   card.append(element('h3',b.reference),element('p',b.passenger_name+' · '+b.pickup_local_date+' '+b.pickup_local_time),
    element('p',b.pickup_address+' → '+b.destination_address),
    element('p',b.fare_cents===null?'Tarifa pendiente de cotización':'Tarifa estimada: $'+(b.fare_cents/100).toFixed(2)),
@@ -119,11 +118,35 @@ async function load(){
   card.append(button,document.createTextNode(' '),accept);
   if(['sending','unknown'].includes(b.acceptance_notice_status))card.append(element('p','Envío en curso o incierto: verifica el correo antes de reenviar.'));
   card.append(archiveButton(bookingBase,b.reference,card));
-  list.append(card);
- }
- await loadRoundTrips();
- message.textContent=records.length?'Reservas: '+records.length:'No hay reservas todavía';
+ return card;
 }
+function orderKey(b,date,time){return b.created_at||[date,time].join('T');}
+async function load(){
+ const options={credentials:'same-origin',cache:'no-store'};
+ const [regular,round]=await Promise.allSettled([fetch(bookingBase+'/inbox',options),fetch(bookingBase+'/round-trip/inbox',options)]);
+ if(regular.status!=='fulfilled')throw Error('No se pudieron cargar las reservas.');
+ const response=regular.value;
+ if(response.status===401||response.status===403){entries=[];list.replaceChildren();message.textContent='Inicia sesión como administrador en el panel.';return}
+ if(!response.ok)throw Error('No se pudieron cargar las reservas ('+response.status+')');
+ const records=await response.json();
+ const combined=records.map(b=>{
+  // Hourly bookings already carry this server-generated marker as their first line.
+  const type=String(b.special_instructions||'').startsWith('SERVICE TYPE: HOURLY / SERVICIO POR HORAS\n')?'hourly':'transfer';
+  return {type,key:orderKey(b,b.pickup_local_date,b.pickup_local_time),card:standardCard(b,type)};
+ });
+ roundTripWarning='';
+ if(round.status==='fulfilled'&&round.value.ok){
+  try{
+   const {bookings,editLinksAvailable}=await round.value.json();
+   combined.push(...bookings.map(b=>({type:'round_trip',key:orderKey(b,b.outbound.date,b.outbound.time),card:roundTripCard(b,editLinksAvailable)})));
+  }catch{roundTripWarning='No se pudieron cargar las reservas de ida y vuelta.';}
+ }else if(round.status!=='fulfilled'||round.value.status!==404){
+  roundTripWarning='No se pudieron cargar las reservas de ida y vuelta.';
+ }
+ entries=combined.sort((a,b)=>b.key.localeCompare(a.key));
+ render();
+}
+serviceFilter.addEventListener('change',render);
 document.getElementById('refresh').onclick=()=>load().catch(e=>message.textContent=e.message);
 load().catch(e=>message.textContent=e.message);
 </script></html>
