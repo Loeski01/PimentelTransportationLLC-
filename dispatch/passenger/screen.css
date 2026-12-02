@@ -1,6 +1,17 @@
 :root { color-scheme: dark; --paper: #121212; --ink: #f6f2e9; --accent: #ddd8cb; font: 19px system-ui,sans-serif }
 body { margin: 0; color: var(--ink); background: #c7f3ee }
 body.branded { --accent: #f1cc76 }
+body:not(.branded) {
+  min-height: 100dvh;
+  background-image: linear-gradient(180deg,#c7f3ee 0%,rgba(199,243,238,.94) 24%,rgba(199,243,238,.76) 38%,rgba(199,243,238,0) 67%),
+    url('/passenger-assets/pimentel-hotel-ad.webp');
+  background-position: center, center 55%;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+@media (orientation: portrait) {
+  body:not(.branded) { background-position: center, 38% center }
+}
 main { color-scheme: light; --ink: #123d3b; --accent: #12514d; color: var(--ink) }
 header { border-color: #468781 }
 main button { background: #f3fffd; border-color: #468781 }
