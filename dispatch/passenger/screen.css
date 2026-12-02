@@ -2,15 +2,15 @@
 body { margin: 0; color: var(--ink); background: #c7f3ee }
 body.branded { --accent: #f1cc76 }
 body:not(.branded) {
+  display: flow-root;
   min-height: 100dvh;
-  background-image: linear-gradient(180deg,#c7f3ee 0%,rgba(199,243,238,.94) 24%,rgba(199,243,238,.76) 38%,rgba(199,243,238,0) 67%),
-    url('/passenger-assets/pimentel-hotel-ad.webp');
-  background-position: center, center 55%;
+  background-image: url('/passenger-assets/pimentel-hotel-ad.webp');
+  background-position: center 55%;
   background-size: cover;
   background-repeat: no-repeat;
 }
 @media (orientation: portrait) {
-  body:not(.branded) { background-position: center, 38% center }
+  body:not(.branded) { background-position: 38% center }
 }
 main { color-scheme: light; --ink: #123d3b; --accent: #12514d; color: var(--ink) }
 header { border-color: #468781 }
@@ -122,3 +122,20 @@ body.branded .idle-copy { max-width: min(65vw,900px) }
   body.branded .actions button { font-size: 16px }
   body.branded #fleet { flex-basis: 175px; min-height: 175px }
 }
+
+body:not(.branded) main {
+  width: min(480px, calc(100% - 36px));
+  margin: clamp(18px,3.6vh,36px) clamp(18px,3vw,44px) 0 auto;
+  padding: clamp(13px,2vw,22px);
+  background: #c7f3ee;
+  border: 1px solid #468781;
+  border-radius: 16px;
+  box-shadow: 0 6px 22px #0005;
+}
+body:not(.branded) header { padding-bottom: 9px }
+body:not(.branded) #language { min-height: 40px; padding: 7px 11px; font-size: .85rem }
+body:not(.branded) #welcome { margin: 12px 0 0 }
+body:not(.branded) .copy { flex-basis: 100% }
+body:not(.branded) h1 { font-size: clamp(1.8rem,4.3vw,2.7rem); margin: 4px 0 13px }
+body:not(.branded) .actions { gap: 7px }
+body:not(.branded) .actions button { min-height: 48px; padding: 8px 12px; font-size: .88rem }
