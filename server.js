@@ -61,7 +61,11 @@ async function getJSON(url, signal) {
     console.error("Map provider rejected request:", new URL(url).hostname, "HTTP", response.status);
     throw new QuoteError(503, "MAP_UNAVAILABLE", "El servicio de mapas no está disponible. Inténtalo más tarde.");
   }
-  return response.json();
+  try { return await response.json(); }
+  catch (error) {
+    console.error("Map provider JSON error:", new URL(url).hostname, error.name);
+    throw error;
+  }
 }
 async function locate(address, signal) {
   const key = address.trim().replace(/\s+/g, " ").toLowerCase();
@@ -86,7 +90,11 @@ async function locate(address, signal) {
       place = await locateWithPhoton(address, signal);
     } catch (fallbackError) {
       if (signal.aborted || fallbackError.name === "TimeoutError" || fallbackError.name === "AbortError") throw fallbackError;
-      if (primaryError instanceof QuoteError && !(fallbackError instanceof QuoteError)) throw primaryError;
+      console.error("Map backup result:", fallbackError.code || fallbackError.name);
+      if (!(fallbackError instanceof QuoteError)) {
+        if (primaryError instanceof QuoteError) throw primaryError;
+        throw new QuoteError(503, "MAP_UNAVAILABLE", "El servicio de mapas no está disponible. Inténtalo más tarde.");
+      }
       throw fallbackError;
     }
   }
@@ -124,7 +132,10 @@ function normalizedStreet(value) {
 async function locateWithPhoton(address, signal) {
   const query = "q=" + encodeURIComponent(address) + "&countrycode=US&limit=6&lat=42.36&lon=-71.06&zoom=8";
   const data = await getJSON("https://photon.komoot.io/api/?" + query, signal);
-  if (!Array.isArray(data.features)) throw new Error("Invalid geocoder response");
+  if (!Array.isArray(data?.features)) {
+    console.error("Map backup response missing features:", data?.code || (Array.isArray(data) ? "array" : typeof data));
+    throw new Error("Invalid geocoder response");
+  }
   const input = " " + normalizedStreet(address) + " ";
   const streetNumber = address.match(/^\s*(\d+[a-z]?)\b/i)?.[1].toLowerCase();
   const zip = address.match(/(?:^|[ ,])(\d{5})(?:-\d{4})?\s*$/)?.[1];

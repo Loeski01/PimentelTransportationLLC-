@@ -356,6 +356,11 @@ document.documentElement.lang = siteLanguage;
 <p id="quotePromotion" hidden></p><p id="quoteDetails"></p>
 <p style="font-size:13px"><span data-es="Estimado sin peajes, estacionamiento ni espera adicional. Sujeto a confirmación.">Estimate excludes tolls, parking and extra waiting. Subject to confirmation.</span></p>
 </div>
+<div id="roundTripHelp" hidden>
+ <p><span data-es="Puedes pedirnos una cotización directa. El mensaje no hace un cobro ni confirma tu reserva.">You can request a quote directly. The message does not charge you or confirm your booking.</span></p>
+ <a id="roundTripWhatsApp" class="boton" target="_blank" rel="noopener noreferrer" href="https://wa.me/16177855657"><span data-es="Pedir cotización por WhatsApp">Request a quote on WhatsApp</span></a>
+ <a class="boton" href="tel:+16175188281"><span data-es="Llamar a Pimentel">Call Pimentel</span></a>
+</div>
 <p id="hourlyTotal" aria-live="polite" hidden></p></div>
 <label for="nombre"><span data-es="Nombre completo *">Full name *</span></label><input id="nombre" required maxlength="100" autocomplete="name">
 <label for="telefono"><span data-es="Phone / Teléfono *">Phone *</span></label><input id="telefono" type="tel" required maxlength="40" autocomplete="tel">
@@ -450,6 +455,7 @@ async function sendRoundTripRequest(){
   el('calcular').click();return;
  }
  if(!current.bookingAvailable){
+  roundTripHelp(true);
   status.textContent=siteText("Online round-trip requests are unavailable. Call 617-518-8281.","La reserva de ida y vuelta no está disponible en línea. Llama al 617-518-8281.");
   return;
  }
@@ -475,6 +481,18 @@ async function sendRoundTripRequest(){
  finally{
   if(!received)btn.disabled=false;
  }
+}
+function roundTripHelp(show){
+ const box=el('roundTripHelp');
+ box.hidden=!show;
+ if(!show)return;
+ const from=el('origen').value.trim(),to=el('destino').value.trim(),timing=schedule();
+ const message=siteText(
+  "Hello, I’d like a round-trip quote.\nOutbound: "+from+" → "+to+" on "+timing.date+" at "+timing.time+
+   "\nReturn: "+to+" → "+from+" on "+timing.returnDate+" at "+timing.returnTime+" (Boston time).",
+  "Hola, quisiera una cotización de ida y vuelta.\nIda: "+from+" → "+to+" el "+timing.date+" a las "+timing.time+
+   "\nRegreso: "+to+" → "+from+" el "+timing.returnDate+" a las "+timing.returnTime+" (hora de Boston).");
+ el('roundTripWhatsApp').href='https://wa.me/16177855657?text='+encodeURIComponent(message);
 }
 function notifySharedScreen() {
  if (sharedScreen) window.parent.postMessage('pimentel-booking-received', '*');
@@ -512,7 +530,7 @@ function setManualQuoteButton(required){
  el('submitBooking').textContent=required?siteText("REQUEST A QUOTE", "SOLICITAR COTIZACIÓN"):siteText("CONTINUE", "CONTINUAR");
 }
 for(const id of ['origen','destino'])el(id).addEventListener('input',()=>{
- quote=null;el('quoteResult').hidden=true;el('quoteStatus').textContent=siteText("Updating fare for the new addresses.", "Actualizando tarifa para las nuevas direcciones.");
+ roundTripHelp(false);quote=null;el('quoteResult').hidden=true;el('quoteStatus').textContent=siteText("Updating fare for the new addresses.", "Actualizando tarifa para las nuevas direcciones.");
  if(tripType.value==='transfer')setManualQuoteButton(false);
  updateTotals();el('envios').style.display='none';
 });
@@ -525,7 +543,7 @@ el('calcular').addEventListener('click',async()=>{
  if(!from||!to){el('quoteStatus').textContent=siteText("Enter pickup and destination, including city and state.", "Escribe recogida y destino, con ciudad y estado.");return;}
  if(round&&!returnIsValid(timing)){el('quoteStatus').textContent=siteText("Enter a return time after pickup.","El regreso debe ser después de la salida.");return;}
  const btn=el('calcular');if(btn.disabled)return;btn.disabled=true;el('quoteStatus').textContent=siteText("Calculating fare. The first request may take up to 75 seconds.", "Calculando tarifa. La primera consulta puede tardar hasta 75 segundos.");
- quote=null;el('quoteResult').hidden=true;updateTotals();
+ roundTripHelp(false);quote=null;el('quoteResult').hidden=true;updateTotals();
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),75000);
  try{
   const response=await fetch(API+(round?'/api/round-trip-quote':'/api/quote'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from,to,tier,...(round?timing:{})}),signal:controller.signal});
@@ -543,6 +561,7 @@ el('calcular').addEventListener('click',async()=>{
    el('quotePromotion').textContent=promotionText(data.subtotalCents+data.extrasCents,data.discountCents);
    el('quoteDetails').textContent=data.extrasCents?siteText("Includes airport fees: ","Incluye cargos de aeropuerto: ")+money(data.extrasCents):'';
    el('quoteResult').hidden=false;
+   roundTripHelp(!quote.bookingAvailable);
    el('quoteStatus').textContent=quote.bookingAvailable?
     siteText("Fare calculated for both rides. No payment at submission.","Tarifa calculada para ambos trayectos. Sin cobro al enviar."):
     siteText("Estimate only. Online round-trip requests are unavailable. Please call 617-518-8281.","Solo estimado. Las solicitudes en línea de ida y vuelta no están disponibles. Llama al 617-518-8281.");
@@ -561,7 +580,8 @@ el('calcular').addEventListener('click',async()=>{
  }catch{
   if(!currentRoute())return;
   if(round){
-   el('quoteStatus').textContent=siteText("Unable to calculate both rides. Try Get Fare again.","No se pudo calcular la ida y vuelta. Intenta calcular nuevamente.");
+   roundTripHelp(true);
+   el('quoteStatus').textContent=siteText("The instant fare isn't available right now. Your trip details are still here.","La tarifa automática no está disponible ahora. Los detalles de tu viaje siguen aquí.");
    return;
   }
   setManualQuoteButton(true);
@@ -726,7 +746,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
   el('hourlyFields').hidden=!hourly;el('hourlyTotal').hidden=!hourly;hours.required=hourly;hours.disabled=!hourly;hours.min=selectedTier()==='comfort'?'2':'3';
   el('destino').required=!hourly;
   destinationLabel.textContent=hourly?siteText("Itinerary (optional)", "Destino o itinerario (opcional)"):siteText("Drop-off *", "Destino *");
-  el('quoteResult').hidden=true;quote=null;updateTotals();
+  roundTripHelp(false);el('quoteResult').hidden=true;quote=null;updateTotals();
   el('quoteStatus').textContent='';el('bookingStatus').textContent='';
   const round=type.value==='round_trip';
   for(const field of [el('pago'),paymentLabel,paymentNotice])field.hidden=hourly||round;
@@ -800,7 +820,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
  const roundScheduleIds=['fecha','hora','returnDate','returnTime'];
  const invalidateRoundTrip=()=>{
   if(type.value!=='round_trip')return;
-  quote=null;el('quoteResult').hidden=true;el('quoteStatus').textContent='';el('bookingStatus').textContent='';
+  roundTripHelp(false);quote=null;el('quoteResult').hidden=true;el('quoteStatus').textContent='';el('bookingStatus').textContent='';
  };
  for(const id of roundScheduleIds)el(id).addEventListener('input',()=>{
   el('returnDate').min=el('fecha').value||el('fecha').min;
