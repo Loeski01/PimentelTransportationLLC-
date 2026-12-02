@@ -168,3 +168,29 @@ test('round-trip test form sends the quoted schedule once and shows a pending re
  assert.deepEqual(paths,['/api/round-trip-quote','/api/test/round-trip-request']);
  assert.match(element('roundTripBookingStatus').textContent,/PT-TEST1234/);
 });
+
+test('geocoder falls back on an upstream outage, avoids revisiting the failed host, and stays on the exact street',async()=>{
+ const seen=[];
+ const request=backend(async(url,opts)=>{
+  const parsed=new URL(url);
+  seen.push([parsed.hostname,opts.signal]);
+  if(parsed.hostname==='nominatim.openstreetmap.org')return {ok:false,status:629};
+  if(parsed.hostname==='photon.komoot.io'){
+   const airport=parsed.searchParams.get('q').includes('Logan');
+   const entry=(properties,coordinates)=>({properties,geometry:{coordinates}});
+   return {ok:true,json:async()=>({features:airport?[
+    entry({countrycode:'US',state:'Massachusetts',type:'house',osm_value:'hotel',name:'Airport Hotel'},[-71.1,42.4]),
+    entry({countrycode:'US',state:'Massachusetts',type:'house',osm_value:'aerodrome',name:'Logan International Airport'},[-71,42.36])
+   ]:[
+    entry({countrycode:'US',state:'MA',type:'house',city:'Boston',housenumber:'1',street:'Newbury Road'},[-71.09,42.35]),
+    entry({countrycode:'US',state:'Massachusetts',type:'house',city:'Boston',housenumber:'1',street:'Newbury St.'},[-71.07,42.35])
+   ]})};
+  }
+  assert.match(url,/-71,42\.36;-71\.07,42\.35/);
+  return {ok:true,json:async()=>({code:'Ok',routes:[{distance:16093.44,duration:1200}]})};
+ });
+ const result=await request({from:'Boston Logan International Airport',to:'1 Newbury Street, Boston, MA'});
+ assert.equal(result.status,200);assert.equal(result.data.airportFee,10);
+ assert.deepEqual(seen.map(x=>x[0]),['nominatim.openstreetmap.org','photon.komoot.io','photon.komoot.io','router.project-osrm.org']);
+ assert.ok(seen.every(([,signal])=>signal===seen[0][1]));
+});

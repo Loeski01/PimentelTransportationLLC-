@@ -34,14 +34,22 @@ const quoteCache = new Map();
 let nextGeocode = 0;
 const addressCache = new Map();
 let geocodeBlockedUntil = 0;
+let geocodePrimaryUnavailableUntil = 0;
 function checkGeocoderCooldown() {
   if (Date.now() < geocodeBlockedUntil) throw new QuoteError(503, "MAP_RATE_LIMIT", "El servicio de direcciones está ocupado. Inténtalo en unos segundos.");
 }
 async function getJSON(url, signal) {
-  const response = await fetch(url, {
-    signal,
-    headers: { Accept: "application/json", "User-Agent": "PimentelTransportationLLC/1.0 (https://loeski01.github.io/PimentelTransportationLLC-/)" }
-  });
+  let response;
+  try {
+    response = await fetch(url, {
+      signal,
+      headers: { Accept: "application/json", "User-Agent": "PimentelTransportationLLC/1.0 (https://loeski01.github.io/PimentelTransportationLLC-/)" }
+    });
+  } catch (error) {
+    // Do not record a request URL, street address, or routing coordinates.
+    console.error("Map provider network error:", new URL(url).hostname, error.name);
+    throw error;
+  }
   if (!response.ok) {
     if (new URL(url).hostname === "nominatim.openstreetmap.org" && response.status === 429) {
       const retry = response.headers?.get?.("retry-after");
@@ -60,16 +68,25 @@ async function locate(address, signal) {
   const cached = addressCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.place;
   let place;
-  try {
-    place = await locateWithNominatim(address, signal);
-  } catch (error) {
-    // Rate limiting must not be hidden by a fallback geocoder request.
-    if (signal.aborted || error.name === "TimeoutError" || error.name === "AbortError" || (error instanceof QuoteError && (error.status < 500 || error.code === "MAP_RATE_LIMIT"))) throw error;
+  checkGeocoderCooldown();
+  let primaryError;
+  if (Date.now() >= geocodePrimaryUnavailableUntil) {
+    try {
+      place = await locateWithNominatim(address, signal);
+    } catch (error) {
+      if (signal.aborted || error.name === "TimeoutError" || error.name === "AbortError" ||
+          (error instanceof QuoteError && (error.status < 500 || error.code === "MAP_RATE_LIMIT" || error.code === "BUSY"))) throw error;
+      primaryError = error;
+      // During an outage avoid hitting a failed provider again for every address.
+      geocodePrimaryUnavailableUntil = Date.now() + 60000;
+    }
+  }
+  if (!place) {
     try {
       place = await locateWithPhoton(address, signal);
     } catch (fallbackError) {
-      // Preserve the upstream outage classification if both providers fail.
-      if (error instanceof QuoteError && !(fallbackError instanceof QuoteError)) throw error;
+      if (signal.aborted || fallbackError.name === "TimeoutError" || fallbackError.name === "AbortError") throw fallbackError;
+      if (primaryError instanceof QuoteError && !(fallbackError instanceof QuoteError)) throw primaryError;
       throw fallbackError;
     }
   }
@@ -93,18 +110,45 @@ async function locateWithNominatim(address, signal) {
   if (!Number.isFinite(Number(place.lat)) || !Number.isFinite(Number(place.lon))) throw new Error("Invalid coordinates");
   return place;
 }
+const NEW_ENGLAND_STATES = {
+  ma:"massachusetts", nh:"new hampshire", ri:"rhode island", ct:"connecticut",
+  me:"maine", vt:"vermont", ny:"new york", nj:"new jersey"
+};
+function normalizedStreet(value) {
+  return String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/\b(street|avenue|road|drive|boulevard|lane|court|place|parkway|terrace)\b/g,m=>({
+      street:"st", avenue:"ave", road:"rd", drive:"dr", boulevard:"blvd", lane:"ln", court:"ct",
+      place:"pl", parkway:"pkwy", terrace:"ter"
+    })[m]).replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim();
+}
 async function locateWithPhoton(address, signal) {
-  const params = new URLSearchParams({q: address, countrycode: "US", limit: "5"});
-  const data = await getJSON("https://photon.komoot.io/api/?" + params, signal);
+  const query = "q=" + encodeURIComponent(address) + "&countrycode=US&limit=6&lat=42.36&lon=-71.06&zoom=8";
+  const data = await getJSON("https://photon.komoot.io/api/?" + query, signal);
   if (!Array.isArray(data.features)) throw new Error("Invalid geocoder response");
+  const input = " " + normalizedStreet(address) + " ";
   const streetNumber = address.match(/^\s*(\d+[a-z]?)\b/i)?.[1].toLowerCase();
+  const zip = address.match(/(?:^|[ ,])(\d{5})(?:-\d{4})?\s*$/)?.[1];
+  const stateSuffix = address.match(/(?:,\s*|\s+)([a-z]{2})(?:\s+\d{5}(?:-\d{4})?)?\s*$/i)?.[1].toLowerCase();
+  const needsLoganAirport = /\b(?:logan(?: international)? airport|boston logan)\b/i.test(address) &&
+    !/\b(?:terminal|hotel|memorial|parking)\b/i.test(address) && !streetNumber;
   for (const feature of data.features) {
     const fields = feature.properties || {};
-    if (fields.countrycode !== "US" || !["MA", "NH", "RI", "CT", "ME", "VT", "NY", "NJ"].includes(fields.state)) continue;
-    if (streetNumber && fields.housenumber?.toLowerCase() !== streetNumber) continue;
-    if (!streetNumber && !["house", "street"].includes(fields.type) && fields.osm_value !== "aerodrome") continue;
+    const state = String(fields.state || "").trim().toLowerCase();
+    const stateCode = Object.entries(NEW_ENGLAND_STATES).find(([code,name])=>state===code||state===name)?.[0];
+    if (String(fields.countrycode).toUpperCase() !== "US" || !stateCode) continue;
+    if (stateSuffix && NEW_ENGLAND_STATES[stateSuffix] && stateCode !== stateSuffix) continue;
+    if (zip && String(fields.postcode || "").slice(0,5)!==zip) continue;
+    if (streetNumber) {
+      const street = normalizedStreet(fields.street);
+      const placeName = normalizedStreet(fields.city || fields.town || fields.village || fields.locality);
+      if (String(fields.housenumber || "").toLowerCase() !== streetNumber || !street || !input.includes(" "+street+" ")) continue;
+      if (/\bboston\b/i.test(address) && placeName &&
+          !["boston","east boston","south boston","jamaica plain","west roxbury","roxbury","dorchester","charlestown","hyde park","mattapan","roslindale","brighton","allston","south end"].includes(placeName)) continue;
+    }
+    if (needsLoganAirport && (fields.osm_value !== "aerodrome" || !/\blogan\b/i.test(fields.name || ""))) continue;
+    if (!streetNumber && !["house","street","city","town","village","locality"].includes(fields.type) && fields.osm_value !== "aerodrome") continue;
     const [lon, lat] = feature.geometry?.coordinates || [];
-    if (Number.isFinite(lon) && Number.isFinite(lat)) {
+    if (Number.isFinite(lon) && Number.isFinite(lat) && Math.abs(lon) <= 180 && Math.abs(lat) <= 90) {
       return {lon, lat, display_name: [fields.name, fields.street, fields.city, fields.state].filter(Boolean).join(", ")};
     }
   }
