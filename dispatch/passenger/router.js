@@ -135,14 +135,16 @@ function createPassengerRouter({ db, requireAdmin }) {
     'logo.png': 'pimentel-approved-logo.png', 'icon-192.png': 'passenger-icon-192.png',
     'icon-512.png': 'passenger-icon-512.png',
     'airport.webp': 'airport-transfer.webp',
-    'executive.webp': 'executive-chauffeur.webp', 'escalade.webp': 'escalade-1.webp'
+    'executive.webp': 'executive-chauffeur.webp', 'escalade.webp': 'escalade-1.webp',
+    'escalade-interior.webp': 'escalade-4.webp'
   };
   router.get('/passenger-assets/:file', (req, res) => {
     const { file } = req.params;
     if (['cash-app.png', 'venmo.png', 'zelle.png'].includes(file)) {
       return res.sendFile(path.join(__dirname, 'payments', file));
     }
-    if (['seaport.webp', 'back-bay.webp', 'skyline.webp', 'suburban.webp'].includes(file)) {
+    if (['seaport.webp', 'back-bay.webp', 'skyline.webp', 'suburban.webp',
+      'logan-runways.webp', 'logan-landing.webp', 'logan-takeoff.webp'].includes(file)) {
       return res.set('Cache-Control', 'public, max-age=3600').sendFile(path.join(__dirname, 'slides', file));
     }
     if (!Object.hasOwn(assets, file)) return res.sendStatus(404);

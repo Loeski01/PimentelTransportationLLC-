@@ -18,14 +18,21 @@ const photos = ['airport.webp', 'executive.webp', 'escalade.webp'];
 let photo = 0;
 const landscapeSlides = [
   { file: 'seaport.webp', title: ['Fan Pier · Seaport', 'Fan Pier · Seaport'], credit: 'Beyond My Ken · CC BY-SA 4.0' },
+  { file: 'logan-runways.webp', title: ['Boston Logan International Airport', 'Aeropuerto Internacional Boston Logan'], credit: 'Luciof · CC BY-SA 3.0' },
   { file: 'back-bay.webp', title: ['Commonwealth Avenue · Back Bay', 'Commonwealth Avenue · Back Bay'], credit: 'Ajay Suresh · CC BY 2.0' },
-  { file: 'skyline.webp', title: ['Boston skyline · Charles River', 'Panorama de Boston · Río Charles'], credit: 'Chris Rycroft · CC BY 2.0' }
+  { file: 'logan-landing.webp', title: ['Arrival at Boston Logan', 'Aterrizaje en Boston Logan'], credit: '4300streetcar · CC BY 4.0' },
+  { file: 'skyline.webp', title: ['Boston skyline · Charles River', 'Panorama de Boston · Río Charles'], credit: 'Chris Rycroft · CC BY 2.0' },
+  { file: 'logan-takeoff.webp', title: ['Departure over Boston Harbor', 'Despegue sobre el puerto de Boston'], credit: 'Nandaro · CC BY-SA 3.0' }
 ];
-const brandedSlides = [
-  landscapeSlides[0], { file: 'suburban.webp', title: ['Executive SUV service', 'Servicio en SUV ejecutiva'] },
-  landscapeSlides[1], { file: 'airport.webp', title: ['Boston Logan Airport transfers', 'Traslados al aeropuerto Boston Logan'] },
-  landscapeSlides[2], { file: 'executive.webp', title: ['Corporate transportation', 'Transporte corporativo'] }
+const serviceSlides = [
+  { file: 'suburban.webp', title: ['Executive SUV service', 'Servicio en SUV ejecutiva'] },
+  { file: 'airport.webp', title: ['Boston Logan Airport transfers', 'Traslados al aeropuerto Boston Logan'] },
+  { file: 'executive.webp', title: ['Corporate transportation', 'Transporte corporativo'] },
+  { file: 'escalade.webp', title: ['Private event transportation', 'Transporte para eventos privados'] },
+  { file: 'escalade-interior.webp', title: ['Hourly chauffeur service', 'Chofer privado por horas'] },
+  { file: 'suburban.webp', title: ['Private round-trip rides', 'Traslados privados de ida y vuelta'] }
 ];
+const brandedSlides = landscapeSlides.flatMap((scene, index) => [scene, serviceSlides[index]]);
 const idleShow = byId('idle-show');
 let idlePhoto = byId('idle-photo');
 const dismissIdle = byId('idle-dismiss');
