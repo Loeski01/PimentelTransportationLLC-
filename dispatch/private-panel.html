@@ -108,7 +108,7 @@
   padding: 0;
   cursor: pointer;
 }
-</style></head><body><main><h1>Pimentel Transportation LLC</h1><p><small>Para instalar en iPhone: abre esta página en Safari, pulsa Compartir y selecciona Añadir a pantalla de inicio.</small></p><p>Panel de despacho — servidor privado. Reservas sujetas a aprobación y asignación manual por el administrador.</p><section id="login"><h2>Acceso</h2><label>Tipo de acceso<select id="role"><option value="admin">Administrador</option><option value="driver">Conductor</option></select></label><label id="driverField" hidden>Número de conductor<input id="driverId" type="number" min="1" autocomplete="off"></label><label id="passwordField">Contraseña de administrador<input id="password" type="password" autocomplete="current-password"></label><label id="pinField" hidden>PIN de cuatro dígitos<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></label><button id="loginBtn">Entrar</button></section><section id="admin" hidden><p><a href="/booking-admin" style="display:inline-block;background:#edc652;color:#171717;padding:14px 18px;border-radius:8px;font-weight:700;text-decoration:none">Ver reservas del website · Enviar a despacho</a></p><button id="shareAdminPanel" type="button">Compartir panel con mi iPad</button><p id="shareAdminStatus" role="status"></p><h2>Pantallas de pasajeros</h2>
+</style></head><body><main><h1>Pimentel Transportation LLC</h1><p><small>Para instalar en iPhone: abre esta página en Safari, pulsa Compartir y selecciona Añadir a pantalla de inicio.</small></p><p>Panel de despacho — servidor privado. Reservas sujetas a aprobación y asignación manual por el administrador.</p><section id="login"><h2>Acceso</h2><label>Tipo de acceso<select id="role"><option value="admin">Administrador</option><option value="driver">Conductor</option></select></label><label id="driverField" hidden>Número de conductor<input id="driverId" type="number" min="1" autocomplete="off"></label><label id="passwordField">Contraseña de administrador<input id="password" type="password" autocomplete="current-password"></label><label id="pinField" hidden>PIN de cuatro dígitos<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></label><button id="loginBtn">Entrar</button></section><section id="admin" hidden><p><a href="/booking-admin" style="display:inline-block;background:#edc652;color:#171717;padding:14px 18px;border-radius:8px;font-weight:700;text-decoration:none">Ver reservas del website · Enviar a despacho</a></p><button id="shareAdminPanel" type="button">Compartir panel con mi iPad</button><button id="copyAdminPanel" type="button">Copiar enlace para mi iPad</button><label id="adminPanelLinkLabel" hidden>Enlace del panel<input id="adminPanelLink" type="url" readonly></label><p id="shareAdminStatus" role="status"></p><h2>Pantallas de pasajeros</h2>
 <div id="passengerScreens"></div>
 <button id="refreshScreens" type="button">Actualizar pantallas y valoraciones</button>
 <p id="screenStatus" role="status"></p>
@@ -332,24 +332,33 @@ tripEditForm.onsubmit = async event => {
   }
 };
 
+const adminPanelUrl = new URL('/panel', location.origin).href;
+function showAdminPanelLink(message) {
+ const field = el('adminPanelLink');
+ field.value = adminPanelUrl;
+ el('adminPanelLinkLabel').hidden = false;
+ el('shareAdminStatus').textContent = message;
+ return field;
+}
+el('copyAdminPanel').onclick = async () => {
+ const field = showAdminPanelLink('');
+ try {
+  await navigator.clipboard.writeText(adminPanelUrl);
+  el('shareAdminStatus').textContent = 'Enlace copiado. Pégalo en Mensajes para enviarlo al iPad.';
+ } catch {
+  field.focus();
+  field.select();
+  el('shareAdminStatus').textContent = 'Mantén pulsado el enlace y toca Copiar.';
+ }
+};
 el('shareAdminPanel').onclick = async () => {
- const url = new URL('/panel', location.origin).href;
- const status = el('shareAdminStatus');
- status.textContent = '';
  if (typeof navigator.share === 'function') {
   try {
-   await navigator.share({title:'Pimentel Admin', url});
+   await navigator.share({title:'Pimentel Admin', url:adminPanelUrl});
    return;
-  } catch (error) {
-   if (error.name === 'AbortError') return;
-  }
+  } catch {}
  }
- try {
-  await navigator.clipboard.writeText(url);
-  status.textContent = 'Enlace copiado. Puedes enviarlo a tu iPad.';
- } catch {
-  window.prompt('Copia el enlace del panel', url);
- }
+ showAdminPanelLink('Puedes usar Copiar enlace para mi iPad y enviarlo por Mensajes.');
 };
 const screenStatus = el('screenStatus');
 async function loadScreens() {
