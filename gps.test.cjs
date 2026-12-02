@@ -2,10 +2,10 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
-function backend(fetch, stripeCreate){
+function backend(fetch, stripeCreate, env={}){
  const routes={}; const app={use(){},get(){},post(path,fn){routes[path]=fn;},listen(){}};
  const express=()=>app; express.json=()=>()=>{};
- const context=vm.createContext({require:n=>n==='express'?express:n==='stripe'?function(){return {checkout:{sessions:{create:stripeCreate}}};}:n==='node:timers/promises'?{setTimeout:async()=>{}}:require(n),fetch,AbortSignal,URL,console,process:{env:stripeCreate?{STRIPE_SECRET_KEY:'sk_test_mock'}:{}}});
+ const context=vm.createContext({require:n=>n==='express'?express:n==='stripe'?function(){return {checkout:{sessions:{create:stripeCreate}}};}:n==='node:timers/promises'?{setTimeout:async()=>{}}:require(n),fetch,AbortSignal,URL,console,process:{env:{...env,...(stripeCreate?{STRIPE_SECRET_KEY:'sk_test_mock'}:{})}}});
  vm.runInContext(fs.readFileSync('server.js','utf8'),context);
  return async(body,path='/api/quote')=>{let status=200,data;const res={setHeader(){},status(n){status=n;return this;},json(d){data=d;}}; await routes[path]({body},res);return {status,data};};
 }
@@ -193,4 +193,58 @@ test('geocoder falls back on an upstream outage, avoids revisiting the failed ho
  assert.equal(result.status,200);assert.equal(result.data.airportFee,10);
  assert.deepEqual(seen.map(x=>x[0]),['nominatim.openstreetmap.org','photon.komoot.io','photon.komoot.io','router.project-osrm.org']);
  assert.ok(seen.every(([,signal])=>signal===seen[0][1]));
+});
+
+const censusMatch = (matchedAddress='1 NEWBURY ST, BOSTON, MA, 02116',addressComponents={state:'MA',city:'BOSTON',zip:'02116'})=>({matchedAddress,addressComponents,coordinates:{x:-71.071177988641,y:42.352707895179}});
+const roundSchedule={date:'2026-12-10',time:'15:00',returnDate:'2026-12-11',returnTime:'11:00'};
+test('tertiary backup independently quotes both directions, without forwarding customer or unit information',async()=>{
+ const calls=[];
+ const request=backend(async (url, options)=>{
+  const u=new URL(url);calls.push(u.hostname);
+  if(u.hostname==='nominatim.openstreetmap.org')return {ok:false,status:629};
+  if(u.hostname==='photon.komoot.io')throw new TypeError('connect failed',{cause:{code:'ECONNREFUSED'}});
+  if(u.hostname==='geocoding.geo.census.gov'){
+   assert.equal(options.redirect,'error');
+   assert.deepEqual(Object.fromEntries(u.searchParams),{street:'1 Newbury Street',city:'Boston',state:'MA',benchmark:'Public_AR_Current',format:'json',zip:'02116'});
+   return {ok:true,json:async()=>({result:{addressMatches:[censusMatch()]}})};
+  }
+  assert.equal(u.hostname,'router.project-osrm.org');
+  assert.match(u.pathname,/42\.3631767/);
+  assert.match(u.pathname,/42\.352707895179/);
+  return {ok:true,json:async()=>({code:'Ok',routes:[{distance:16093.44,duration:1200}]})};
+ },undefined,{CENSUS_BACKUP_GEOCODING:'true',ROUND_TRIP_TEST:'true'});
+ const trip={from:'Boston Logan International Airport',to:'1 Newbury Street Apt 5, Boston, MA 02116',tier:'luxury',customerName:'Do Not Share',phone:'6175550100'};
+ const one=await request(trip);
+ assert.equal(one.status,200);assert.equal(one.data.amount,9000);
+ const both=await request({...trip,...roundSchedule},'/api/round-trip-quote');
+ assert.equal(both.status,200);assert.equal(both.data.totalCents,15400);
+ assert.deepEqual(calls,['nominatim.openstreetmap.org','photon.komoot.io','geocoding.geo.census.gov','router.project-osrm.org','router.project-osrm.org']);
+});
+test('Census rejects incomplete, non-street, wrong-city, wrong-street, wrong-house, ZIP and ambiguous addresses',async()=>{
+ const {locateWithCensus}=require('./booking/census-geocoder');
+ const signal=new AbortController().signal;
+ for(const address of ['Logan Terminal E','1 Newbury Street','Passenger name, 1 Newbury Street, Boston, MA','1 Newbury Street at 617-555-0100, Boston, MA 02116']){
+  assert.equal(await locateWithCensus(address,signal,()=>assert.fail('must not send this input')),null);
+ }
+ for(const matches of [
+  [censusMatch('1 NEWBURY RD, BOSTON, MA, 02116')],
+  [censusMatch('11 NEWBURY ST, BOSTON, MA, 02116')],
+  [censusMatch(undefined,{state:'MA',city:'CAMBRIDGE',zip:'02116'})],
+  [censusMatch(undefined,{state:'MA',city:'BOSTON',zip:'02117'})],
+  [censusMatch(),censusMatch()]
+ ]){
+  assert.equal(await locateWithCensus('1 Newbury Street, Boston, MA 02116',signal,async()=>({result:{addressMatches:matches}})),null);
+ }
+});
+test('Census is never called when disabled or when the primary provider finds the addresses',async()=>{
+ const calls=[];
+ const disabled=backend(async url=>{calls.push(new URL(url).hostname);return {ok:false,status:503}});
+ assert.equal((await disabled({from:'Boston Logan International Airport',to:'1 Newbury Street, Boston, MA'})).status,503);
+ assert.ok(!calls.includes('geocoding.geo.census.gov'));
+ const enabled=backend(async url=>{
+  const host=new URL(url).hostname;
+  assert.notEqual(host,'geocoding.geo.census.gov');
+  return {ok:true,json:async()=>host==='nominatim.openstreetmap.org'?[place]:{code:'Ok',routes:[{distance:16093.44,duration:1200}]}};
+ },undefined,{CENSUS_BACKUP_GEOCODING:'true'});
+ assert.equal((await enabled({from:'Boston Logan International Airport',to:'1 Newbury Street, Boston, MA'})).status,200);
 });
