@@ -549,7 +549,7 @@ app.post("/api/booking-request", async (req, res) => {
   const body = req.body || {};
   const sourceLabel = vehicleLabel(body.sourceVehicle);
   if (body.sourceVehicle != null && !sourceLabel) return res.status(400).json({error:"Invalid booking source."});
-  if (sourceLabel && process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED !== "true")
+  if (process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED !== "true")
     return res.status(503).json({error:"Dispatch intake is unavailable."});
   const name = clean(body.name, 100), phone = clean(body.phone, 40);
   const email = clean(body.email, 254), from = clean(body.from, 200), to = clean(body.to, 200);
@@ -569,17 +569,14 @@ app.post("/api/booking-request", async (req, res) => {
   }
   bookingThrottle.set(ip, Date.now());
   try {
-    if (quotePending && process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED !== "true")
-      return res.status(503).json({error:"La recepción de cotizaciones no está disponible. Contacta a la compañía."});
     const fare = quotePending ? {amount:null} : await calculateRegularFare(from, to, tier);
     if (!quotePending && fare.amount !== body.expectedFareCents) return res.status(409).json({ error: "La tarifa cambió. Calcula nuevamente antes de reservar." });
     const tip = quotePending && tipPercent ? 0 : tipPercent ? Math.round(fare.amount * tipPercent / 100) : tipCents;
     const dollars = cents => "$" + (cents / 100).toFixed(2);
     const reference = "PT-" + require("node:crypto").randomBytes(8).toString("hex").toUpperCase();
-    let dispatchStored = false;
     // Forward to the dedicated production dispatch only after explicit activation.
     // Do not send to staging or confirm the booking when intake fails.
-    if (process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED === "true") {
+    {
       const {createProductionDispatchSender} = require("./booking/production-dispatch-sender");
       const forward = createProductionDispatchSender({
         enabled: true,
@@ -593,7 +590,6 @@ app.post("/api/booking-request", async (req, res) => {
       });
       if (!ack || ack.stored !== true || ack.reference !== reference)
         throw new Error("Dispatch intake acknowledgement invalid");
-      dispatchStored = true;
     }
     const summary = [
       "Solicitud: " + reference, "Nombre: " + name, "Correo: " + email,
@@ -616,7 +612,6 @@ app.post("/api/booking-request", async (req, res) => {
     adminNoticeSent = true;
     } catch (error) {
       // A persisted request remains received even when the email provider fails.
-      if (!dispatchStored) throw error;
       console.error("Admin notification failed after dispatch persistence");
     }
     let customerNoticeSent = false;
@@ -631,7 +626,7 @@ app.post("/api/booking-request", async (req, res) => {
     } catch (error) {
       console.error("Customer email delivery error:", error.message);
     }
-    res.json({ reference, received: true, customerNoticeSent, adminNoticeSent });
+    res.json({ reference, received: true, dispatchStored: true, customerNoticeSent, adminNoticeSent });
   } catch (error) {
     console.error("Booking request failed:", error.message);
     if (error.status) return sendError(res, error);
