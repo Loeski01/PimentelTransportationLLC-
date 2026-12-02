@@ -7,7 +7,7 @@ const { bostonPickupTime } = require('./boston-pickup-time');
 const editableTripStatuses = ['pending', 'approved', 'assigned', 'accepted'];
 const validTripText = text => typeof text === 'string' && text.trim().length > 0 && text.trim().length <= 250;
 const validTripPhone = phone => !phone || /^\+[1-9][0-9]{7,14}$/.test(phone);
-function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms}) {
+function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, bookingPayments=false}) {
   if (!db || !requireAdmin || !requireDriver) throw new Error('Missing dispatch security dependencies');
   const router = express.Router();
   router.get('/website-promotion',async(req,res,next)=>{
@@ -205,10 +205,14 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
       next(error);
     }
   });
+  // Paid web bookings are rejected as a whole from the inbox, so both legs and
+  // the durable refund request transition together before administrative approval.
+  const protectPendingPayment=bookingPayments?
+    " AND (status<>'pending' OR NOT EXISTS(SELECT 1 FROM booking_advance_payments p WHERE p.reference=regexp_replace(dispatch_trips.booking_reference,'-(OUTBOUND|RETURN)$','')))":'';
   router.post('/admin/trips/:id/cancel',requireAdmin,async(req,res,next)=>{
     try {
-      const q=await updateAndAudit("UPDATE dispatch_trips SET status='cancelled',updated_at=NOW() WHERE id=$1 AND status IN ('pending','approved','assigned','accepted') RETURNING id,status",[req.params.id], 'admin', req.session?.userId||'admin', 'cancelled');
-      if(!q.rowCount)return res.status(409).json({error:'Trip cannot be cancelled in current state'});
+      const q=await updateAndAudit("UPDATE dispatch_trips SET status='cancelled',updated_at=NOW() WHERE id=$1 AND status IN ('pending','approved','assigned','accepted')"+protectPendingPayment+" RETURNING id,status",[req.params.id], 'admin', req.session?.userId||'admin', 'cancelled');
+      if(!q.rowCount)return res.status(409).json({error:bookingPayments?'Para rechazar una reserva con pago en línea, ve a Reservas. Comprueba que el viaje siga pendiente.':'Trip cannot be cancelled in current state'});
       res.json(q.rows[0]);
     }catch(e){next(e)}
   });
@@ -227,8 +231,8 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
   });
   router.post('/admin/trips/:id/reject',requireAdmin,async(req,res,next)=>{
     try {
-      const q=await updateAndAudit("UPDATE dispatch_trips SET status='rejected',updated_at=NOW() WHERE id=$1 AND status='pending' RETURNING id,status",[req.params.id], 'admin', req.session?.userId||'admin', 'rejected');
-      if(!q.rowCount)return res.status(409).json({error:'Trip not pending'});
+      const q=await updateAndAudit("UPDATE dispatch_trips SET status='rejected',updated_at=NOW() WHERE id=$1 AND status='pending'"+protectPendingPayment+" RETURNING id,status",[req.params.id], 'admin', req.session?.userId||'admin', 'rejected');
+      if(!q.rowCount)return res.status(409).json({error:bookingPayments?'Para rechazar una reserva con pago en línea, ve a Reservas. Comprueba que el viaje siga pendiente.':'Trip not pending'});
       res.json(q.rows[0]);
     }catch(e){next(e)}
   });
