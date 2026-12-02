@@ -356,11 +356,19 @@ async function loadScreens() {
    tips.style.width = 'auto';
    const tipsLabel = node('label', 'Mostrar propinas ');
    tipsLabel.append(tips);
-   const link = node('a', 'Abrir enlace de instalación');
-   link.href = '/passenger/' + encodeURIComponent(screen.id) + '/';
-   link.target = '_blank';
-   link.rel = 'noopener';
+   const screenPath = '/passenger/' + encodeURIComponent(screen.id) + '/';
+   const link = node('a', 'Ver pantalla');
+   link.href = screenPath + 'preview';
    link.style.color = '#edc652';
+   const copy = button('Copiar enlace de instalación', async () => {
+    const url = new URL(screenPath, location.origin).href;
+    try {
+     await navigator.clipboard.writeText(url);
+     screenStatus.textContent = 'Enlace copiado para ' + screen.label + '.';
+    } catch {
+     window.prompt('Copia el enlace de instalación', url);
+    }
+   });
    const save = button('Aplicar a esta pantalla', async () => {
     save.disabled = true;
     try {
@@ -373,7 +381,7 @@ async function loadScreens() {
      save.disabled = false;
     }
    });
-   card.append(node('h3', screen.label), modeLabel, tipsLabel, save, node('br', ''), link);
+   card.append(node('h3', screen.label), modeLabel, tipsLabel, save, node('br', ''), link, document.createTextNode(' '), copy);
    el('passengerScreens').append(card);
   }
   el('passengerRatings').replaceChildren(...(ratings.length ? ratings.map(r => node('p',
@@ -382,6 +390,7 @@ async function loadScreens() {
    }).format(new Date(r.date))
   )) : [node('p', 'Todavía no hay valoraciones.')]));
   screenStatus.textContent = '';
+  if (location.hash === '#passengerScreens') el('passengerScreens').scrollIntoView();
  } catch {
   screenStatus.textContent = 'No se pudieron consultar las pantallas o las valoraciones.';
  }

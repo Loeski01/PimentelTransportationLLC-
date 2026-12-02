@@ -2,6 +2,7 @@
 
 const express = require('express');
 const path = require('node:path');
+const { readFileSync } = require('node:fs');
 const QRCode = require('qrcode');
 const { rateLimit } = require('express-rate-limit');
 const { vehicles, vehicleLabel } = require('../../booking/vehicle-source');
@@ -105,11 +106,23 @@ function createPassengerRouter({ db, requireAdmin }) {
     });
   });
 
+  const policy = "default-src 'self'; frame-src https://loeski01.github.io; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+  const screenFile = path.join(__dirname, 'screen.html');
+  const previewHtml = readFileSync(screenFile, 'utf8')
+    .replace('<link rel="manifest" href="app.webmanifest">', '')
+    .replace('<!-- Admin preview navigation -->', '<a class="admin-return" href="/panel#passengerScreens">Volver a administración</a>');
+
+  router.get('/passenger/:vehicle/preview', requireAdmin, (req, res) => {
+    if (!vehicleLabel(req.params.vehicle)) return res.sendStatus(404);
+    if (req.path.endsWith('/')) return res.redirect(req.path.slice(0, -1));
+    res.set('Content-Security-Policy', policy).type('html').send(previewHtml);
+  });
+
   router.get('/passenger/:vehicle/', (req, res) => {
     if (!vehicleLabel(req.params.vehicle)) return res.sendStatus(404);
     if (!req.path.endsWith('/')) return res.redirect(req.path + '/');
-    res.set('Content-Security-Policy', "default-src 'self'; frame-src https://loeski01.github.io; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
-    res.sendFile(path.join(__dirname, 'screen.html'));
+    res.set('Content-Security-Policy', policy);
+    res.sendFile(screenFile);
   });
   router.get('/passenger/:vehicle/:file', (req, res) => {
     if (!vehicleLabel(req.params.vehicle) || !['screen.js', 'screen.css', 'sw.js'].includes(req.params.file)) {

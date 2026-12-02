@@ -49,3 +49,8 @@ body:not(.branded) #games { background: #4c2a63; border-color: #d7a3fa }
 @media (max-width: 420px) { dialog { padding: 14px } }
 .cards { max-width: 500px }
 .cards button { width: 64px; min-height: 64px; padding: 6px; font-size: 1.4rem }
+
+.admin-return {
+  display: inline-block; color: #f1cc76; padding: 10px 0; margin-bottom: 10px;
+  font-weight: 700; text-underline-offset: 4px;
+}
