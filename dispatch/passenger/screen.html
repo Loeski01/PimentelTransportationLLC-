@@ -10,7 +10,7 @@
   <script src="screen.js" defer></script>
 </head>
 <body>
-  <main>
+  <main id="passenger-home">
     <!-- Admin preview navigation -->
     <header><span id="identity" data-es="Pantalla del pasajero">Passenger Screen</span><button id="language">Español</button></header>
     <section id="welcome">
@@ -31,6 +31,21 @@
     </section>
     <img id="fleet" alt="" hidden>
   </main>
+  <section id="idle-show" hidden aria-label="Photo presentation">
+    <img id="idle-photo" alt="">
+    <button id="idle-dismiss" type="button" aria-label="Return to passenger menu">
+      <span class="idle-copy">
+        <img id="idle-brand" src="/passenger-assets/logo.png" alt="Pimentel Transportation LLC" hidden>
+        <span id="idle-caption"></span>
+        <span id="idle-credit"></span>
+        <span id="idle-return" data-es="Toca para volver al menú">Tap to return to the menu</span>
+      </span>
+    </button>
+    <aside id="idle-booking" hidden aria-label="Booking QR">
+      <img src="booking-qr.png" alt="">
+      <p data-es="Escanea para reservar">Scan to book</p>
+    </aside>
+  </section>
   <dialog id="activity" aria-labelledby="activity-title">
     <div class="dialog-bar"><h2 id="activity-title"></h2><button id="close" data-es="Cerrar">Close</button></div>
     <div id="activity-content"></div>
