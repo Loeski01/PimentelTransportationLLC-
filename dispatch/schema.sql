@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS passenger_screens (
   tips BOOLEAN NOT NULL
 );
 
+ALTER TABLE passenger_screens ADD COLUMN IF NOT EXISTS partner_tips BOOLEAN NOT NULL DEFAULT TRUE;
+
 CREATE TABLE IF NOT EXISTS passenger_ratings (
   submission_id TEXT PRIMARY KEY,
   vehicle_id TEXT NOT NULL CHECK (vehicle_id IN ('vehicle-1', 'vehicle-2')),

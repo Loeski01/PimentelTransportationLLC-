@@ -19,12 +19,18 @@ function createPassengerRouter({ db, requireAdmin }) {
     next();
   });
 
+  function screenSettings(row) {
+    const mode = row?.mode ?? 'partner';
+    const tipsByMode = { pimentel: row?.tips ?? false, partner: row?.partner_tips ?? true };
+    return { mode, tips: tipsByMode[mode], tipsByMode };
+  }
+
   router.get('/admin/screens', requireAdmin, async (req, res, next) => {
     try {
-      const { rows } = await db.query('SELECT vehicle_id, mode, tips FROM passenger_screens');
+      const { rows } = await db.query('SELECT vehicle_id, mode, tips, partner_tips FROM passenger_screens');
       res.json(Object.entries(vehicles).map(([id, label]) => {
         const state = rows.find(row => row.vehicle_id === id);
-        return { id, label, mode: state?.mode ?? 'partner', tips: state?.tips ?? false };
+        return { id, label, ...screenSettings(state) };
       }));
     } catch (error) { next(error); }
   });
@@ -36,8 +42,13 @@ function createPassengerRouter({ db, requireAdmin }) {
       return res.sendStatus(400);
     }
     try {
-      await db.query(`INSERT INTO passenger_screens (vehicle_id, mode, tips) VALUES ($1, $2, $3)
-        ON CONFLICT (vehicle_id) DO UPDATE SET mode = EXCLUDED.mode, tips = EXCLUDED.tips`, [vehicle, mode, tips]);
+      await db.query(`INSERT INTO passenger_screens (vehicle_id, mode, tips, partner_tips)
+        VALUES ($1, $2, CASE WHEN $2 = 'pimentel' THEN $3 ELSE FALSE END,
+          CASE WHEN $2 = 'partner' THEN $3 ELSE TRUE END)
+        ON CONFLICT (vehicle_id) DO UPDATE SET mode = EXCLUDED.mode,
+          tips = CASE WHEN EXCLUDED.mode = 'pimentel' THEN EXCLUDED.tips ELSE passenger_screens.tips END,
+          partner_tips = CASE WHEN EXCLUDED.mode = 'partner' THEN EXCLUDED.partner_tips ELSE passenger_screens.partner_tips END`,
+      [vehicle, mode, tips]);
       res.json({ mode, tips });
     } catch (error) { next(error); }
   });
@@ -54,8 +65,9 @@ function createPassengerRouter({ db, requireAdmin }) {
     const { vehicle } = req.params;
     if (!vehicleLabel(vehicle)) return res.sendStatus(404);
     try {
-      const { rows } = await db.query('SELECT mode, tips FROM passenger_screens WHERE vehicle_id = $1', [vehicle]);
-      res.json(rows[0] ?? { mode: 'partner', tips: false });
+      const { rows } = await db.query('SELECT mode, tips, partner_tips FROM passenger_screens WHERE vehicle_id = $1', [vehicle]);
+      const { mode, tips } = screenSettings(rows[0]);
+      res.json({ mode, tips });
     } catch (error) { next(error); }
   });
 

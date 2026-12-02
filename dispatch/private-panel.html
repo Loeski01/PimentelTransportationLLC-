@@ -350,7 +350,9 @@ async function loadScreens() {
    modeLabel.append(mode);
    const tips = document.createElement('input');
    tips.type = 'checkbox';
-   tips.checked = screen.tips;
+   const tipsByMode = {...screen.tipsByMode};
+   tips.checked = tipsByMode[mode.value];
+   mode.onchange = () => { tips.checked = tipsByMode[mode.value]; };
    tips.style.width = 'auto';
    const tipsLabel = node('label', 'Mostrar propinas ');
    tipsLabel.append(tips);
@@ -362,7 +364,8 @@ async function loadScreens() {
    const save = button('Aplicar a esta pantalla', async () => {
     save.disabled = true;
     try {
-     await api('/admin/screens/' + encodeURIComponent(screen.id), 'PUT', {mode:mode.value,tips:tips.checked});
+     const updated = await api('/admin/screens/' + encodeURIComponent(screen.id), 'PUT', {mode:mode.value,tips:tips.checked});
+     tipsByMode[updated.mode] = updated.tips;
      screenStatus.textContent = 'Guardado para ' + screen.label + '. La pantalla lo aplicará al conectarse.';
     } catch {
      screenStatus.textContent = 'No se pudo verificar el cambio. Actualiza para consultar el estado.';
