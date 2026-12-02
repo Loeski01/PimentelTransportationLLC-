@@ -36,6 +36,25 @@ function render(){
  message.textContent=(visible.length?'Reservas: '+visible.length+(visible.length!==entries.length?' de '+entries.length:''):'No hay reservas para mostrar')+
    (roundTripWarning?' · '+roundTripWarning:'');
 }
+const paymentLabels={paid:'Pagado',checkout_pending:'Pago en proceso',closed:'Pago en línea no completado',
+ refunded:'Reembolsado',refund_pending:'Reembolso en proceso',refund_review:'Revisar reembolso en Stripe'};
+function showPayment(card,b){if(b.payment_controls)card.append(element('p','Pago: '+(paymentLabels[b.payment_status]||'No registrado en línea')));}
+function rejectButton(card,b,base){
+ if(!b.payment_controls)return;
+ const button=element('button','Rechazar solicitud');
+ button.onclick=async()=>{
+  const notice=b.payment_status==='paid'?' Se solicitará un reembolso total.':' Si se completa un pago en línea, se reembolsará.';
+  if(!confirm('¿Rechazar '+b.reference+'?'+notice))return;
+  button.disabled=true;
+  try{
+   const result=await fetch(base+'/'+encodeURIComponent(b.reference)+'/reject',{method:'POST',credentials:'same-origin'});
+   if(!result.ok)throw Error('No se pudo rechazar la solicitud ('+result.status+').');
+   const data=await result.json();if(!data.rejected)throw Error('No se pudo verificar el rechazo.');
+   await load();message.textContent=data.checkoutWasOpened?'Solicitud rechazada. Revisa el estado del pago en la lista.':'Solicitud rechazada.';
+  }catch(error){message.textContent=error.message;button.disabled=false;}
+ };
+ card.append(button);
+}
 function roundTripCard(b,editLinksAvailable){
  const base=bookingBase+'/round-trip';
  const card=bookingCard('round_trip');
@@ -45,6 +64,7 @@ function roundTripCard(b,editLinksAvailable){
    element('p','Return / Regreso · '+to+' → '+from+' · '+b.return_leg.date+' '+b.return_leg.time),
    element('p','Fare / Tarifa · $'+(Number(b.fare_cents)/100).toFixed(2)),
    element('p','Estado: '+b.status),element('p','Estado del correo: '+b.acceptance_notice_status));
+  showPayment(card,b);
   if(b.source_vehicle_label)card.append(element('strong','Origen · '+b.source_vehicle_label));
   function action(label,path,success){
    const button=element('button',label);
@@ -62,6 +82,7 @@ function roundTripCard(b,editLinksAvailable){
    card.append(button,document.createTextNode(' '));
   }
   if(b.status==='pending'){
+   rejectButton(card,b,base);
    action('Send both legs to dispatch / Enviar ambos trayectos','send-to-dispatch','Ambos trayectos están en despacho y requieren aprobación manual.');
    if(editLinksAvailable)action('Email edit link / Enviar enlace de modificación','email-edit-link','El proveedor aceptó el correo con el enlace.');
   }
@@ -77,6 +98,7 @@ function standardCard(b,type){
    element('p',b.pickup_address+' → '+b.destination_address),
    element('p',b.fare_cents===null?'Tarifa pendiente de cotización':'Tarifa estimada: $'+(b.fare_cents/100).toFixed(2)),
    element('p','Estado: '+b.status));
+  showPayment(card,b);
   if(b.source_vehicle_label)card.append(element('strong','Origen · '+b.source_vehicle_label));
   if(b.special_instructions)card.append(element('p',b.special_instructions));
   const button=element('button',b.status==='received'?'Enviar a despacho':'Enviado a despacho');
@@ -116,6 +138,7 @@ function standardCard(b,type){
    card.append(input,save,element('p','Define la tarifa antes de aprobar. No se ha realizado ningún cobro.'));
   }
   card.append(button,document.createTextNode(' '),accept);
+  if(b.status==='received')rejectButton(card,b,bookingBase);
   if(['sending','unknown'].includes(b.acceptance_notice_status))card.append(element('p','Envío en curso o incierto: verifica el correo antes de reenviar.'));
   card.append(archiveButton(bookingBase,b.reference,card));
  return card;

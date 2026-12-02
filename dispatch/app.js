@@ -21,6 +21,8 @@ if(process.env.DISPATCH_SESSION_SECRET.length<32) throw Error('Session secret to
 const db=new Pool({connectionString:process.env.DISPATCH_DATABASE_URL,connectionTimeoutMillis:15000});
 const app=express();
 const roundTripProduction=process.env.ROUND_TRIP_PRODUCTION_ENABLED==='true';
+const bookingPayments=process.env.BOOKING_ADVANCE_PAYMENT_ENABLED==='true';
+if(bookingPayments&&(process.env.BOOKING_INTAKE_PRODUCTION_ENABLED!=='true'||process.env.BOOKING_SCHEMA_PRODUCTION_ENABLED!=='true'))throw Error('Booking payment ledger requires verified production intake and schema');
 if(roundTripProduction && process.env.BOOKING_INTAKE_PRODUCTION_ENABLED!=='true')throw Error('Production booking intake required');
 app.set('trust proxy',1);
 app.use(express.json({limit:'16kb'}));
@@ -70,7 +72,7 @@ if(process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'){
  if(process.env.NODE_ENV!=='production')throw Error('Production intake requires NODE_ENV=production');
  if(process.env.BOOKING_SCHEMA_PRODUCTION_ENABLED!=='true')throw Error('Production booking schema must be enabled');
  const {router}=require('./booking-staging-router');
- app.use('/booking',router({db,secret:process.env.BOOKING_SERVICE_SECRET,requireAdmin:role('admin'),sendAcceptance,publicOrigin:process.env.RENDER_EXTERNAL_URL,production:true,roundTripProduction,stagingEditSecret:process.env.ROUND_TRIP_EDIT_SECRET,stagingEditNotificationEmail:process.env.BOOKING_NOTIFY_EMAIL,productionDatabaseName:process.env.DISPATCH_PRODUCTION_DATABASE_NAME}));
+ app.use('/booking',router({db,secret:process.env.BOOKING_SERVICE_SECRET,requireAdmin:role('admin'),sendAcceptance,publicOrigin:process.env.RENDER_EXTERNAL_URL,production:true,roundTripProduction,bookingPayments,stagingEditSecret:process.env.ROUND_TRIP_EDIT_SECRET,stagingEditNotificationEmail:process.env.BOOKING_NOTIFY_EMAIL,productionDatabaseName:process.env.DISPATCH_PRODUCTION_DATABASE_NAME}));
  app.get('/booking-admin',(req,res,next)=>{if(!req.session?.userId||req.session.role!=='admin')return res.redirect('/panel?open=bookings');next()},role('admin'),(req,res)=>{res.set('Cache-Control','no-store');const base=process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'?'/booking':'/booking-staging';res.type('html').send(require('node:fs').readFileSync(require('node:path').join(__dirname,'booking-admin.html'),'utf8').replace('__BOOKING_API_BASE__',JSON.stringify(base)))});
 }
 app.use(require('./passenger/router').createPassengerRouter({db,requireAdmin:role('admin')}));
@@ -116,6 +118,7 @@ async function startDispatch(){
      dispatch_trip_id BIGINT UNIQUE, transfer_attempts INTEGER NOT NULL DEFAULT 0,
      last_transfer_error TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), transferred_at TIMESTAMPTZ)`);
+   if(bookingPayments)await client.query(require('./booking-payment-ledger').schema);
    await client.query('CREATE INDEX IF NOT EXISTS booking_requests_inbox_idx ON booking_requests(status,created_at DESC)');
    await client.query('ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS booking_reference TEXT');
    await client.query('CREATE UNIQUE INDEX IF NOT EXISTS dispatch_trips_booking_reference_unique ON dispatch_trips(booking_reference) WHERE booking_reference IS NOT NULL');

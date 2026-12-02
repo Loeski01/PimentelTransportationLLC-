@@ -22,7 +22,7 @@ function bostonPickupTime(localDate,localTime){
   if(matches.length!==1)throw RangeError('Invalid, nonexistent or ambiguous Boston pickup time');
   return matches[0];
 }
-function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTripProduction=false,productionDatabaseName,stagingEditSecret,stagingEditNotificationEmail,publicOrigin}){
+function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTripProduction=false,bookingPayments=false,productionDatabaseName,stagingEditSecret,stagingEditNotificationEmail,publicOrigin}){
  if(typeof secret!=='string'||Buffer.byteLength(secret)<32)throw Error('Staging booking intake secret missing');
  const r=express.Router();
  require('./booking-acceptance').registerAcceptanceRoute(r,{db,requireAdmin,sendAcceptance});
@@ -49,6 +49,10 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
   if(!supplied||!crypto.timingSafeEqual(a,b))return res.sendStatus(403);
   next();
  };
+ const paymentLedger=require('./booking-payment-ledger');
+ const payEnabled=production&&bookingPayments;
+ const paymentStatus=paymentLedger.statusSelect(payEnabled);
+ if(payEnabled)paymentLedger.registerPaymentLedger(r,{db,auth,requireAdmin,roundTripProduction});
  r.get('/environment',auth,async(req,res,next)=>{
   try{const q=await db.query('SELECT current_database() AS name');res.set('Cache-Control','no-store').json({mode:production?'production':'staging',databaseVerified:production&&!!productionDatabaseName&&q.rows[0].name===productionDatabaseName,...(roundTripProduction?{roundTripReady:true}:{})})}catch(e){next(e)}
  });
@@ -64,10 +68,10 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
    res.set('Cache-Control','no-store');
    try{
     const result=await db.query(`SELECT reference,customer_name,outbound,return_leg,fare_cents,status,
-      acceptance_notice_status,source_vehicle,created_at FROM pt_customer_bookings b WHERE trip_type='round_trip'
+      acceptance_notice_status,source_vehicle,created_at${paymentStatus} FROM pt_customer_bookings b WHERE trip_type='round_trip'
       AND NOT EXISTS (SELECT 1 FROM booking_inbox_archive a WHERE a.booking_type='round_trip' AND a.reference=b.reference)
       ORDER BY created_at DESC LIMIT 100`);
-    res.json({editLinksAvailable:Boolean(stagingEditSecret&&publicOrigin&&sendAcceptance),bookings:result.rows.map(row=>({...row,source_vehicle_label:vehicleLabel(row.source_vehicle)}))});
+    res.json({editLinksAvailable:Boolean(stagingEditSecret&&publicOrigin&&sendAcceptance),bookings:result.rows.map(row=>({...row,payment_controls:payEnabled,source_vehicle_label:vehicleLabel(row.source_vehicle)}))});
    }catch(error){next(error);}
   });
   r.post('/round-trip/:reference/send-to-dispatch',requireAdmin,async(req,res,next)=>{
@@ -202,10 +206,10 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
  r.get('/inbox',requireAdmin,async(req,res,next)=>{
   try{const q=await db.query(`SELECT reference,passenger_name,pickup_address,destination_address,
    pickup_local_date::text AS pickup_local_date,pickup_local_time::text AS pickup_local_time,
-   service_tier,fare_cents,special_instructions,source_vehicle,status,dispatch_trip_id,acceptance_notice_status,created_at FROM booking_requests b
+   service_tier,fare_cents,special_instructions,source_vehicle,status,dispatch_trip_id,acceptance_notice_status,created_at${paymentStatus} FROM booking_requests b
    WHERE NOT EXISTS (SELECT 1 FROM booking_inbox_archive a WHERE a.booking_type='one_way' AND a.reference=b.reference)
    ORDER BY created_at DESC LIMIT 100`);
-   res.set('Cache-Control','no-store').json(q.rows.map(row=>({...row,source_vehicle_label:vehicleLabel(row.source_vehicle)})))
+   res.set('Cache-Control','no-store').json(q.rows.map(row=>({...row,payment_controls:payEnabled,source_vehicle_label:vehicleLabel(row.source_vehicle)})))
   }catch(e){next(e)}
  });
  r.post('/:reference/quote',requireAdmin,async(req,res,next)=>{
