@@ -1,6 +1,13 @@
 :root { color-scheme: dark; --paper: #121212; --ink: #f6f2e9; --accent: #ddd8cb; font: 19px system-ui,sans-serif }
 body { margin: 0; color: var(--ink); background: var(--paper) }
-body.branded { --accent: #f1cc76 }
+body.branded { --accent: #f1cc76; background: #c7f3ee }
+body.branded main { color-scheme: light; --ink: #123d3b; --accent: #12514d; color: var(--ink) }
+body.branded header { border-color: #468781 }
+body.branded main button { background: #f3fffd; border-color: #468781 }
+body.branded main button:focus-visible { outline-color: #12514d }
+body.branded main #book { background: #12514d; color: white; border-color: #12514d }
+body.branded #booking-code { background: #f3fffd; border-color: #468781 }
+body.branded .admin-return { color: #12514d }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 main { max-width: 1400px; padding: clamp(20px,4vw,58px); margin: auto }
