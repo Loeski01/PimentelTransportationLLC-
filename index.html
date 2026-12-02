@@ -369,8 +369,12 @@ document.documentElement.lang = siteLanguage;
 
 <div id="bookingDetailFields"><label for="detalles"><span data-es="Vuelo u otros detalles">Flight number or other details</span></label><textarea id="detalles" rows="3"></textarea></div>
 <label for="pago"><span data-es="Preferencia de pago">Payment preference</span></label><select id="pago"><option value="later">Pay after trip</option><option value="coordinate">Arrange payment after approval</option></select>
-<p style="font-size:13px"><span data-es="La solicitud requiere aprobación. No se realiza ningún cobro al enviarla.">Requests require approval. No payment is collected when you submit.</span></p>
+<p style="font-size:13px"><span data-es="La solicitud requiere aprobación. Puedes coordinar el pago después.">Requests require approval. You can arrange payment later.</span></p>
 <p id="grandTotal" aria-live="polite"></p>
+<div id="advancePayOption" hidden>
+<label for="advancePay"><input id="advancePay" type="checkbox" disabled> <span data-es="Pagar ahora con Stripe">Pay now with Stripe</span></label>
+<p><span data-es="El pago no confirma el viaje. Si rechazamos tu solicitud, reembolsaremos el total.">Payment does not confirm your ride. If we decline your request, we refund the full payment.</span></p>
+</div>
 <button type="submit" class="boton" id="submitBooking"><span data-es="ENVIAR SOLICITUD">SEND REQUEST</span></button>
 <p id="bookingStatus" role="status" aria-live="polite"></p>
 </form>
@@ -439,6 +443,41 @@ const sharedScreen = sourceVehicle && params.get('sharedScreen') === '1' && wind
 if (sharedScreen) {
  for (const id of ['nombre','email','telefono']) el(id).autocomplete = 'off';
 }
+let payNowAvailable=false;
+function updatePayNow(){
+ const eligible=payNowAvailable&&!sharedScreen&&(tripType.value==='hourly'||
+  (quote?.service===tripType.value&&(tripType.value!=='round_trip'||quote.bookingAvailable)));
+ el('advancePayOption').hidden=!eligible;
+ el('advancePay').disabled=!eligible;
+ if(!eligible)el('advancePay').checked=false;
+}
+function payNowSelected(){return !el('advancePay').disabled&&el('advancePay').checked;}
+function openCheckout(data,wanted){
+ if(!wanted)return false;
+ const status=el('bookingStatus');
+ const prefix=siteText("Request saved and pending approval: ","Solicitud guardada y pendiente de aprobación: ")+data.reference+'. ';
+ try{
+  if(!data.checkoutUrl)throw Error('No checkout');
+  const url=new URL(data.checkoutUrl);
+  if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com'||url.username||url.password||url.port)throw Error('Invalid checkout');
+  status.textContent=prefix+siteText("Opening Stripe…","Abriendo Stripe…");
+  location.assign(url.href);
+ }catch{
+  status.textContent=prefix+siteText("Online payment could not open. Call us with this reference; do not submit another request.",
+   "No se pudo abrir el pago. Llámanos con esta referencia; no envíes otra solicitud.");
+ }
+ return true;
+}
+if(!sharedScreen)fetch(API+'/api/booking-payment-options',{cache:'no-store',signal:AbortSignal.timeout(7000)})
+ .then(r=>r.ok?r.json():{}).then(v=>{payNowAvailable=v.payNow===true;updatePayNow();}).catch(()=>{});
+if(params.get('bookingPayment')==='submitted'||params.get('bookingPayment')==='cancelled'){
+ const message=params.get('bookingPayment')==='submitted'?
+  siteText("Your request remains pending approval. Check your receipt from Stripe for the payment result.",
+   "La solicitud sigue pendiente de aprobación. Verifica el resultado del pago en tu recibo de Stripe."):
+  siteText("You left checkout. Your booking request was already sent. Do not resubmit; contact us to arrange payment.",
+   "Saliste del pago. Tu solicitud ya se envió. No la repitas; contáctanos para coordinar el pago.");
+ document.addEventListener('DOMContentLoaded',()=>{el('bookingStatus').textContent=message;});
+}
 async function sendRoundTripRequest(){
  let received=false;
  const current=quote,btn=el('submitBooking'),status=el('bookingStatus');
@@ -452,11 +491,11 @@ async function sendRoundTripRequest(){
   status.textContent=siteText("Online round-trip requests are unavailable. Call 617-518-8281.","La reserva de ida y vuelta no está disponible en línea. Llama al 617-518-8281.");
   return;
  }
- btn.disabled=true;status.textContent=siteText("Sending request…","Enviando solicitud…");
+ const payNow=payNowSelected();btn.disabled=true;status.textContent=siteText("Sending request…","Enviando solicitud…");
  try{
   const response=await fetch(API+'/api/round-trip-request',{method:'POST',headers:{'Content-Type':'application/json'},
    signal:AbortSignal.timeout(65000),body:JSON.stringify({from:current.from,to:current.to,tier:current.tier,...current.timing,
-   name:v('nombre'),email:v('email'),phone:v('telefono'),passengers:v('pasajeros'),expectedFareCents:current.amount,sourceVehicle})});
+   name:v('nombre'),email:v('email'),phone:v('telefono'),passengers:v('pasajeros'),expectedFareCents:current.amount,sourceVehicle,payNow})});
   const data=await response.json();
   if(response.status===409&&data.code==='FARE_CHANGED'){
    quote=null;el('quoteResult').hidden=true;el('calcular').click();
@@ -467,6 +506,7 @@ async function sendRoundTripRequest(){
   status.textContent=siteText("Request received: ","Solicitud recibida: ")+data.reference+
    siteText(". Pending approval. No payment collected.",". Pendiente de aprobación. Sin cobro.");
   received=true;
+  if(openCheckout(data,payNow))return;
   notifySharedScreen();
  }catch{
   status.textContent=siteText("Receipt unverified. Call 617-518-8281 before retrying.","No se verificó la recepción. Llama al 617-518-8281 antes de reenviar.");
@@ -497,6 +537,7 @@ function tipData(){
  return {tipPercent:Number(choice),tipCents:0};
 }
 function updateTotals(){
+ updatePayNow();
  el('customTipBox').hidden=el('tip').value!=='custom';
  if(!quote||quote.service==='round_trip'){el('grandTotal').textContent='';return;}
  try{
@@ -541,9 +582,9 @@ el('calcular').addEventListener('click',async()=>{
    el('quotePromotion').hidden=false;
    el('quotePromotion').textContent=promotionText(data.subtotalCents+data.extrasCents,data.discountCents);
    el('quoteDetails').textContent=data.extrasCents?siteText("Includes airport fees: ","Incluye cargos de aeropuerto: ")+money(data.extrasCents):'';
-   el('quoteResult').hidden=false;
+   el('quoteResult').hidden=false;updatePayNow();
    el('quoteStatus').textContent=quote.bookingAvailable?
-    siteText("Fare calculated for both rides. No payment at submission.","Tarifa calculada para ambos trayectos. Sin cobro al enviar."):
+    siteText("Fare calculated for both rides.","Tarifa calculada para ambos trayectos."):
     siteText("Estimate only. Online round-trip requests are unavailable. Please call 617-518-8281.","Solo estimado. Las solicitudes en línea de ida y vuelta no están disponibles. Llama al 617-518-8281.");
    return;
   }
@@ -581,7 +622,8 @@ el('unifiedForm').addEventListener('submit',async event=>{
  let tip;
  try{tip=tipData();}catch(e){el('bookingStatus').textContent=e.message;return;}
  const tipCents=tip.tipPercent?Math.round(quote.amount*tip.tipPercent/100):tip.tipCents;
- const total=quote.amount+tipCents;
+ const total=quote.amount+tipCents,payNow=payNowSelected();
+ let paymentOpened=false;
  const message=(sourceLabel ? 'Origen: '+sourceLabel+'\n' : '')+'RESERVATION REQUEST - Pimentel Transportation LLC\n'
  +'Service: '+tierName()+'\n'
  +'Name: '+val('nombre')+'\nPhone: '+val('telefono')
@@ -598,15 +640,16 @@ el('unifiedForm').addEventListener('submit',async event=>{
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),65000);
     let response,data;
     try{
-      response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:val('nombre'),email:val('email'),phone:val('telefono'),from:quote.from,to:quote.to,date:val('fecha'),time:val('hora'),passengers:val('pasajeros'),details:val('detalles'),payment:val('pago'),tier:selectedTier(),expectedFareCents:quote.amount,sourceVehicle,...tip})});
+      response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:val('nombre'),email:val('email'),phone:val('telefono'),from:quote.from,to:quote.to,date:val('fecha'),time:val('hora'),passengers:val('pasajeros'),details:val('detalles'),payment:val('pago'),tier:selectedTier(),expectedFareCents:quote.amount,sourceVehicle,payNow,...tip})});
       data=await response.json();
     }finally{clearTimeout(timer);}
     if(!response.ok||data.dispatchStored!==true)throw new Error(data.error||siteText("Unable to verify the booking in dispatch.", "No se pudo verificar la reserva en despacho."));
+     if((paymentOpened=openCheckout(data,payNow)))return;
     el('bookingStatus').textContent=siteText("Request received: ", "Solicitud recibida: ")+data.reference+siteText(". Pending approval. ", ". Pendiente de aprobación. ")+(data.customerNoticeSent?siteText("We emailed the customer.", "Enviamos un correo al cliente."):siteText("Email could not be sent; contact the company.", "No se pudo enviar el correo; contacta a la compañía."));
     el('envios').style.display='none';notifySharedScreen();return;
   }catch(e){
     el('bookingStatus').textContent=e.name==='AbortError'?siteText("Delivery could not be confirmed. Check your email before retrying.", "No se pudo confirmar la entrega. Revisa tu correo antes de reintentar."):siteText("Automatic delivery unavailable: ", "Envío automático no disponible: ")+e.message+siteText(" You can use WhatsApp or email below.", " Puedes usar WhatsApp o correo debajo.");
-  }finally{btn.disabled=false;}
+  }finally{if(!paymentOpened)btn.disabled=false;}
  }
  el('whatsapp').href='https://wa.me/16177855657?text='+encodeURIComponent(message);
  el('correo').href='mailto:Cesarloeski17@gmail.com?subject='+encodeURIComponent((sourceLabel?'['+sourceLabel+'] ':'')+'New Ride Reservation')+'&body='+encodeURIComponent(message);
@@ -731,7 +774,8 @@ el('unifiedForm').addEventListener('submit',async event=>{
  window.sendHourlyRequest=async function(){
   const v=id=>el(id).value.trim();
   const btn=el('submitBooking');
-  let hoursValue,tip,expectedFareCents;
+  let hoursValue,tip,expectedFareCents,paymentOpened=false;
+  const payNow=payNowSelected();
   try{
    hoursValue=Number(v('hours'));
    if(hourlyPromotion===null){
@@ -751,7 +795,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
     method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
     body:JSON.stringify({name:v('nombre'),email:v('email'),phone:v('telefono'),
      from:v('origen'),itinerary:v('destino'),date:v('fecha'),time:v('hora'),
-     passengers:v('pasajeros'),details:v('detalles'),tier:selectedTier(),hours:hoursValue,expectedFareCents,sourceVehicle,...tip})
+     passengers:v('pasajeros'),details:v('detalles'),tier:selectedTier(),hours:hoursValue,expectedFareCents,sourceVehicle,payNow,...tip})
    });
    const data=await response.json();
    if(response.status===409&&data.code==='FARE_CHANGED'){
@@ -761,6 +805,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
    }
    if(!response.ok||data.received!==true||!data.reference)throw Error(data.error||siteText("Dispatch receipt unverified.", "Recepción en despacho sin verificar."));
    el('envios').hidden=true;el('envios').style.display='none';
+   if((paymentOpened=openCheckout(data,payNow)))return;
    notifySharedScreen();
    el('bookingStatus').textContent=siteText("Request received: ", "Solicitud recibida: ")+data.reference+
     siteText(". Pending company approval. No payment collected.", ". Pendiente de aprobación. Sin cobro.");
@@ -768,7 +813,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
    el('bookingStatus').textContent=e.name==='AbortError'?
     siteText("Delivery unverified. Contact the company before retrying.", "Entrega no verificada. Consulte antes de reenviar."):
     siteText("Dispatch receipt not confirmed. Contact us by WhatsApp or email.", "No se confirmó recepción. Contáctenos por WhatsApp o correo.");
-  }finally{clearTimeout(deadline);btn.disabled=false;}
+  }finally{clearTimeout(deadline);if(!paymentOpened)btn.disabled=false;}
  };
 
  type.addEventListener('change',changeService);
