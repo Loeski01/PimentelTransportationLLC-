@@ -49,3 +49,16 @@ CREATE TABLE IF NOT EXISTS website_promotion (
   singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
   enabled BOOLEAN NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS passenger_screens (
+  vehicle_id TEXT PRIMARY KEY CHECK (vehicle_id IN ('vehicle-1', 'vehicle-2')),
+  mode TEXT NOT NULL CHECK (mode IN ('pimentel', 'partner')),
+  tips BOOLEAN NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS passenger_ratings (
+  submission_id TEXT PRIMARY KEY,
+  vehicle_id TEXT NOT NULL CHECK (vehicle_id IN ('vehicle-1', 'vehicle-2')),
+  score SMALLINT NOT NULL CHECK (score BETWEEN 1 AND 5),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

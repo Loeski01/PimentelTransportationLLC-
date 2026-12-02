@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121212">
+  <title>Passenger Screen</title>
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="stylesheet" href="screen.css">
+  <script src="screen.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><span id="identity" data-es="Pantalla del pasajero">Passenger Screen</span><button id="language">Español</button></header>
+    <section id="welcome">
+      <div class="copy">
+        <img id="logo" src="/passenger-assets/logo.png" alt="Pimentel Transportation LLC" hidden>
+        <h1 data-es="Bienvenido a bordo">Welcome aboard</h1>
+        <div class="actions">
+          <button id="book" data-es="Reserva un viaje" hidden>Book a Ride</button>
+          <button id="rate" data-es="Valora a tu conductor">Rate Your Driver</button>
+          <button id="tip" data-es="Deja una propina" hidden>Leave a Tip</button>
+          <button id="games" data-es="Juegos">Games</button>
+        </div>
+      </div>
+      <aside id="booking-code" hidden>
+        <img id="qr" src="booking-qr.png" alt="">
+        <p data-es="Escanea para reservar desde tu teléfono">Scan to book on your phone</p>
+      </aside>
+    </section>
+    <img id="fleet" alt="" hidden>
+  </main>
+  <dialog id="activity" aria-labelledby="activity-title">
+    <div class="dialog-bar"><h2 id="activity-title"></h2><button id="close" data-es="Cerrar">Close</button></div>
+    <div id="activity-content"></div>
+  </dialog>
+</body>
+</html>

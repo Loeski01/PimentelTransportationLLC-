@@ -1,4 +1,5 @@
 'use strict';
+const { vehicleLabel } = require('../booking/vehicle-source');
 const express=require('express'),crypto=require('node:crypto');
 function bostonPickupTime(localDate,localTime){
   // Resolve Boston wall-clock time using America/New_York, including daylight saving.
@@ -45,9 +46,9 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
    res.set('Cache-Control','no-store');
    try{
     const result=await db.query(`SELECT reference,customer_name,outbound,return_leg,fare_cents,status,
-      acceptance_notice_status FROM pt_customer_bookings WHERE trip_type='round_trip'
+      acceptance_notice_status,source_vehicle FROM pt_customer_bookings WHERE trip_type='round_trip'
       ORDER BY created_at DESC LIMIT 100`);
-    res.json({editLinksAvailable:Boolean(stagingEditSecret&&publicOrigin&&sendAcceptance),bookings:result.rows});
+    res.json({editLinksAvailable:Boolean(stagingEditSecret&&publicOrigin&&sendAcceptance),bookings:result.rows.map(row=>({...row,source_vehicle_label:vehicleLabel(row.source_vehicle)}))});
    }catch(error){next(error);}
   });
   r.post('/round-trip/:reference/send-to-dispatch',requireAdmin,async(req,res,next)=>{
@@ -143,7 +144,8 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
  }
  r.post('/intake',auth,async(req,res,next)=>{
   const b=req.body||{};
-  if(!/^PT-[A-Z0-9-]{4,64}$/.test(b.reference||'')||
+  if((b.sourceVehicle != null && !vehicleLabel(b.sourceVehicle)) ||
+   !/^PT-[A-Z0-9-]{4,64}$/.test(b.reference||'')||
    !['luxury','comfort'].includes(b.tier)||!['later','coordinate'].includes(b.payment)||
    !/^\d{4}-\d{2}-\d{2}$/.test(b.date||'')||!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time||'')||
    ![b.name,b.phone,b.email,b.from,b.to].every(x=>typeof x==='string'&&x.trim()&&x.length<=254)||
@@ -153,16 +155,16 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
    const q=await db.query(`INSERT INTO booking_requests
     (reference,passenger_name,passenger_phone,passenger_email,pickup_address,destination_address,
      pickup_local_date,pickup_local_time,passenger_count,service_tier,fare_cents,tip_cents,
-     payment_preference,special_instructions)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+     payment_preference,special_instructions,source_vehicle)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
     ON CONFLICT(reference) DO NOTHING RETURNING reference`,
-    [b.reference,b.name,b.phone,b.email,b.from,b.to,b.date,b.time,b.passengers||null,b.tier,b.fareCents,b.tipCents,b.payment,b.details||null]);
+    [b.reference,b.name,b.phone,b.email,b.from,b.to,b.date,b.time,b.passengers||null,b.tier,b.fareCents,b.tipCents,b.payment,b.details||null,b.sourceVehicle??null]);
    if(!q.rowCount){
     // A duplicate reference is only idempotent when every persisted booking field matches.
     // Never silently acknowledge a different passenger, time, route or price.
     const existing=await db.query(`SELECT passenger_name,passenger_phone,passenger_email,pickup_address,destination_address,
       pickup_local_date::text AS pickup_local_date,pickup_local_time::text AS pickup_local_time,
-      passenger_count,service_tier,fare_cents,tip_cents,payment_preference,special_instructions
+      passenger_count,service_tier,fare_cents,tip_cents,payment_preference,special_instructions,source_vehicle
       FROM booking_requests WHERE reference=$1`,[b.reference]);
     const row=existing.rows[0];
     const equal=row&&row.passenger_name===b.name&&row.passenger_phone===b.phone&&
@@ -171,7 +173,8 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
       String(row.passenger_count??'')===String(b.passengers??'')&&row.service_tier===b.tier&&
       (row.fare_cents===null?null:Number(row.fare_cents))===b.fareCents&&
       Number(row.tip_cents)===b.tipCents&&row.payment_preference===b.payment&&
-      (row.special_instructions??null)===(b.details??null);
+      (row.special_instructions??null)===(b.details??null)&&
+      (row.source_vehicle??null)===(b.sourceVehicle??null);
     if(!equal)return res.status(409).json({error:'Booking reference already exists with different details'});
    }
    res.status(q.rowCount?201:200).json({stored:true,reference:b.reference});
@@ -180,9 +183,9 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
  r.get('/inbox',requireAdmin,async(req,res,next)=>{
   try{const q=await db.query(`SELECT reference,passenger_name,pickup_address,destination_address,
    pickup_local_date::text AS pickup_local_date,pickup_local_time::text AS pickup_local_time,
-   service_tier,fare_cents,special_instructions,status,dispatch_trip_id,acceptance_notice_status FROM booking_requests
+   service_tier,fare_cents,special_instructions,source_vehicle,status,dispatch_trip_id,acceptance_notice_status FROM booking_requests
    ORDER BY created_at DESC LIMIT 100`);
-   res.set('Cache-Control','no-store').json(q.rows)
+   res.set('Cache-Control','no-store').json(q.rows.map(row=>({...row,source_vehicle_label:vehicleLabel(row.source_vehicle)})))
   }catch(e){next(e)}
  });
  r.post('/:reference/quote',requireAdmin,async(req,res,next)=>{

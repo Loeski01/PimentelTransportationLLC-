@@ -70,6 +70,7 @@ if(process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'){
  app.use('/booking',router({db,secret:process.env.BOOKING_SERVICE_SECRET,requireAdmin:role('admin'),sendAcceptance,publicOrigin:process.env.RENDER_EXTERNAL_URL,production:true,roundTripProduction,stagingEditSecret:process.env.ROUND_TRIP_EDIT_SECRET,stagingEditNotificationEmail:process.env.BOOKING_NOTIFY_EMAIL,productionDatabaseName:process.env.DISPATCH_PRODUCTION_DATABASE_NAME}));
  app.get('/booking-admin',(req,res,next)=>{if(!req.session?.userId||req.session.role!=='admin')return res.redirect('/panel?open=bookings');next()},role('admin'),(req,res)=>{res.set('Cache-Control','no-store');const base=process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'?'/booking':'/booking-staging';res.type('html').send(require('node:fs').readFileSync(require('node:path').join(__dirname,'booking-admin.html'),'utf8').replace('__BOOKING_API_BASE__',JSON.stringify(base)))});
 }
+app.use(require('./passenger/router').createPassengerRouter({db,requireAdmin:role('admin')}));
 app.use('/dispatch',createDispatchRouter({db,requireAdmin:role('admin'),requireDriver:role('driver')}));
 app.use((err,req,res,next)=>{console.error(err.code||err.name);res.status(500).json({error:'Server error'});});
 async function startDispatch(){
@@ -148,6 +149,7 @@ async function startDispatch(){
   }
   if(process.env.BOOKING_SCHEMA_PRODUCTION_ENABLED==='true'||process.env.BOOKING_SCHEMA_STAGING_ENABLED==='true'){
    await client.query('ALTER TABLE booking_requests ALTER COLUMN fare_cents DROP NOT NULL');
+   await client.query("ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS source_vehicle TEXT CHECK (source_vehicle IN ('vehicle-1','vehicle-2'))");
    await client.query("ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS acceptance_notice_status TEXT NOT NULL DEFAULT 'pending' CHECK(acceptance_notice_status IN ('pending','sending','sent','failed','unknown'))");
    await client.query('ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS acceptance_notice_sent_at TIMESTAMPTZ');
    await client.query('ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS acceptance_message_id TEXT');

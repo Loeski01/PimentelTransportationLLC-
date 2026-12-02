@@ -204,6 +204,8 @@ function updateBookingLink(){
     customerName:$('customerName').value.trim(),phone:$('phone').value.trim(),payment:'after_trip',tip:$('tipChoice').value,tipAmount:$('customTip').value});
   const afterTrip=new URLSearchParams({from:currentQuote.from,to:currentQuote.to,mode:'after_trip',tip:$('tipChoice').value,tipAmount:$('customTip').value});
   $('afterTripLink').value='https://loeski01.github.io/PimentelTransportationLLC-/calculadora-gps-pimentel.html?'+afterTrip.toString();
+  if (sourceVehicle) params.set('vehicle', sourceVehicle);
+  if (sharedScreen) params.set('sharedScreen', '1');
   $('payLater').href='https://loeski01.github.io/PimentelTransportationLLC-/?'+params.toString()+'#reserva';
 }
 for(const id of ['customerName','phone'])$(id).addEventListener('input',updateBookingLink);
@@ -214,6 +216,14 @@ for(const id of ['from','to'])$(id).addEventListener('input',()=>{
 function showStatus(message,error=false){
   $('status').textContent=message;
   $('status').className=error?'status error':'status';
+}
+
+const screenParams = new URLSearchParams(window.location.search);
+const screenVehicle = screenParams.get('vehicle');
+const sourceVehicle = ['vehicle-1','vehicle-2'].includes(screenVehicle) ? screenVehicle : undefined;
+const sharedScreen = sourceVehicle && screenParams.get('sharedScreen') === '1' && window.parent !== window;
+if (sharedScreen) {
+ for (const id of ['customerName','phone','roundTripBookingEmail']) $(id).autocomplete = 'off';
 }
 
 $('roundTripBookingForm').addEventListener('submit',async event=>{
@@ -234,7 +244,7 @@ $('roundTripBookingForm').addEventListener('submit',async event=>{
     const response=await fetch(API+(testCalculator?'/api/test/round-trip-request':'/api/round-trip-request'),{
       method:'POST',headers:{'Content-Type':'application/json'},
       signal:AbortSignal.timeout(15000),
-      body:JSON.stringify({from:quote.from,to:quote.to,...quote.schedule,name,phone,email,expectedFareCents:quote.amount})
+      body:JSON.stringify({from:quote.from,to:quote.to,...quote.schedule,name,phone,email,expectedFareCents:quote.amount,sourceVehicle})
     });
     const result=await response.json();
     if(response.status===409&&result.code==='FARE_CHANGED'){
@@ -249,6 +259,7 @@ $('roundTripBookingForm').addEventListener('submit',async event=>{
       return;
     }
     if(response.status!==201||result.status!=='pending'||typeof result.reference!=='string')throw Error('Unverified receipt');
+    if (sharedScreen) window.parent.postMessage('pimentel-booking-received', '*');
     status.textContent=siteText("Pending request · ", "Solicitud pendiente · ")+result.reference;
   }catch{
     status.textContent=siteText("Receipt unverified. Check dispatch before trying again.", "Recepción sin verificar. Revisa el despacho antes de volver a intentar.");

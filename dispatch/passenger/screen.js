@@ -1,0 +1,235 @@
+'use strict';
+
+const byId = id => document.getElementById(id);
+const dialog = byId('activity');
+const content = byId('activity-content');
+const originalStrings = Array.from(document.querySelectorAll('[data-es]'), element => [element, element.textContent]);
+const vehicle = location.pathname.split('/')[2];
+const bookingUrl = new URL('https://loeski01.github.io/PimentelTransportationLLC-/');
+bookingUrl.searchParams.set('vehicle', vehicle);
+bookingUrl.searchParams.set('sharedScreen', '1');
+bookingUrl.hash = 'reserva';
+let spanish = false;
+let activity = '';
+let bookingTimer;
+let current = { mode: 'partner', tips: false };
+const text = (en, es) => spanish ? es : en;
+const photos = ['airport.webp', 'executive.webp', 'escalade.webp'];
+let photo = 0;
+
+function add(tag, value, parent = content) {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  parent.append(element);
+  return element;
+}
+
+function button(label, handler, parent) {
+  const element = add('button', label, parent);
+  element.onclick = handler;
+  return element;
+}
+
+function show(name, title) {
+  activity = name;
+  byId('activity-title').textContent = title;
+  content.replaceChildren();
+  if (!dialog.open) dialog.showModal();
+}
+
+function close() {
+  activity = '';
+  clearTimeout(bookingTimer);
+  dialog.close();
+  content.replaceChildren();
+}
+
+function translate() {
+  document.documentElement.lang = spanish ? 'es' : 'en';
+  for (const [element, english] of originalStrings) element.textContent = text(english, element.dataset.es);
+  byId('language').textContent = text('Español', 'English');
+  if (current.mode === 'pimentel') byId('identity').textContent = 'Pimentel Transportation LLC';
+}
+byId('language').onclick = () => { spanish = !spanish; translate(); };
+byId('close').onclick = close;
+dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+
+function render(state) {
+  const branded = state.mode === 'pimentel';
+  if ((activity === 'book' && !branded) || (activity === 'tip' && !state.tips)) close();
+  current = state;
+  document.body.classList.toggle('branded', branded);
+  for (const id of ['logo', 'book', 'booking-code', 'fleet']) byId(id).hidden = !branded;
+  if (branded && !byId('fleet').hasAttribute('src')) byId('fleet').src = '/passenger-assets/' + photos[photo];
+  byId('tip').hidden = !state.tips;
+  translate();
+}
+
+async function sync() {
+  try {
+    const response = await fetch('state', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    if (!response.ok) throw Error('Screen state unavailable');
+    render(await response.json());
+  } catch {
+    render({ mode: 'partner', tips: false });
+  } finally {
+    setTimeout(sync, 4000);
+  }
+}
+
+byId('book').onclick = () => {
+  if (current.mode !== 'pimentel') return;
+  show('book', text('Book a Ride', 'Reserva un viaje'));
+  const frame = add('iframe', '');
+  frame.title = byId('activity-title').textContent;
+  frame.src = bookingUrl.href;
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
+  bookingTimer = setTimeout(close, 10 * 60 * 1000);
+};
+window.addEventListener('message', event => {
+  if (event.origin !== bookingUrl.origin || activity !== 'book' ||
+      event.source !== content.querySelector('iframe')?.contentWindow || event.data !== 'pimentel-booking-received') return;
+  clearTimeout(bookingTimer);
+  bookingTimer = setTimeout(close, 15000);
+});
+
+byId('tip').onclick = () => {
+  if (!current.tips) return;
+  show('tip', text('Leave a Tip', 'Deja una propina'));
+  add('p', text('Scan a code with your phone. Tipping is optional.', 'Escanea un código con tu teléfono. La propina es opcional.'));
+  const grid = add('div', '');
+  grid.className = 'payment-grid';
+  for (const [provider, file] of [['Venmo','venmo'], ['Zelle','zelle'], ['Cash App','cash-app']]) {
+    const card = add('figure', '', grid);
+    const image = add('img', '', card);
+    image.src = '/passenger-assets/' + file + '.png';
+    image.alt = 'QR · ' + provider;
+    add('figcaption', provider, card);
+  }
+};
+
+byId('rate').onclick = () => {
+  show('rate', text('Rate Your Driver', 'Valora a tu conductor'));
+  const choices = add('div', '');
+  choices.className = 'answers';
+  const status = add('p', '');
+  status.setAttribute('role', 'status');
+  const submissionId = crypto.randomUUID();
+  let selectedScore;
+  for (let score = 1; score <= 5; score++) {
+    button(score + ' ★', async () => {
+      selectedScore ??= score;
+      for (const choice of choices.children) choice.disabled = true;
+      try {
+        const response = await fetch('rating', {
+          method: 'POST', signal: AbortSignal.timeout(7000),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ score: selectedScore, submissionId })
+        });
+        if (!response.ok) throw Error('Unable to send');
+        status.textContent = text('Thank you for your feedback.', 'Gracias por tu valoración.');
+      } catch {
+        status.textContent = text('Unable to send. Tap your rating again to retry.', 'No se pudo enviar. Toca tu valoración para reintentar.');
+        choices.children[selectedScore - 1].disabled = false;
+      }
+    }, choices);
+  }
+};
+
+const boston = [
+  [['Which river separates Boston from Cambridge?', '¿Qué río separa Boston de Cambridge?'], [['Charles','Charles'],['Hudson','Hudson'],['Mystic','Mystic']], 0],
+  [['Where do the Red Sox play?', '¿Dónde juegan los Red Sox?'], [['TD Garden','TD Garden'],['Fenway Park','Fenway Park'],['Gillette Stadium','Gillette Stadium']], 1],
+  [['What is Boston Logan’s airport code?', '¿Cuál es el código del aeropuerto Boston Logan?'], [['PVD','PVD'],['LGA','LGA'],['BOS','BOS']], 2],
+  [['What color marks much of the Freedom Trail?', '¿Qué color marca gran parte del Freedom Trail?'], [['Red','Rojo'],['Blue','Azul'],['Green','Verde']], 0]
+];
+const general = [
+  [['What is the largest ocean?', '¿Cuál es el océano más grande?'], [['Atlantic','Atlántico'],['Pacific','Pacífico'],['Indian','Índico']], 1],
+  [['Which planet is known as the Red Planet?', '¿Cuál es el planeta rojo?'], [['Mars','Marte'],['Venus','Venus'],['Mercury','Mercurio']], 0],
+  [['How many sides does a hexagon have?', '¿Cuántos lados tiene un hexágono?'], [['Five','Cinco'],['Seven','Siete'],['Six','Seis']], 2],
+  [['Which instrument typically has 88 keys?', '¿Qué instrumento suele tener 88 teclas?'], [['Trumpet','Trompeta'],['Piano','Piano'],['Violin','Violín']], 1]
+];
+const localized = pair => text(...pair);
+const gamesTitle = () => text('Games', 'Juegos');
+function trivia(bank, title) {
+  let points = 0;
+  function question(index) {
+    show('games', title);
+    if (index === bank.length) {
+      add('p', text('Score: ', 'Puntuación: ') + points + ' / ' + bank.length);
+      button(text('Play again', 'Jugar de nuevo'), () => trivia(bank, title));
+      button(gamesTitle(), games);
+      return;
+    }
+    const [prompt, answers, correct] = bank[index];
+    add('p', localized(prompt));
+    const options = add('div', '');
+    options.className = 'answers';
+    const status = add('p', '');
+    status.setAttribute('role', 'status');
+    for (const [answerId, answer] of answers.entries()) {
+      button(localized(answer), () => {
+        for (const option of options.children) option.disabled = true;
+        if (answerId === correct) points++;
+        status.textContent = answerId === correct ? text('Correct!', '¡Correcto!') :
+          text('Answer: ', 'Respuesta: ') + localized(answers[correct]);
+        button(text('Continue', 'Continuar'), () => question(index + 1)).focus();
+      }, options);
+    }
+  }
+  question(0);
+}
+
+function memory() {
+  show('games', text('Memory Match', 'Juego de memoria'));
+  const symbols = ['★', '▲', '●', '■', '♥', '☀'];
+  const cards = [...symbols, ...symbols];
+  for (let i = cards.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [cards[i], cards[j]] = [cards[j], cards[i]];
+  }
+  const grid = add('div', '');
+  grid.className = 'cards';
+  const status = add('p', '');
+  status.setAttribute('role', 'status');
+  let first, waiting = false, pairs = 0;
+  for (const [index, symbol] of cards.entries()) {
+    const card = button('?', () => {
+      if (waiting || first === card) return;
+      card.textContent = symbol;
+      if (!first) { first = card; return; }
+      const other = first;
+      first = null;
+      if (other.textContent === symbol) {
+        card.disabled = other.disabled = true;
+        if (++pairs === symbols.length) status.textContent = text('All pairs matched!', '¡Encontraste todos los pares!');
+      } else {
+        waiting = true;
+        setTimeout(() => {
+          card.textContent = other.textContent = '?';
+          waiting = false;
+        }, 750);
+      }
+    }, grid);
+    card.setAttribute('aria-label', text('Card ', 'Carta ') + (index + 1));
+  }
+  button(text('Play again', 'Jugar de nuevo'), memory);
+  button(gamesTitle(), games);
+}
+
+function games() {
+  show('games', gamesTitle());
+  const bostonTitle = text('Boston Trivia', 'Trivia de Boston');
+  const generalTitle = text('General Trivia', 'Trivia general');
+  button(bostonTitle, () => trivia(boston, bostonTitle));
+  button(generalTitle, () => trivia(general, generalTitle));
+  button(text('Memory Match', 'Juego de memoria'), memory);
+}
+
+byId('games').onclick = games;
+setInterval(() => {
+  if (current.mode !== 'pimentel') return;
+  photo = (photo + 1) % photos.length;
+  byId('fleet').src = '/passenger-assets/' + photos[photo];
+}, 8500);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+sync();
