@@ -139,6 +139,6 @@ body:not(.branded) #identity {
 body:not(.branded) #language { min-height: 44px; padding: 7px 11px; font-size: .85rem }
 body:not(.branded) #welcome { margin: 0 }
 body:not(.branded) .copy { flex-basis: 100% }
-body:not(.branded) h1 { font-size: clamp(1.8rem,4.3vw,2.7rem); margin: 0 0 12px }
-body:not(.branded) .actions { gap: 7px }
-body:not(.branded) .actions button { min-height: 48px; padding: 8px 12px; font-size: .88rem }
+body:not(.branded) h1 { font-size: clamp(2.1rem,5.2vw,3.2rem); margin: 0 0 12px }
+body:not(.branded) .actions { gap: 9px }
+body:not(.branded) .actions button { min-height: 56px; padding: 9px clamp(12px,1.6vw,19px); font-size: 1.03rem }
