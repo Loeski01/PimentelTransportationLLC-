@@ -75,6 +75,7 @@ body:not(.branded) #games { background: #4c2a63; border-color: #d7a3fa }
 body.branded .idle-copy { max-width: min(65vw,900px) }
 #idle-brand { width: clamp(62px,8vw,112px); border-radius: 7px; margin-bottom: 3px }
 #idle-caption { font: 400 clamp(1.8rem,5.8vw,4.6rem)/1.08 Georgia,serif }
+#idle-promotion { color: #f1cc76; font-size: clamp(.92rem,2.3vw,1.55rem); font-weight: 650 }
 #idle-credit,#idle-return { font-size: clamp(.66rem,1.7vw,.94rem); color: #fff }
 #idle-credit:empty { display: none }
 #idle-return { font-weight: 650; margin-top: 4px }

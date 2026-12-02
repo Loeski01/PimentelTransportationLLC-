@@ -27,8 +27,18 @@ const landscapeSlides = [
   { file: 'skyline.webp', title: ['Boston skyline · Charles River', 'Panorama de Boston · Río Charles'], credit: 'Chris Rycroft · CC BY 2.0' }
 ];
 const serviceSlides = [
+  {
+    file: 'pimentel-waterfront-ad.webp',
+    title: ['Reserve your next ride', 'Reserva tu próximo viaje'],
+    detail: ['Executive transportation across MA, NH and RI', 'Transporte ejecutivo en MA, NH y RI']
+  },
   { file: 'suburban.webp', title: ['Executive SUV service', 'Servicio en SUV ejecutiva'] },
   { file: 'airport.webp', title: ['Boston Logan Airport transfers', 'Traslados al aeropuerto Boston Logan'] },
+  {
+    file: 'pimentel-hotel-ad.webp',
+    title: ['Executive chauffeur service', 'Servicio de chófer ejecutivo'],
+    detail: ['Airport transfers · Corporate travel · Private events', 'Aeropuerto · Viajes corporativos · Eventos privados']
+  },
   { file: 'executive.webp', title: ['Corporate transportation', 'Transporte corporativo'] },
   { file: 'escalade.webp', title: ['Private event transportation', 'Transporte para eventos privados'] },
   { file: 'escalade-interior.webp', title: ['Hourly chauffeur service', 'Chofer privado por horas'] },
@@ -47,6 +57,9 @@ function renderSlide() {
   const slide = slides[slideIndex];
   idlePhoto.src = '/passenger-assets/' + slide.file;
   byId('idle-caption').textContent = text(...slide.title);
+  const detail = byId('idle-promotion');
+  detail.hidden = !slide.detail;
+  detail.textContent = slide.detail ? text(...slide.detail) : '';
   byId('idle-credit').textContent = Array.isArray(slide.credit) ? text(...slide.credit) : slide.credit ?? '';
   slideIndex = (slideIndex + 1) % slides.length;
 }
