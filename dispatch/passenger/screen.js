@@ -93,20 +93,35 @@ window.addEventListener('message', event => {
   bookingTimer = setTimeout(close, 15000);
 });
 
-byId('tip').onclick = () => {
+function showTipOptions(focusedProvider) {
   if (!current.tips) return;
   show('tip', text('Leave a Tip', 'Deja una propina'));
-  add('p', text('Scan a code with your phone. Tipping is optional.', 'Escanea un código con tu teléfono. La propina es opcional.'));
-  const grid = add('div', '');
+  add('p', text('Choose a payment app. Tipping is optional.', 'Elige una app de pago. La propina es opcional.'));
+  const grid = add('div', '', content);
   grid.className = 'payment-grid';
-  for (const [provider, file] of [['Venmo','venmo'], ['Zelle','zelle'], ['Cash App','cash-app']]) {
-    const card = add('figure', '', grid);
+  for (const [provider, file] of [['Venmo', 'venmo'], ['Zelle', 'zelle'], ['Cash App', 'cash-app']]) {
+    const card = button(provider, () => showTipCode(provider, file), grid);
+    card.classList.add('payment-option', file);
     const image = add('img', '', card);
     image.src = '/passenger-assets/' + file + '.png';
-    image.alt = 'QR · ' + provider;
-    add('figcaption', provider, card);
+    image.alt = '';
+    if (provider === focusedProvider) card.focus();
   }
-};
+}
+
+function showTipCode(provider, file) {
+  show('tip', provider);
+  const detail = add('div', '', content);
+  detail.classList.add('payment-detail', file);
+  add('p', text('Scan this QR code with your phone.', 'Escanea este código QR con tu celular.'), detail);
+  const image = add('img', '', detail);
+  image.src = '/passenger-assets/' + file + '.png';
+  image.alt = 'QR · ' + provider;
+  button(text('Back to payment options', 'Volver a las opciones de propina'),
+    () => showTipOptions(provider), detail).focus({ preventScroll: true });
+}
+
+byId('tip').onclick = () => showTipOptions();
 
 byId('rate').onclick = () => {
   show('rate', text('Rate Your Driver', 'Valora a tu conductor'));

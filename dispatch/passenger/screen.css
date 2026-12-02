@@ -16,15 +16,36 @@ button:focus-visible { outline: 3px solid white; outline-offset: 3px }
 button:disabled { opacity: .6 }
 #book { background: var(--accent); color: #15120d; border-color: var(--accent); font-weight: 700 }
 #booking-code { text-align: center; border: 1px solid #f1cc7650; border-radius: 12px; padding: 15px; max-width: 245px }
-#booking-code img,.payment-grid img { width: 100%; max-width: 200px; height: auto; display: block; margin: auto; background: white }
+#booking-code img { width: 100%; max-width: 200px; height: auto; display: block; margin: auto; background: white }
 p { margin: 12px 0 }
 #fleet { width: 100%; height: clamp(130px,28vh,320px); object-fit: cover; border-radius: 12px }
 dialog { width: min(92vw,900px); max-width: 100%; max-height: 92dvh; padding: 24px; border: 1px solid #ffffff55; border-radius: 14px; background: #181818; color: var(--ink) }
 dialog::backdrop { background: #000a }
 dialog:has(iframe) { width: min(96vw,1200px) }
 dialog iframe { display: block; width: 100%; height: 70dvh; border: 0; background: #101010 }
-.payment-grid { justify-content: center }
-.payment-grid figure { margin: 8px 0; width: min(100%,220px); text-align: center }
-.payment-grid figcaption { margin: 12px 0 }
+body:not(.branded) #rate { background: #243d6a; border-color: #8eb7ff }
+body:not(.branded) #tip { background: #184535; border-color: #83e9b3 }
+body:not(.branded) #games { background: #4c2a63; border-color: #d7a3fa }
+.payment-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(7px,2vw,16px); margin-top: 20px }
+.venmo { --provider-bg: #153758; --provider-accent: #86c9ff }
+.zelle { --provider-bg: #4b296e; --provider-accent: #deb8ff }
+.cash-app { --provider-bg: #154731; --provider-accent: #84eda7 }
+.payment-option {
+  display: grid; justify-items: center; gap: 10px; align-content: start;
+  padding: clamp(6px,1.8vw,16px); background: var(--provider-bg);
+  border: 2px solid var(--provider-accent); font: 700 clamp(.72rem,2.5vw,1.15rem) system-ui,sans-serif;
+}
+.payment-option img,.payment-detail img {
+  display: block; height: auto; max-width: 100%; background: white; border-radius: 6px;
+}
+.payment-option img { width: min(100%,145px) }
+.payment-detail {
+  display: grid; justify-items: center; gap: 14px; text-align: center;
+  padding: clamp(10px,2vw,18px); border-radius: 12px; background: var(--provider-bg);
+}
+.payment-detail p { margin: 0 }
+.payment-detail img { width: min(100%,430px,52dvh); aspect-ratio: 1 }
+.payment-detail button { background: #111; border-color: var(--provider-accent) }
+@media (max-width: 420px) { dialog { padding: 14px } }
 .cards { max-width: 500px }
 .cards button { width: 64px; min-height: 64px; padding: 6px; font-size: 1.4rem }
