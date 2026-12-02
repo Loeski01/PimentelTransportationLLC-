@@ -368,8 +368,8 @@ document.documentElement.lang = siteLanguage;
 <div id="customTipBox" hidden><label for="tipAmount"><span data-es="Propina en USD">Tip amount in USD</span></label><input id="tipAmount" type="number" min="0" max="1000" step="0.01"></div></div>
 
 <div id="bookingDetailFields"><label for="detalles"><span data-es="Vuelo u otros detalles">Flight number or other details</span></label><textarea id="detalles" rows="3"></textarea></div>
-<label for="pago"><span data-es="Preferencia de pago">Payment preference</span></label><select id="pago"><option value="later">Pay after trip</option><option value="coordinate">Arrange payment after approval</option></select>
-<p style="font-size:13px"><span data-es="La solicitud requiere aprobación. No se realiza ningún cobro al enviarla.">Requests require approval. No payment is collected when you submit.</span></p>
+<label for="pago"><span data-es="Preferencia de pago">Payment preference</span></label><select id="pago"><option value="later">Pay after trip</option><option value="now">Pay now by card (Stripe)</option><option value="coordinate">Arrange payment after approval</option></select>
+<p style="font-size:13px"><span data-es="Pagar en línea no confirma el viaje. La reserva requiere aprobación.">Paying online does not confirm your ride. Bookings require approval.</span></p>
 <p id="grandTotal" aria-live="polite"></p>
 <button type="submit" class="boton" id="submitBooking"><span data-es="ENVIAR SOLICITUD">SEND REQUEST</span></button>
 <p id="bookingStatus" role="status" aria-live="polite"></p>
@@ -420,6 +420,7 @@ for(const radio of document.querySelectorAll('input[name="tier"]'))radio.addEven
 const params=new URLSearchParams(location.search);
 const sourceVehicle = ['vehicle-1','vehicle-2'].includes(params.get('vehicle')) ? params.get('vehicle') : undefined;
 const sourceLabel = ({'vehicle-1':'Vehículo 1 · Suburban','vehicle-2':'Vehículo 2'})[sourceVehicle];
+if (sourceVehicle) el('pago').querySelector('[value="now"]').disabled = true;
 const tripType=el('serviceType');
 const roundTripShortcut=el('openRoundTrip');
 const shortcutURL=new URL(location.href);
@@ -580,6 +581,18 @@ el('unifiedForm').addEventListener('submit',async event=>{
  if(!quote||quote.tier!==selectedTier()||quote.from!==val('origen')||quote.to!==val('destino')){sendUnpricedRequest();return;}
  let tip;
  try{tip=tipData();}catch(e){el('bookingStatus').textContent=e.message;return;}
+ if(val('pago')==='now'){
+  const btn=el('submitBooking');btn.disabled=true;el('bookingStatus').textContent=siteText("Opening payment", "Abriendo pago...");
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
+  try{
+   const response=await fetch(API+'/api/create-checkout-session',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({from:quote.from,to:quote.to,customerName:val('nombre'),phone:val('telefono'),tier:selectedTier(),expectedFareCents:quote.amount,paymentKind:'ride',...tip})});
+   const data=await response.json();if(!response.ok)throw new Error(data.error||siteText("Unable to open payment.", "No se pudo abrir el pago."));
+   const url=new URL(data.url);if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com')throw new Error(siteText("Invalid payment link.", "Enlace de pago no válido."));
+   location.assign(url.href);
+  }catch(e){el('bookingStatus').textContent=e.name==='AbortError'?siteText("Timed out. Check for any payment before retrying.", "Tiempo agotado. Comprueba si hubo un cobro antes de repetir."):e.message;}
+  finally{clearTimeout(timer);btn.disabled=false;}
+  return;
+ }
  const tipCents=tip.tipPercent?Math.round(quote.amount*tip.tipPercent/100):tip.tipCents;
  const total=quote.amount+tipCents;
  const message=(sourceLabel ? 'Origen: '+sourceLabel+'\n' : '')+'RESERVATION REQUEST - Pimentel Transportation LLC\n'
