@@ -4,7 +4,7 @@ const express = require("express");
 const Stripe = require("stripe");
 
 const app = express();
-app.use(express.json({ limit: "10kb" }));app.use((req, res, next) => {
+app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", "https://loeski01.github.io");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
@@ -22,6 +22,20 @@ const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRet
 const SITE = "https://loeski01.github.io";
 const BASE_PATH = "/PimentelTransportationLLC-";
 const CALCULATOR = SITE + BASE_PATH + "/calculadora-gps-pimentel.html";
+const stripeBookingSecret=process.env.STRIPE_BOOKING_WEBHOOK_SECRET;
+const registerStripeBookingRoutes=stripe&&stripeBookingSecret
+ ? require("./booking/stripe-booking").registerStripeBooking({
+  app,express,stripe,secret:stripeBookingSecret,site:SITE+BASE_PATH+"/",
+  prepare:preparePaidBooking,forward:forwardPaidBooking,notify:notifyPaidBooking,
+  checkoutEnabled:process.env.STRIPE_BOOKING_CHECKOUT_ENABLED==='true'
+ })
+ : null;
+app.use(express.json({limit:"10kb"}));
+if(registerStripeBookingRoutes)registerStripeBookingRoutes();
+else app.get("/api/stripe-booking-availability",(req,res)=>{
+ res.setHeader("Cache-Control","no-store");
+ res.json({available:false});
+});
 
 app.get("/", (req, res) => {
   res.json({ service: "Pimentel Transportation Payments", status: "online" });
@@ -523,7 +537,7 @@ const brevoApiKey = process.env.BREVO_API_KEY;
 const senderEmail = process.env.BREVO_SENDER_EMAIL;
 const senderName = "Pimentel Transportation LLC";
 const mailReady = Boolean(brevoApiKey && senderEmail);
-async function sendBookingEmail({to, subject, text, replyTo}) {
+async function sendBookingEmail({to, subject, text, replyTo, idempotencyKey}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
@@ -533,6 +547,7 @@ async function sendBookingEmail({to, subject, text, replyTo}) {
       subject,
       textContent: text
     };
+    if (idempotencyKey) payload.headers = {idempotencyKey};
     if (replyTo) payload.replyTo = { email: replyTo };
     const response = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
@@ -624,6 +639,76 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
 const bookingThrottle = new Map();
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const clean = (v, max) => typeof v === "string" ? v.trim().slice(0, max) : "";
+function paidBookingForwarder(service){
+ if(!mailReady||process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED!=="true")
+  throw Error("Booking intake unavailable");
+ if(service==="round_trip"){
+  if(!roundTripForward)throw Error("Round trip intake unavailable");
+  return roundTripForward;
+ }
+ return require("./booking/production-dispatch-sender").createProductionDispatchSender({
+  enabled:true,endpoint:process.env.BOOKING_DISPATCH_URL,
+  promotedProductionHost:process.env.BOOKING_DISPATCH_PROMOTED_HOST,
+  secret:process.env.BOOKING_SERVICE_SECRET
+ });
+}
+
+async function preparePaidBooking(body){
+ const {service,expectedFareCents,sourceVehicle,tipPercent=0,tipCents=0}=body;
+ const tier=clean(body.tier,20),name=clean(body.name,100),email=clean(body.email,254);
+ const phone=clean(body.phone,40),from=clean(body.from,200),to=clean(body.to,200);
+ const date=clean(body.date,10),time=clean(body.time,5),passengers=clean(body.passengers,20);
+ const details=clean(body.details,300);
+ if(!["transfer","round_trip","hourly"].includes(service)||!validTier(tier)||!name||!phone||
+    !emailPattern.test(email)||!from||(service!=="hourly"&&!validAddresses(from,to))||
+    !/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||
+    (passengers!=="6 or more / 6 o más"&&(!/^\d{1,2}$/.test(passengers)||Number(passengers)<1||Number(passengers)>30))||
+    (sourceVehicle!=null&&!vehicleLabel(sourceVehicle))||
+    ![0,10,15,20].includes(tipPercent)||!Number.isSafeInteger(tipCents)||tipCents<0||
+    tipCents>100000||(tipPercent&&tipCents)||!Number.isSafeInteger(expectedFareCents))
+  throw new QuoteError(400,"BOOKING_INVALID","Check the trip and payment details. / Revisa los datos del viaje y el pago.");
+ await paidBookingForwarder(service).verifyReady();
+ const booking={name,email,phone,from,to,date,time,passengers,tier,details,...(sourceVehicle?{sourceVehicle}:{})};
+ let fareCents;
+ if(service==="round_trip"){
+  const fare=await calculateRoundTrip({...body,from,to,date,time,tier});
+  fareCents=fare.totalCents;
+  Object.assign(booking,{returnDate:fare.returnDate,returnTime:fare.returnTime,extrasCents:fare.extrasCents});
+ }else if(service==="hourly"){
+  let fare;
+  try{fare=require("./booking/hourly-pricing").calculateHourlyBooking({hours:body.hours,tier,tipPercent,tipCents});}
+  catch{throw new QuoteError(400,"HOURS_INVALID","Invalid hourly duration. / Duración por horas inválida.");}
+  fareCents=fare.fareCents-regularSavings(fare.fareCents,await regularDiscountEnabled());
+  booking.to=to||"Hourly chauffeur service — itinerary to be confirmed";
+  booking.details="Hourly chauffeur / Servicio por horas: "+fare.hours+" h. "+details;
+ }else{
+  fareCents=(await calculateRegularFare(from,to,tier)).amount;
+ }
+ if(fareCents!==expectedFareCents)
+  throw new QuoteError(409,"FARE_CHANGED","The fare changed. Review the total before paying. / La tarifa cambió. Revisa el total antes de pagar.");
+ return {service,booking:{...booking,fareCents,tipCents:tipPercent?Math.round(fareCents*tipPercent/100):tipCents}};
+}
+
+async function forwardPaidBooking(service,booking){
+ const forward=paidBookingForwarder(service);
+ if(service==="round_trip")return forward({...booking,stripePaid:true});
+ return forward({...booking,payment:"coordinate",
+  details:"PAYMENT RECEIVED THROUGH STRIPE / PAGO RECIBIDO POR STRIPE\n"+booking.details});
+}
+
+async function notifyPaidBooking(reference,booking,total){
+ const subject="Paid booking / Reserva pagada — "+reference;
+ const text=["Your ride is booked and paid. / Tu viaje está reservado y pagado.",reference,
+  booking.name,booking.from+" → "+booking.to,booking.date+" "+booking.time,
+  ...(booking.returnDate?["Return / Regreso: "+booking.returnDate+" "+booking.returnTime]:[]),
+  "Total paid / Total pagado: $"+(total/100).toFixed(2),booking.details].join("\n");
+ const results=await Promise.allSettled([
+  sendBookingEmail({to:booking.email,subject,text,replyTo:notificationEmail,idempotencyKey:reference+"-customer"}),
+  sendBookingEmail({to:notificationEmail,subject,text,replyTo:booking.email,idempotencyKey:reference+"-admin"})
+ ]);
+ if(results.some(result=>result.status==="rejected"))throw Error("Paid booking email delivery failed");
+}
+
 app.post("/api/booking-request", async (req, res) => {
   // Fail closed: the legacy one-way flow must never silently accept round-trip details.
   if (req.body?.tripType === "round_trip" || req.body?.returnDate != null || req.body?.returnTime != null) {
