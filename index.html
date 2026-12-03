@@ -375,15 +375,16 @@ document.documentElement.lang = siteLanguage;
 <div id="bookingDetailFields"><label for="detalles"><span data-es="Vuelo u otros detalles">Flight number or other details</span></label><textarea id="detalles" rows="3"></textarea></div>
 <label for="pago"><span data-es="Preferencia de pago">Payment preference</span></label><select id="pago"><option value="later">Pay after trip</option><option value="now">Pay now by card (Stripe)</option><option value="coordinate">Arrange payment after approval</option></select>
 <p style="font-size:13px"><span data-es="Pagar en línea no confirma el viaje. La reserva requiere aprobación.">Paying online does not confirm your ride. Bookings require approval.</span></p>
-<div id="roundTripTransfer" hidden>
-<p><span data-es="Después de enviar la solicitud puedes pagar con Zelle o Venmo.">After submitting your request, you can pay with Zelle or Venmo.</span></p>
-<div id="roundTripTransferDetails" hidden>
-<p><span data-es="Importe">Amount</span> <strong id="roundTripTransferAmount"></strong></p>
-<p><span data-es="Referencia de la reserva">Booking reference</span> <strong id="roundTripTransferReference"></strong></p>
-<p><span data-es="Usa la referencia en la nota del pago. La reserva sigue pendiente hasta que recibas la confirmación.">Enter the reference in the payment note. Your booking remains pending until you receive confirmation.</span></p>
+<div id="bookingTransfer">
+<p><span data-es="Zelle y Venmo están disponibles después de enviar una solicitud con tarifa verificada.">Zelle and Venmo are available after you submit a request with a verified fare.</span></p>
+<div id="bookingTransferDetails" hidden>
+<p><span data-es="Importe">Amount</span> <strong id="bookingTransferAmount"></strong></p>
+<p><span data-es="Referencia de la reserva">Booking reference</span> <strong id="bookingTransferReference"></strong></p>
+<p id="hourlyTransferNote" hidden><span data-es="Este importe cubre las horas indicadas. Las horas adicionales se coordinan aparte.">This amount covers the requested hours. Additional hours are arranged separately.</span></p>
+<p><span data-es="Envía un solo pago e incluye la referencia en la nota. La reserva sigue pendiente hasta que recibas la confirmación.">Send one payment and include the reference in the payment note. Your booking remains pending until you receive confirmation.</span></p>
 <div class="pay-tip-options">
-<a class="boton" href="./assets/zelle.png" target="_blank" rel="noopener"><strong>Zelle</strong><img src="./assets/zelle.png" alt="Zelle QR"></a>
-<a class="boton" href="https://venmo.com/code?user_id=4709186793375377331&amp;created=1796307033.1848512&amp;printed=1" target="_blank" rel="noopener"><strong><span data-es="Abrir Venmo">Open Venmo</span></strong><img src="./assets/venmo-round-trip.png" alt="Venmo QR"></a>
+<a class="boton" href="./assets/zelle.png" target="_blank" rel="noopener"><strong>Zelle</strong><span data-es=" · Cuenta bancaria"> · Bank account</span><img src="./assets/zelle.png" alt="Zelle QR"></a>
+<a class="boton" href="https://venmo.com/code?user_id=4709186793375377331&amp;created=1796307033.1848512&amp;printed=1" target="_blank" rel="noopener"><strong><span data-es="Abrir Venmo">Open Venmo</span></strong><span data-es=" · Banco o tarjeta elegible"> · Bank or eligible card</span><img src="./assets/venmo-round-trip.png" alt="Venmo QR"></a>
 </div>
 </div>
 </div>
@@ -485,9 +486,7 @@ async function sendRoundTripRequest(){
   if(response.status!==201||data.status!=='pending'||typeof data.reference!=='string'||!data.reference)throw Error('Unverified receipt');
   status.textContent=siteText("Request received: ","Solicitud recibida: ")+data.reference+
    siteText(". Pending approval. No payment collected.",". Pendiente de aprobación. Sin cobro.");
-  el('roundTripTransferAmount').textContent=money(data.fareCents??current.amount);
-  el('roundTripTransferReference').textContent=data.reference;
-  el('roundTripTransferDetails').hidden=false;
+  showBookingTransfer(data.reference,data.fareCents??current.amount,'round_trip');
   received=true;
   notifySharedScreen();
  }catch{
@@ -496,6 +495,14 @@ async function sendRoundTripRequest(){
  finally{
   if(!received)btn.disabled=false;
  }
+}
+function showBookingTransfer(reference,amount,service){
+ if(tripType.value!==service||typeof reference!=='string'||!/^PT-[A-Z0-9-]{4,64}$/.test(reference)||
+    !Number.isSafeInteger(amount)||amount<=0)return;
+ el('bookingTransferAmount').textContent=money(amount);
+ el('bookingTransferReference').textContent=reference;
+ el('hourlyTransferNote').hidden=service!=='hourly';
+ el('bookingTransferDetails').hidden=false;
 }
 function roundTripHelp(show){
  const box=el('roundTripHelp');
@@ -549,7 +556,10 @@ for(const id of ['origen','destino'])el(id).addEventListener('input',()=>{
  if(tripType.value==='transfer')setManualQuoteButton(false);
  updateTotals();el('envios').style.display='none';
 });
-el('unifiedForm').addEventListener('input',()=>{el('envios').style.display='none';});
+el('unifiedForm').addEventListener('input',()=>{
+ el('envios').style.display='none';
+ el('bookingTransferDetails').hidden=true;
+});
 el('calcular').addEventListener('click',async()=>{
  const from=el('origen').value.trim(),to=el('destino').value.trim(),tier=selectedTier();
  const service=tripType.value,round=service==='round_trip',timing=schedule(),timingKey=scheduleKey();
@@ -611,6 +621,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const val=id=>el(id).value.trim();
  if(el('submitBooking').disabled)return;
+ el('bookingTransferDetails').hidden=true;
  if(tripType.value==='hourly'){sendHourlyRequest();return;}
  if(tripType.value==='round_trip'){await sendRoundTripRequest();return;}
  if(!quote||quote.tier!==selectedTier()||quote.from!==val('origen')||quote.to!==val('destino')){sendUnpricedRequest();return;}
@@ -651,6 +662,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
     }finally{clearTimeout(timer);}
     if(!response.ok||data.dispatchStored!==true)throw new Error(data.error||siteText("Unable to verify the booking in dispatch.", "No se pudo verificar la reserva en despacho."));
     el('bookingStatus').textContent=siteText("Request received: ", "Solicitud recibida: ")+data.reference+siteText(". Pending approval. ", ". Pendiente de aprobación. ")+(data.customerNoticeSent?siteText("We emailed the customer.", "Enviamos un correo al cliente."):siteText("Email could not be sent; contact the company.", "No se pudo enviar el correo; contacta a la compañía."));
+    showBookingTransfer(data.reference,total,'transfer');
     el('envios').style.display='none';notifySharedScreen();return;
   }catch(e){
     el('bookingStatus').textContent=e.name==='AbortError'?siteText("Delivery could not be confirmed. Check your email before retrying.", "No se pudo confirmar la entrega. Revisa tu correo antes de reintentar."):siteText("Automatic delivery unavailable: ", "Envío automático no disponible: ")+e.message+siteText(" You can use WhatsApp or email below.", " Puedes usar WhatsApp o correo debajo.");
@@ -764,8 +776,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
   roundTripHelp(false);el('quoteResult').hidden=true;quote=null;updateTotals();
   el('quoteStatus').textContent='';el('bookingStatus').textContent='';
   const round=type.value==='round_trip';
-  el('roundTripTransfer').hidden=!round;
-  el('roundTripTransferDetails').hidden=true;
+  el('bookingTransferDetails').hidden=true;
   for(const field of [el('pago'),paymentLabel,paymentNotice])field.hidden=hourly||round;
   el('roundTripSchedule').hidden=!round;
   for(const id of ['returnDate','returnTime']){el(id).disabled=!round;el(id).required=round;}
@@ -814,6 +825,8 @@ el('unifiedForm').addEventListener('submit',async event=>{
    notifySharedScreen();
    el('bookingStatus').textContent=siteText("Request received: ", "Solicitud recibida: ")+data.reference+
     siteText(". Pending company approval. No payment collected.", ". Pendiente de aprobación. Sin cobro.");
+   const tipCents=tip.tipPercent?Math.round(expectedFareCents*tip.tipPercent/100):tip.tipCents;
+   showBookingTransfer(data.reference,expectedFareCents+tipCents,'hourly');
   }catch(e){
    el('bookingStatus').textContent=e.name==='AbortError'?
     siteText("Delivery unverified. Contact the company before retrying.", "Entrega no verificada. Consulte antes de reenviar."):
