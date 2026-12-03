@@ -15,7 +15,7 @@ function registerStagingEdits(router,{db,requireAdmin,signingSecret,notification
   const limit=rateLimit({windowMs:60000,limit:10,standardHeaders:'draft-7',legacyHeaders:false});
   const findPending=async(client,reference)=>{
     const result=await client.query(
-      "SELECT * FROM pt_customer_bookings WHERE reference=$1 AND trip_type='round_trip' AND status='pending'",
+      "SELECT * FROM pt_customer_bookings WHERE reference=$1 AND trip_type='round_trip' AND status='pending' AND payment_session IS NULL",
       [reference]);
     return result.rows[0];
   };
@@ -37,7 +37,7 @@ function registerStagingEdits(router,{db,requireAdmin,signingSecret,notification
       res.set('Cache-Control','no-store');
       try{
         const claimed=await db.query(`UPDATE pt_customer_bookings SET last_edit_link_requested_at=now()
-          WHERE reference=$1 AND trip_type='round_trip' AND status='pending'
+          WHERE reference=$1 AND trip_type='round_trip' AND status='pending' AND payment_session IS NULL
             AND (last_edit_link_requested_at IS NULL OR last_edit_link_requested_at < now()-interval '15 minutes')
           RETURNING id,reference,version,customer_email`,[req.params.reference]);
         const row=claimed.rows[0];

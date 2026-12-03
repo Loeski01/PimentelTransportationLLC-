@@ -4,6 +4,7 @@ const express = require("express");
 const Stripe = require("stripe");
 
 const app = express();
+app.post("/api/round-trip-stripe-webhook", express.raw({ type: "application/json", limit: "256kb" }), receiveRoundTripPayment);
 app.use(express.json({ limit: "10kb" }));app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", "https://loeski01.github.io");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -354,7 +355,8 @@ app.post("/api/round-trip-quote", async (req, res) => {
     if (roundTripForward) {
       bookingAvailable=await roundTripForward.verifyReady().then(()=>true,()=>false);
     }
-    return res.json({ ...quote, status: "estimate_only", bookingAvailable });
+    return res.json({ ...quote, status: "estimate_only", bookingAvailable,
+      cardPaymentAvailable: bookingAvailable && roundTripCardReady() });
   } catch (error) {
     return sendError(res, error);
   }
@@ -370,6 +372,47 @@ const roundTripForward = roundTripProduction ? require("./booking/production-dis
   promotedProductionHost: process.env.BOOKING_DISPATCH_PROMOTED_HOST,
   secret: process.env.BOOKING_SERVICE_SECRET, enabled: true, roundTrip: true
 }) : null;
+const roundTripPayments = require("./round-trip/payments");
+const roundTripWebhookSecret = process.env.ROUND_TRIP_STRIPE_WEBHOOK_SECRET;
+function roundTripCardReady() {
+  return Boolean(stripe && roundTripForward && roundTripWebhookSecret &&
+    process.env.ROUND_TRIP_CARD_ENABLED === "true");
+}
+
+async function receiveRoundTripPayment(req, res) {
+  if (!stripe || !roundTripForward || !roundTripWebhookSecret) return res.sendStatus(503);
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(req.body, req.get("Stripe-Signature"), roundTripWebhookSecret);
+  } catch {
+    return res.sendStatus(400);
+  }
+  if (!["checkout.session.completed", "checkout.session.async_payment_succeeded"].includes(event.type)) {
+    return res.sendStatus(204);
+  }
+  try {
+    await roundTripPayments.fulfill(event.data.object, roundTripForward);
+    return res.sendStatus(204);
+  } catch {
+    return res.sendStatus(503);
+  }
+}
+
+app.get("/api/round-trip-payment-status", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!stripe || !roundTripForward || !roundTripWebhookSecret) return res.sendStatus(503);
+  if (typeof req.query.session_id !== "string" || !/^cs_(?:test|live)_[a-zA-Z0-9]+$/.test(req.query.session_id)) {
+    return res.sendStatus(400);
+  }
+  try {
+    const session = await stripe.checkout.sessions.retrieve(req.query.session_id);
+    const reference = await roundTripPayments.fulfill(session, roundTripForward);
+    return res.json({ reference });
+  } catch {
+    return res.sendStatus(503);
+  }
+});
+
 if (roundTripTest || roundTripProduction) {
   const intakePort = Number(process.env.ROUND_TRIP_TEST_INTAKE_PORT);
   const secret = process.env.BOOKING_SERVICE_SECRET;
@@ -385,7 +428,14 @@ if (roundTripTest || roundTripProduction) {
   app.post(roundTripTest ? "/api/test/round-trip-request" : "/api/round-trip-request", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const body = req.body || {};
-    const { name, phone, email, passengers, expectedFareCents, sourceVehicle } = body;
+    const { name, phone, email, passengers, expectedFareCents, sourceVehicle, payment = "coordinate" } = body;
+    if (!["later", "coordinate", "now"].includes(payment) || !roundTripPayments.validTip(body)) {
+      return res.status(400).json({ error: "Invalid payment preference or tip." });
+    }
+    if (payment === "now" && (!roundTripCardReady() || sourceVehicle ||
+        typeof body.checkoutAttempt !== "string" || !/^[0-9a-f-]{36}$/.test(body.checkoutAttempt))) {
+      return res.status(503).json({ code: "CARD_UNAVAILABLE" });
+    }
     const sourceLabel = vehicleLabel(sourceVehicle);
     if (sourceVehicle != null && !sourceLabel) return res.status(400).json({error:"Invalid booking source."});
     const validText = (value, maximum) =>
@@ -411,7 +461,14 @@ if (roundTripTest || roundTripProduction) {
       const reference = "PT-" + require("node:crypto").randomBytes(8).toString("hex").toUpperCase();
       const { from, to, date, time, returnDate, returnTime, tier } = quote;
       const booking = { reference, name, phone, email, passengers, from, to, date, time,
-        returnDate, returnTime, tier, fareCents: quote.totalCents, extrasCents: quote.extrasCents, tipCents: 0, ...(sourceLabel ? {sourceVehicle} : {}) };
+        returnDate, returnTime, tier, fareCents: quote.totalCents, extrasCents: quote.extrasCents,
+        tipCents: roundTripPayments.tipFor(quote.totalCents, body), paymentPreference: payment, ...(sourceLabel ? {sourceVehicle} : {}) };
+      if (payment === "now") {
+        await roundTripForward.verifyReady();
+        const homepage = SITE + BASE_PATH + "/";
+        const session = await roundTripPayments.createCheckout(stripe, booking, homepage, body.checkoutAttempt);
+        return res.json({ url: session.url });
+      }
       let stored;
       if (roundTripForward) {
         stored = await roundTripForward(booking);

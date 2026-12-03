@@ -19,6 +19,9 @@ async function loadRoundTrips(){
    element('p','Outbound / Ida · '+from+' → '+to+' · '+date+' '+time),
    element('p','Return / Regreso · '+to+' → '+from+' · '+b.return_leg.date+' '+b.return_leg.time),
    element('p','Fare / Tarifa · $'+(Number(b.fare_cents)/100).toFixed(2)),
+   element('p','Propina · $'+(Number(b.tip_cents || 0)/100).toFixed(2)),
+   element('p',b.payment_preference==='now'?'Pagado con Stripe · $'+((Number(b.fare_cents)+Number(b.tip_cents))/100).toFixed(2):
+     b.payment_preference==='later'?'Pago después del viaje':'Coordinar pago después de aprobar'),
    element('p','Estado del correo: '+b.acceptance_notice_status));
   if(b.source_vehicle_label)card.append(element('strong','Origen · '+b.source_vehicle_label));
   function action(label,path,success){
@@ -38,7 +41,7 @@ async function loadRoundTrips(){
   }
   if(b.status==='pending'){
    action('Send both legs to dispatch / Enviar ambos trayectos','send-to-dispatch','Ambos trayectos están en despacho y requieren aprobación manual.');
-   if(editLinksAvailable)action('Email edit link / Enviar enlace de modificación','email-edit-link','El proveedor aceptó el correo con el enlace.');
+   if(editLinksAvailable&&b.payment_preference!=='now')action('Email edit link / Enviar enlace de modificación','email-edit-link','El proveedor aceptó el correo con el enlace.');
   }
   if(b.status==='dispatched'&&['pending','failed'].includes(b.acceptance_notice_status)){
    action('Send confirmation / Enviar confirmación','confirm','El proveedor aceptó el correo de confirmación.');

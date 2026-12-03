@@ -37,6 +37,7 @@ async function persistBookingChange({ client, bookingId, expectedVersion, before
        SET outbound=$1::jsonb, return_leg=$2::jsonb, fare_cents=$3, customer_phone=$10, customer_email=$11, passengers=$12, version=version+1, updated_at=now()
        WHERE id=$4 AND version=$5 AND status IN ('pending','approved','confirmed')
        AND ($16::text IS NULL OR status=$16)
+       AND payment_session IS NULL
        AND reference=$6 AND fare_cents=$7
        AND outbound=$8::jsonb AND return_leg IS NOT DISTINCT FROM $9::jsonb
        AND customer_phone IS NOT DISTINCT FROM $13
