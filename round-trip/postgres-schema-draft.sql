@@ -69,4 +69,10 @@ BEGIN
   END IF;
 END $$;
 
+ALTER TABLE pt_customer_bookings ADD COLUMN IF NOT EXISTS payment_preference text
+  NOT NULL DEFAULT 'coordinate' CHECK (payment_preference IN ('later','coordinate','now'));
+ALTER TABLE pt_customer_bookings ADD COLUMN IF NOT EXISTS payment_session text;
+CREATE UNIQUE INDEX IF NOT EXISTS pt_customer_bookings_payment_session_idx
+  ON pt_customer_bookings(payment_session) WHERE payment_session IS NOT NULL;
+
 COMMIT;

@@ -427,6 +427,38 @@ const sourceVehicle = ['vehicle-1','vehicle-2','ipad-backup'].includes(params.ge
 const sourceLabel = ({'vehicle-1':'Vehículo 1 · Suburban','vehicle-2':'Vehículo 2','ipad-backup':'iPad de respaldo'})[sourceVehicle];
 if (sourceVehicle) el('pago').querySelector('[value="now"]').disabled = true;
 const tripType=el('serviceType');
+const cardOption=el('pago').querySelector('[value="now"]');
+let roundTripCheckoutAttempt;
+function syncRoundTripPayment(){
+ const round=tripType.value==='round_trip';
+ cardOption.disabled=Boolean(sourceVehicle)||(round&&quote?.cardPaymentAvailable!==true);
+ if(cardOption.disabled&&el('pago').value==='now')el('pago').value='later';
+ if(round)el('submitBooking').textContent=el('pago').value==='now'?
+  siteText("CONTINUE TO PAYMENT","CONTINUAR AL PAGO"):siteText("SEND REQUEST","ENVIAR SOLICITUD");
+}
+el('pago').addEventListener('change',syncRoundTripPayment);
+async function showRoundTripPaymentResult(){
+ const session=params.get('roundTripPayment');
+ const status=el('bookingStatus');
+ if(!session){
+  if(params.get('roundTripCheckout')==='cancelled')status.textContent=siteText(
+   "Checkout canceled. Enter your trip details to resume.","Pago cancelado. Ingresa los datos del viaje para continuar.");
+  return;
+ }
+ status.textContent=siteText("Verifying payment and booking…","Verificando el pago y la reserva…");
+ try{
+  const response=await fetch(API+'/api/round-trip-payment-status?session_id='+encodeURIComponent(session),
+   {signal:AbortSignal.timeout(30000),cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok||!/^PT-[A-F0-9]{32}$/.test(data.reference||''))throw Error();
+  status.textContent=siteText("Payment received. Booking reference: ","Pago recibido. Referencia de reserva: ")+data.reference+
+   siteText(". Pending approval.",". Pendiente de aprobación.");
+ }catch{
+  status.textContent=siteText("Payment or booking could not be verified yet. Reload to check again or call 617-518-8281 before paying again.",
+   "Aún no se pudo verificar el pago o la reserva. Recarga la página o llama al 617-518-8281 antes de volver a pagar.");
+ }
+}
+window.addEventListener('load',showRoundTripPaymentResult);
 const roundTripShortcut=el('openRoundTrip');
 const shortcutURL=new URL(location.href);
 shortcutURL.searchParams.set('tripType','round_trip');
@@ -459,15 +491,36 @@ async function sendRoundTripRequest(){
   status.textContent=siteText("Online round-trip requests are unavailable. Call 617-518-8281.","La reserva de ida y vuelta no está disponible en línea. Llama al 617-518-8281.");
   return;
  }
- btn.disabled=true;status.textContent=siteText("Sending request…","Enviando solicitud…");
+ let tip;
+ try{tip=tipData();}catch(error){status.textContent=error.message;return;}
+ const payment=v('pago');
+ if(payment==='now'&&!current.cardPaymentAvailable){syncRoundTripPayment();return;}
+ if(payment==='now')roundTripCheckoutAttempt ||= crypto.randomUUID();
+ btn.disabled=true;
+ status.textContent=payment==='now'?siteText("Opening checkout…","Abriendo el pago…"):
+  siteText("Sending request…","Enviando solicitud…");
  try{
   const response=await fetch(API+'/api/round-trip-request',{method:'POST',headers:{'Content-Type':'application/json'},
    signal:AbortSignal.timeout(65000),body:JSON.stringify({from:current.from,to:current.to,tier:current.tier,...current.timing,
-   name:v('nombre'),email:v('email'),phone:v('telefono'),passengers:v('pasajeros'),expectedFareCents:current.amount,sourceVehicle})});
+   name:v('nombre'),email:v('email'),phone:v('telefono'),passengers:v('pasajeros'),expectedFareCents:current.amount,sourceVehicle,payment,...tip,checkoutAttempt:roundTripCheckoutAttempt})});
   const data=await response.json();
   if(response.status===409&&data.code==='FARE_CHANGED'){
    quote=null;el('quoteResult').hidden=true;el('calcular').click();
    status.textContent=siteText("The fare changed. Review the new total before submitting again.","La tarifa cambió. Revisa el nuevo total antes de volver a enviar.");
+   return;
+  }
+  if(payment==='now'){
+   if(data.code==='CARD_UNAVAILABLE'){
+    current.cardPaymentAvailable=false;syncRoundTripPayment();
+    status.textContent=siteText("Card payment is temporarily unavailable. You can still send a request.",
+     "El pago con tarjeta no está disponible por el momento. Puedes enviar la solicitud.");
+    return;
+   }
+   if(!response.ok)throw Error();
+   const url=new URL(data.url);
+   if(url.origin!=='https://checkout.stripe.com')throw Error();
+   location.assign(url.href);
+   received=true;
    return;
   }
   if(response.status!==201||data.status!=='pending'||typeof data.reference!=='string'||!data.reference)throw Error('Unverified receipt');
@@ -517,7 +570,7 @@ function tipData(){
 }
 function updateTotals(){
  el('customTipBox').hidden=el('tip').value!=='custom';
- if(!quote||quote.service==='round_trip'){el('grandTotal').textContent='';return;}
+ if(!quote){el('grandTotal').textContent='';return;}
  try{
   const tip=tipData();
   const amount=tip.tipPercent?Math.round(quote.amount*tip.tipPercent/100):tip.tipCents;
@@ -555,7 +608,8 @@ el('calcular').addEventListener('click',async()=>{
    if(!fields.every(key=>Number.isSafeInteger(data[key])&&data[key]>=0)||
       data.discountCents!==Math.round(data.subtotalCents/10)||
       data.totalCents!==data.subtotalCents+data.extrasCents-data.discountCents)throw Error('Invalid round-trip fare');
-   quote={from,to,tier,service,timingKey,timing,amount:data.totalCents,bookingAvailable:data.bookingAvailable===true};
+   quote={from,to,tier,service,timingKey,timing,amount:data.totalCents,bookingAvailable:data.bookingAvailable===true,cardPaymentAvailable:data.cardPaymentAvailable===true};
+   syncRoundTripPayment();updateTotals();
    el('quoteTotal').textContent=money(quote.amount);
    el('quotePromotion').hidden=false;
    el('quotePromotion').textContent=promotionText(data.subtotalCents+data.extrasCents,data.discountCents);
@@ -563,7 +617,7 @@ el('calcular').addEventListener('click',async()=>{
    el('quoteResult').hidden=false;
    roundTripHelp(!quote.bookingAvailable);
    el('quoteStatus').textContent=quote.bookingAvailable?
-    siteText("Fare calculated for both rides. No payment at submission.","Tarifa calculada para ambos trayectos. Sin cobro al enviar."):
+    siteText("Fare calculated for both rides.","Tarifa calculada para ambos trayectos."):
     siteText("Estimate only. Online round-trip requests are unavailable. Please call 617-518-8281.","Solo estimado. Las solicitudes en línea de ida y vuelta no están disponibles. Llama al 617-518-8281.");
    return;
   }
@@ -749,15 +803,15 @@ el('unifiedForm').addEventListener('submit',async event=>{
   roundTripHelp(false);el('quoteResult').hidden=true;quote=null;updateTotals();
   el('quoteStatus').textContent='';el('bookingStatus').textContent='';
   const round=type.value==='round_trip';
-  for(const field of [el('pago'),paymentLabel,paymentNotice])field.hidden=hourly||round;
+  for(const field of [el('pago'),paymentLabel,paymentNotice])field.hidden=hourly;
   el('roundTripSchedule').hidden=!round;
   for(const id of ['returnDate','returnTime']){el(id).disabled=!round;el(id).required=round;}
-  el('tipFields').hidden=round;
   el('bookingDetailFields').hidden=round;
   const dateContainer=el(round?'outboundSchedule':'standardSchedule');
   if(el('pickupSchedule').parentElement!==dateContainer)dateContainer.append(el('pickupSchedule'));
   el('calcular').hidden=!round;
   el('submitBooking').textContent=siteText("SEND REQUEST", "ENVIAR SOLICITUD");
+  syncRoundTripPayment();
   el('envios').style.display='none';if(hourly)loadHourlyPromotion();
  }
 

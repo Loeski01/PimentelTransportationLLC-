@@ -46,7 +46,7 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
    res.set('Cache-Control','no-store');
    try{
     const result=await db.query(`SELECT reference,customer_name,outbound,return_leg,fare_cents,status,
-      acceptance_notice_status,source_vehicle FROM pt_customer_bookings WHERE trip_type='round_trip'
+      acceptance_notice_status,source_vehicle,tip_cents,payment_preference FROM pt_customer_bookings WHERE trip_type='round_trip'
       ORDER BY created_at DESC LIMIT 100`);
     res.json({editLinksAvailable:Boolean(stagingEditSecret&&publicOrigin&&sendAcceptance),bookings:result.rows.map(row=>({...row,source_vehicle_label:vehicleLabel(row.source_vehicle)}))});
    }catch(error){next(error);}
