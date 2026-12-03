@@ -383,15 +383,28 @@ document.documentElement.lang = siteLanguage;
 <p id="hourlyTransferNote" hidden><span data-es="Este importe cubre las horas indicadas. Las horas adicionales se coordinan aparte.">This amount covers the requested hours. Additional hours are arranged separately.</span></p>
 <p><span data-es="Envía un solo pago e incluye la referencia en la nota. La reserva sigue pendiente hasta que recibas la confirmación.">Send one payment and include the reference in the payment note. Your booking remains pending until you receive confirmation.</span></p>
 <div class="pay-tip-options">
-<a class="boton" href="./assets/zelle.png" target="_blank" rel="noopener"><strong>Zelle</strong><span data-es=" · Cuenta bancaria"> · Bank account</span><img src="./assets/zelle.png" alt="Zelle QR"></a>
-<a class="boton" href="https://venmo.com/code?user_id=4709186793375377331&amp;created=1796307033.1848512&amp;printed=1" target="_blank" rel="noopener"><strong><span data-es="Abrir Venmo">Open Venmo</span></strong><span data-es=" · Banco o tarjeta elegible"> · Bank or eligible card</span><img src="./assets/venmo-round-trip.png" alt="Venmo QR"></a>
+<button type="button" id="bookingZelle" aria-haspopup="dialog">Zelle<img src="./assets/zelle.png" alt=""></button>
+<button type="button" id="bookingVenmo" aria-haspopup="dialog">Venmo<img src="./assets/venmo-round-trip.png" alt=""></button>
 </div>
+<a class="boton" id="reportBookingPayment" href="https://wa.me/16177855657" target="_blank" rel="noopener"><span data-es="Ya pagué · Avisar por WhatsApp">I paid · Notify us on WhatsApp</span></a>
+<p><span data-es="Envía el mensaje prellenado para que podamos verificar tu pago y confirmar el viaje.">Send the prefilled message so we can verify your payment and confirm your ride.</span></p>
 </div>
 </div>
 <p id="grandTotal" aria-live="polite"></p>
 <button type="submit" class="boton" id="submitBooking"><span data-es="ENVIAR SOLICITUD">SEND REQUEST</span></button>
 <p id="bookingStatus" role="status" aria-live="polite"></p>
 </form>
+<dialog id="bookingPaymentDialog" aria-labelledby="bookingPaymentTitle" style="width:min(90vw,450px);max-height:85vh;background:#191919;color:#fff;border:1px solid #e8c969;border-radius:12px;text-align:center">
+<h2 id="bookingPaymentTitle"></h2>
+<p id="bookingPaymentSummary"></p>
+<img id="bookingPaymentQR" style="width:min(100%,260px);height:auto;background:white" alt="">
+<p id="bookingZelleInstructions"><span data-es="Abre Zelle desde la app de tu banco. Después de pagar, vuelve a esta misma pestaña.">Open Zelle from your banking app. After paying, return to this tab.</span></p>
+<div id="bookingVenmoInstructions" hidden>
+<p><span data-es="Venmo abre otra pestaña o la app. Después de pagar, vuelve a esta pestaña.">Venmo opens in another tab or the app. After paying, return to this tab.</span></p>
+<a class="boton" href="https://venmo.com/code?user_id=4709186793375377331&amp;created=1796307033.1848512&amp;printed=1" target="_blank" rel="noopener"><span data-es="Abrir Venmo">Open Venmo</span></a>
+</div>
+<form method="dialog"><button class="boton" autofocus><span data-es="Volver a la reserva">Back to booking</span></button></form>
+</dialog>
 <div id="envios" hidden style="display:none">
 <h3><span data-es="Solicitud lista">Request ready</span></h3><p><span data-es="Envía tu solicitud por WhatsApp o correo. Pendiente de aprobación.">Send your request by WhatsApp or email. Pending approval.</span></p>
 <a class="boton" id="whatsapp" target="_blank" rel="noopener"><span data-es="ENVIAR POR WHATSAPP">SEND VIA WHATSAPP</span></a>
@@ -496,14 +509,49 @@ async function sendRoundTripRequest(){
   if(!received)btn.disabled=false;
  }
 }
+const bookingPaymentDialog=el('bookingPaymentDialog');
+const bookingPaymentKey='pimentel-booking-payment';
 function showBookingTransfer(reference,amount,service){
- if(tripType.value!==service||typeof reference!=='string'||!/^PT-[A-Z0-9-]{4,64}$/.test(reference)||
-    !Number.isSafeInteger(amount)||amount<=0)return;
+ if(tripType.value!==service||!renderBookingTransfer(reference,amount,service))return;
+ try{sessionStorage.setItem(bookingPaymentKey,JSON.stringify({reference,amount,service}));}catch{}
+}
+function renderBookingTransfer(reference,amount,service){
+ if(typeof reference!=='string'||!/^PT-[A-Z0-9-]{4,64}$/.test(reference)||
+    !Number.isSafeInteger(amount)||amount<=0)return false;
  el('bookingTransferAmount').textContent=money(amount);
  el('bookingTransferReference').textContent=reference;
  el('hourlyTransferNote').hidden=service!=='hourly';
  el('bookingTransferDetails').hidden=false;
+ const message=siteText("Hello, I sent a payment of ", "Hola, envié un pago de ")+money(amount)+
+  siteText(" for booking ", " para la reserva ")+reference+". "+
+  siteText("Please verify receipt.", "Por favor, verifiquen que se recibió.");
+ el('reportBookingPayment').href='https://wa.me/16177855657?text='+encodeURIComponent(message);
+ return true;
 }
+for(const [id,method] of [['bookingZelle','Zelle'],['bookingVenmo','Venmo']]){
+ const button=el(id);
+ button.addEventListener('click',()=>{
+  el('bookingPaymentTitle').textContent=method;
+  el('bookingPaymentSummary').textContent=el('bookingTransferAmount').textContent+' · '+el('bookingTransferReference').textContent;
+  el('bookingPaymentQR').src=button.querySelector('img').src;
+  el('bookingPaymentQR').alt=method+' QR';
+  el('bookingZelleInstructions').hidden=method!=='Zelle';
+  el('bookingVenmoInstructions').hidden=method!=='Venmo';
+  bookingPaymentDialog.showModal();
+ });
+}
+bookingPaymentDialog.addEventListener('close',()=>{
+ el('reportBookingPayment').focus();
+});
+window.addEventListener('pageshow',()=>{
+ if(!el('bookingTransferDetails').hidden)return;
+ try{
+  const receipt=JSON.parse(sessionStorage.getItem(bookingPaymentKey));
+  if(receipt&&renderBookingTransfer(receipt.reference,receipt.amount,receipt.service)){
+   el('bookingTransferDetails').scrollIntoView({block:'center'});
+  }
+ }catch{}
+});
 function roundTripHelp(show){
  const box=el('roundTripHelp');
  box.hidden=!show;
@@ -621,6 +669,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const val=id=>el(id).value.trim();
  if(el('submitBooking').disabled)return;
+ try{sessionStorage.removeItem(bookingPaymentKey);}catch{}
  el('bookingTransferDetails').hidden=true;
  if(tripType.value==='hourly'){sendHourlyRequest();return;}
  if(tripType.value==='round_trip'){await sendRoundTripRequest();return;}
