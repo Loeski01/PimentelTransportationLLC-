@@ -186,7 +186,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 #payTip::backdrop{background:#000b}
 #payTip [hidden]{display:none!important}
 .pay-tip-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin:20px 0}
-.pay-tip-options button,#payTipClose,#payTipBack{font:inherit;color:#e8c969;background:#191919;border:1px solid #e8c969;border-radius:12px;padding:12px;cursor:pointer}
+.pay-tip-options :is(button,a),#payTipClose,#payTipBack{font:inherit;color:#e8c969;background:#191919;border:1px solid #e8c969;border-radius:12px;padding:12px;cursor:pointer}
 .pay-tip-options img{display:block;width:min(100%,180px);margin:10px auto 0;background:white}
 #payTipImage{display:block;width:min(100%,450px,54vh);height:auto;margin:14px auto;background:white}
 </style>
@@ -375,9 +375,17 @@ document.documentElement.lang = siteLanguage;
 <div id="bookingDetailFields"><label for="detalles"><span data-es="Vuelo u otros detalles">Flight number or other details</span></label><textarea id="detalles" rows="3"></textarea></div>
 <label for="pago"><span data-es="Preferencia de pago">Payment preference</span></label><select id="pago"><option value="later">Pay after trip</option><option value="now">Pay now by card (Stripe)</option><option value="coordinate">Arrange payment after approval</option></select>
 <p style="font-size:13px"><span data-es="Pagar en línea no confirma el viaje. La reserva requiere aprobación.">Paying online does not confirm your ride. Bookings require approval.</span></p>
-<div id="roundTripZelle" hidden>
-<p><span data-es="Puedes pagar con Zelle después de que confirmemos tu reserva.">You can pay with Zelle after we confirm your reservation.</span></p>
-<a class="boton" id="roundTripZelleLink" hidden target="_blank" rel="noopener noreferrer"><span data-es="Coordinar pago con Zelle">Arrange Zelle payment</span></a>
+<div id="roundTripTransfer" hidden>
+<p><span data-es="Después de enviar la solicitud puedes pagar con Zelle o Venmo.">After submitting your request, you can pay with Zelle or Venmo.</span></p>
+<div id="roundTripTransferDetails" hidden>
+<p><span data-es="Importe">Amount</span> <strong id="roundTripTransferAmount"></strong></p>
+<p><span data-es="Referencia de la reserva">Booking reference</span> <strong id="roundTripTransferReference"></strong></p>
+<p><span data-es="Usa la referencia en la nota del pago. La reserva sigue pendiente hasta que recibas la confirmación.">Enter the reference in the payment note. Your booking remains pending until you receive confirmation.</span></p>
+<div class="pay-tip-options">
+<a class="boton" href="./assets/zelle.png" target="_blank" rel="noopener"><strong>Zelle</strong><img src="./assets/zelle.png" alt="Zelle QR"></a>
+<a class="boton" href="https://venmo.com/code?user_id=4709186793375377331&amp;created=1796307033.1848512&amp;printed=1" target="_blank" rel="noopener"><strong><span data-es="Abrir Venmo">Open Venmo</span></strong><img src="./assets/venmo-round-trip.png" alt="Venmo QR"></a>
+</div>
+</div>
 </div>
 <p id="grandTotal" aria-live="polite"></p>
 <button type="submit" class="boton" id="submitBooking"><span data-es="ENVIAR SOLICITUD">SEND REQUEST</span></button>
@@ -477,13 +485,9 @@ async function sendRoundTripRequest(){
   if(response.status!==201||data.status!=='pending'||typeof data.reference!=='string'||!data.reference)throw Error('Unverified receipt');
   status.textContent=siteText("Request received: ","Solicitud recibida: ")+data.reference+
    siteText(". Pending approval. No payment collected.",". Pendiente de aprobación. Sin cobro.");
-  const zelleLink=el('roundTripZelleLink');
-  const zelleMessage=siteText(
-   "Hello, I would like to arrange Zelle payment after confirmation of round-trip reservation ",
-   "Hola, quiero coordinar el pago por Zelle después de confirmar mi reserva de ida y vuelta "
-  )+data.reference+".";
-  zelleLink.href='https://wa.me/16177855657?text='+encodeURIComponent(zelleMessage);
-  zelleLink.hidden=false;
+  el('roundTripTransferAmount').textContent=money(data.fareCents??current.amount);
+  el('roundTripTransferReference').textContent=data.reference;
+  el('roundTripTransferDetails').hidden=false;
   received=true;
   notifySharedScreen();
  }catch{
@@ -760,8 +764,8 @@ el('unifiedForm').addEventListener('submit',async event=>{
   roundTripHelp(false);el('quoteResult').hidden=true;quote=null;updateTotals();
   el('quoteStatus').textContent='';el('bookingStatus').textContent='';
   const round=type.value==='round_trip';
-  el('roundTripZelle').hidden=!round;
-  el('roundTripZelleLink').hidden=true;
+  el('roundTripTransfer').hidden=!round;
+  el('roundTripTransferDetails').hidden=true;
   for(const field of [el('pago'),paymentLabel,paymentNotice])field.hidden=hourly||round;
   el('roundTripSchedule').hidden=!round;
   for(const id of ['returnDate','returnTime']){el(id).disabled=!round;el(id).required=round;}
