@@ -356,7 +356,8 @@ app.post("/api/round-trip-quote", async (req, res) => {
       bookingAvailable=await roundTripForward.verifyReady().then(()=>true,()=>false);
     }
     return res.json({ ...quote, status: "estimate_only", bookingAvailable,
-      cardPaymentAvailable: bookingAvailable && roundTripCardReady() });
+      cardPaymentAvailable: bookingAvailable && roundTripCardReady() &&
+        await roundTripForward.verifyReady({payment:true}).then(()=>true,()=>false) });
   } catch (error) {
     return sendError(res, error);
   }
@@ -464,7 +465,7 @@ if (roundTripTest || roundTripProduction) {
         returnDate, returnTime, tier, fareCents: quote.totalCents, extrasCents: quote.extrasCents,
         tipCents: roundTripPayments.tipFor(quote.totalCents, body), paymentPreference: payment, ...(sourceLabel ? {sourceVehicle} : {}) };
       if (payment === "now") {
-        await roundTripForward.verifyReady();
+        await roundTripForward.verifyReady({payment:true});
         const homepage = SITE + BASE_PATH + "/";
         const session = await roundTripPayments.createCheckout(stripe, booking, homepage, body.checkoutAttempt);
         return res.json({ url: session.url });

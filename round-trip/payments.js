@@ -36,7 +36,7 @@ async function createCheckout(stripe, booking, homepage, attempt) {
 async function fulfill(session, forward) {
   const metadata = session.metadata || {};
   if (metadata.kind !== KIND || session.payment_status !== 'paid') return null;
-  const { from, to, date, time, returnDate, returnTime, tier, name, phone, email, passengers } = metadata;
+  const { from, to, date, time, returnDate, returnTime, tier, name, phone, email, passengers, sourceVehicle } = metadata;
   const fareCents = Number(metadata.fareCents);
   const extrasCents = Number(metadata.extrasCents);
   const tipCents = Number(metadata.tipCents);
@@ -48,7 +48,7 @@ async function fulfill(session, forward) {
   }
   const reference = 'PT-' + createHash('sha256').update(session.id).digest('hex').slice(0, 32).toUpperCase();
   await forward({ reference, from, to, date, time, returnDate, returnTime, tier, name, phone, email,
-    passengers, fareCents, extrasCents, tipCents, paymentPreference: 'now', paymentSession: session.id });
+    passengers, sourceVehicle, fareCents, extrasCents, tipCents, paymentPreference: 'now', paymentSession: session.id });
   return reference;
 }
 

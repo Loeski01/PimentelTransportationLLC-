@@ -34,7 +34,7 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
   next();
  };
  r.get('/environment',auth,async(req,res,next)=>{
-  try{const q=await db.query('SELECT current_database() AS name');res.set('Cache-Control','no-store').json({mode:production?'production':'staging',databaseVerified:production&&!!productionDatabaseName&&q.rows[0].name===productionDatabaseName,...(roundTripProduction?{roundTripReady:true}:{})})}catch(e){next(e)}
+  try{const q=await db.query('SELECT current_database() AS name');res.set('Cache-Control','no-store').json({mode:production?'production':'staging',databaseVerified:production&&!!productionDatabaseName&&q.rows[0].name===productionDatabaseName,...(roundTripProduction?{roundTripReady:true,roundTripPaymentReady:true}:{})})}catch(e){next(e)}
  });
  if(!production||roundTripProduction){
   if(stagingEditSecret){

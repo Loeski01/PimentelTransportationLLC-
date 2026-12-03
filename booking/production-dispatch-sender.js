@@ -15,18 +15,18 @@ function createProductionDispatchSender({endpoint,secret,enabled=false,promotedP
      url.pathname!=='/booking/intake'||!/^[a-z0-9.-]+\.onrender\.com$/i.test(url.hostname)||
      (/staging|test|dev/i.test(url.hostname)&&!promoted)) throw new Error('Dedicated HTTPS production intake required');
   const intakeUrl=roundTrip?new URL('/booking/round-trip-intake',url):url;
-  async function verifyReady() {
+  async function verifyReady({payment=false}={}) {
     if(promoted||roundTrip){
       const check=await fetchImpl(new URL('/booking/environment',url).toString(),{redirect:'error',signal:AbortSignal.timeout(5000),headers:{'X-Booking-Service-Key':secret}});
       if(!check.ok)throw new Error('Production environment not verified');
       const environment=await check.json();
       if(environment.mode!=='production'||environment.databaseVerified!==true||
-        (roundTrip&&environment.roundTripReady!==true))throw new Error('Production environment not verified');
+        (roundTrip&&environment.roundTripReady!==true)||(payment&&environment.roundTripPaymentReady!==true))throw new Error('Production environment not verified');
     }
   }
   async function forward(booking) {
     if(!booking||!/^PT-[A-Z0-9-]{4,64}$/.test(booking.reference||'')) throw new Error('Invalid booking reference');
-    await verifyReady();
+    await verifyReady({payment:Boolean(booking.paymentSession)});
     const response=await fetchImpl(intakeUrl.toString(),{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
       headers:{'Content-Type':'application/json','X-Booking-Service-Key':secret},
