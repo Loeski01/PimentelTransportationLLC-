@@ -35,14 +35,22 @@ let nextGeocode = 0;
 const addressCache = new Map();
 let geocodeBlockedUntil = 0;
 let geocodePrimaryUnavailableUntil = 0;
+let photonUnavailableUntil = 0;
+const LOGAN_QUOTE_ALIASES = /^(?:boston logan(?: international)? airport(?: \(bos\))?|logan(?: international)? airport(?: \(bos\))?|bos|kbos)$/i;
+// Same airport reference point returned by the normal providers (OpenStreetMap way 291828579).
+// https://www.openstreetmap.org/copyright — general airport quotes only, never a terminal substitute.
+const LOGAN_QUOTE_POINT = {lat:42.3631767,lon:-71.0136401,display_name:"Boston Logan International Airport"};
+function mapWithDeadline(signal, milliseconds) {
+  return AbortSignal.any([signal, AbortSignal.timeout(milliseconds)]);
+}
 function checkGeocoderCooldown() {
   if (Date.now() < geocodeBlockedUntil) throw new QuoteError(503, "MAP_RATE_LIMIT", "El servicio de direcciones está ocupado. Inténtalo en unos segundos.");
 }
-async function getJSON(url, signal) {
+async function getJSON(url, signal, options = {}) {
   let response;
   try {
     response = await fetch(url, {
-      signal,
+      ...options, signal,
       headers: { Accept: "application/json", "User-Agent": "PimentelTransportationLLC/1.0 (https://loeski01.github.io/PimentelTransportationLLC-/)" }
     });
   } catch (error) {
@@ -74,37 +82,58 @@ async function locate(address, signal) {
   const cached = addressCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.place;
   let place;
-  checkGeocoderCooldown();
+  const backupEnabled = process.env.CENSUS_BACKUP_GEOCODING === "true";
+  if (!backupEnabled) checkGeocoderCooldown();
   let primaryError;
-  if (Date.now() >= geocodePrimaryUnavailableUntil) {
+  let degraded = false;
+  if (Date.now() >= Math.max(geocodePrimaryUnavailableUntil, geocodeBlockedUntil)) {
     try {
-      place = await locateWithNominatim(address, signal);
+      place = await locateWithNominatim(address, signal, backupEnabled);
     } catch (error) {
-      if (signal.aborted || error.name === "TimeoutError" || error.name === "AbortError" ||
-          (error instanceof QuoteError && (error.status < 500 || error.code === "MAP_RATE_LIMIT" || error.code === "BUSY"))) throw error;
+      if (signal.aborted || (!backupEnabled && (error.name === "TimeoutError" || error.name === "AbortError")) ||
+          (error instanceof QuoteError && (error.status < 500 || (!backupEnabled && (error.code === "MAP_RATE_LIMIT" || error.code === "BUSY"))))) throw error;
       primaryError = error;
       // During an outage avoid hitting a failed provider again for every address.
-      geocodePrimaryUnavailableUntil = Date.now() + 60000;
+      if (!["MAP_RATE_LIMIT","BUSY"].includes(error.code)) geocodePrimaryUnavailableUntil = Date.now() + 60000;
     }
   }
   if (!place) {
-    try {
-      place = await locateWithPhoton(address, signal);
-    } catch (fallbackError) {
-      if (signal.aborted || fallbackError.name === "TimeoutError" || fallbackError.name === "AbortError") throw fallbackError;
-      console.error("Map backup result:", fallbackError.code || fallbackError.name);
-      if (!(fallbackError instanceof QuoteError)) {
-        if (primaryError instanceof QuoteError) throw primaryError;
-        throw new QuoteError(503, "MAP_UNAVAILABLE", "El servicio de mapas no está disponible. Inténtalo más tarde.");
+    let fallbackError;
+    if (!backupEnabled || Date.now() >= photonUnavailableUntil) {
+      try {
+        place = await locateWithPhoton(address, backupEnabled ? mapWithDeadline(signal, 1800) : signal);
+      } catch (error) {
+        if (signal.aborted || (!backupEnabled && ["TimeoutError","AbortError"].includes(error.name))) throw error;
+        if (error instanceof QuoteError && error.status < 500) throw error;
+        fallbackError = error;
+        if (backupEnabled) photonUnavailableUntil = Date.now() + 30000;
+        console.error("Map backup result:", error.code || error.name);
       }
-      throw fallbackError;
+    }
+    if (backupEnabled && !place) {
+      try {
+        if (LOGAN_QUOTE_ALIASES.test(address.trim())) place = LOGAN_QUOTE_POINT;
+        else {
+          const {locateWithCensus} = require("./booking/census-geocoder");
+          place = await locateWithCensus(address, mapWithDeadline(signal, 5200), getJSON);
+        }
+        degraded = Boolean(place);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        console.error("Map tertiary backup result:", error.code || error.name);
+      }
+    }
+    if (!place) {
+      if (fallbackError instanceof QuoteError) throw fallbackError;
+      if (primaryError instanceof QuoteError) throw primaryError;
+      throw new QuoteError(503, "MAP_UNAVAILABLE", "El servicio de mapas no está disponible. Inténtalo más tarde.");
     }
   }
   if (addressCache.size >= 1000) addressCache.delete(addressCache.keys().next().value);
-  addressCache.set(key, { place, expires: Date.now() + 86400000 });
+  addressCache.set(key, { place, expires: Date.now() + (degraded ? 300000 : 86400000) });
   return place;
 }
-async function locateWithNominatim(address, signal) {
+async function locateWithNominatim(address, signal, backupEnabled) {
   checkGeocoderCooldown();
   // Space all Nominatim requests, including concurrent visitors, at least one second apart.
   const slot = Math.max(Date.now(), nextGeocode);
@@ -113,7 +142,7 @@ async function locateWithNominatim(address, signal) {
   await require("node:timers/promises").setTimeout(Math.max(0, slot - Date.now()), undefined, { signal });
   checkGeocoderCooldown();
   const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&q=" + encodeURIComponent(address);
-  const results = await getJSON(url, signal);
+  const results = await getJSON(url, backupEnabled ? mapWithDeadline(signal, 2300) : signal);
   if (!Array.isArray(results)) throw new Error("Invalid geocoder response");
   if (!results.length) throw new QuoteError(422, "ADDRESS_NOT_FOUND", "No se encontró la dirección: " + address + ". Incluye ciudad y estado.");
   const place = results[0];
@@ -236,8 +265,11 @@ async function calculateFare(from, to, tier = 'luxury') {
   const cached = quoteCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.value;
   const signal = AbortSignal.timeout(10000); // One deadline for the complete map operation.
-  const a = await locate(from, signal);
-  const b = await locate(to, signal);
+  const canParallelize = process.env.CENSUS_BACKUP_GEOCODING === "true" &&
+    !LOGAN_QUOTE_ALIASES.test(from) && !LOGAN_QUOTE_ALIASES.test(to);
+  // Each fallback may need a network round trip. Keep both within the shared deadline.
+  const [a, b] = canParallelize ? await Promise.all([locate(from, signal),locate(to, signal)]) :
+    [await locate(from, signal),await locate(to, signal)];
   const coordinates = `${a.lon},${a.lat};${b.lon},${b.lat}`;
   const data = await getJSON(`https://router.project-osrm.org/route/v1/driving/${coordinates}?overview=false&steps=false`, signal);
   if (data.code === "NoRoute" || (data.code === "Ok" && !data.routes?.length)) {
