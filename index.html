@@ -375,6 +375,10 @@ document.documentElement.lang = siteLanguage;
 <div id="bookingDetailFields"><label for="detalles"><span data-es="Vuelo u otros detalles">Flight number or other details</span></label><textarea id="detalles" rows="3"></textarea></div>
 <label for="pago"><span data-es="Preferencia de pago">Payment preference</span></label><select id="pago"><option value="later">Pay after trip</option><option value="now">Pay now by card (Stripe)</option><option value="coordinate">Arrange payment after approval</option></select>
 <p style="font-size:13px"><span data-es="Pagar en línea no confirma el viaje. La reserva requiere aprobación.">Paying online does not confirm your ride. Bookings require approval.</span></p>
+<div id="roundTripZelle" hidden>
+<p><span data-es="Puedes pagar con Zelle después de que confirmemos tu reserva.">You can pay with Zelle after we confirm your reservation.</span></p>
+<a class="boton" id="roundTripZelleLink" hidden target="_blank" rel="noopener noreferrer"><span data-es="Coordinar pago con Zelle">Arrange Zelle payment</span></a>
+</div>
 <p id="grandTotal" aria-live="polite"></p>
 <button type="submit" class="boton" id="submitBooking"><span data-es="ENVIAR SOLICITUD">SEND REQUEST</span></button>
 <p id="bookingStatus" role="status" aria-live="polite"></p>
@@ -473,6 +477,13 @@ async function sendRoundTripRequest(){
   if(response.status!==201||data.status!=='pending'||typeof data.reference!=='string'||!data.reference)throw Error('Unverified receipt');
   status.textContent=siteText("Request received: ","Solicitud recibida: ")+data.reference+
    siteText(". Pending approval. No payment collected.",". Pendiente de aprobación. Sin cobro.");
+  const zelleLink=el('roundTripZelleLink');
+  const zelleMessage=siteText(
+   "Hello, I would like to arrange Zelle payment after confirmation of round-trip reservation ",
+   "Hola, quiero coordinar el pago por Zelle después de confirmar mi reserva de ida y vuelta "
+  )+data.reference+".";
+  zelleLink.href='https://wa.me/16177855657?text='+encodeURIComponent(zelleMessage);
+  zelleLink.hidden=false;
   received=true;
   notifySharedScreen();
  }catch{
@@ -749,6 +760,8 @@ el('unifiedForm').addEventListener('submit',async event=>{
   roundTripHelp(false);el('quoteResult').hidden=true;quote=null;updateTotals();
   el('quoteStatus').textContent='';el('bookingStatus').textContent='';
   const round=type.value==='round_trip';
+  el('roundTripZelle').hidden=!round;
+  el('roundTripZelleLink').hidden=true;
   for(const field of [el('pago'),paymentLabel,paymentNotice])field.hidden=hourly||round;
   el('roundTripSchedule').hidden=!round;
   for(const id of ['returnDate','returnTime']){el(id).disabled=!round;el(id).required=round;}
