@@ -373,7 +373,7 @@ document.documentElement.lang = siteLanguage;
 <div id="customTipBox" hidden><label for="tipAmount"><span data-es="Propina en USD">Tip amount in USD</span></label><input id="tipAmount" type="number" min="0" max="1000" step="0.01"></div></div>
 
 <div id="bookingDetailFields"><label for="detalles"><span data-es="Vuelo u otros detalles">Flight number or other details</span></label><textarea id="detalles" rows="3"></textarea></div>
-<label for="pago"><span data-es="Preferencia de pago">Payment preference</span></label><select id="pago"><option value="later">Pay after trip</option><option value="now">Pay now by card (Stripe)</option><option value="coordinate">Arrange payment after approval</option></select>
+<label for="pago"><span data-es="Forma de pago">Payment method</span></label><select id="pago"><option value="now" disabled>Pay now with Stripe</option><option value="coordinate" selected>Zelle or Venmo</option><option value="later">Pay after trip</option></select>
 <p style="font-size:13px"><span data-es="Pagar en línea no confirma el viaje. La reserva requiere aprobación.">Paying online does not confirm your ride. Bookings require approval.</span></p>
 <div id="bookingTransfer">
 <p><span data-es="Zelle y Venmo están disponibles después de enviar una solicitud con tarifa verificada.">Zelle and Venmo are available after you submit a request with a verified fare.</span></p>
@@ -451,7 +451,10 @@ for(const radio of document.querySelectorAll('input[name="tier"]'))radio.addEven
 const params=new URLSearchParams(location.search);
 const sourceVehicle = ['vehicle-1','vehicle-2','ipad-backup'].includes(params.get('vehicle')) ? params.get('vehicle') : undefined;
 const sourceLabel = ({'vehicle-1':'Vehículo 1 · Suburban','vehicle-2':'Vehículo 2','ipad-backup':'iPad de respaldo'})[sourceVehicle];
-if (sourceVehicle) el('pago').querySelector('[value="now"]').disabled = true;
+let stripeBookingAvailable=false;
+const stripeDraftKey='pimentel-stripe-booking-draft';
+const stripeOption=el('pago').querySelector('[value="now"]');
+const laterOption=el('pago').querySelector('[value="later"]');
 const tripType=el('serviceType');
 const roundTripShortcut=el('openRoundTrip');
 const shortcutURL=new URL(location.href);
@@ -471,6 +474,97 @@ const sharedScreen = sourceVehicle && params.get('sharedScreen') === '1' && wind
 if (sharedScreen) {
  for (const id of ['nombre','email','telefono']) el(id).autocomplete = 'off';
 }
+async function openBookingCheckout(service,pricing){
+ const button=el('submitBooking'),status=el('bookingStatus'),form=el('unifiedForm');
+ const value=id=>el(id).value.trim();
+ const fields={};
+ for(const field of form.elements)if(field.id&&['INPUT','SELECT','TEXTAREA'].includes(field.tagName))fields[field.id]=field.value;
+ const booking={service,name:value('nombre'),email:value('email'),phone:value('telefono'),
+  from:value('origen'),to:value('destino'),date:value('fecha'),time:value('hora'),
+  passengers:value('pasajeros'),details:value('detalles'),tier:selectedTier(),sourceVehicle,...pricing};
+ button.disabled=true;status.textContent=siteText("Opening Stripe…","Abriendo Stripe…");
+ try{
+  const fingerprint=JSON.stringify(booking);
+  const previous=JSON.parse(sessionStorage.getItem(stripeDraftKey)||'null');
+  if(previous?.sessionId&&previous.fingerprint!==fingerprint)await cancelBookingCheckout(previous.sessionId);
+  const attempt=previous?.fingerprint===fingerprint?previous.attempt:crypto.randomUUID();
+  sessionStorage.setItem(stripeDraftKey,JSON.stringify({attempt,fingerprint,fields}));
+  const response=await fetch(API+'/api/stripe-booking-checkout',{
+   method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(65000),
+   body:JSON.stringify({...booking,attempt})
+  });
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||siteText("Stripe is unavailable.","Stripe no está disponible."));
+  const url=new URL(data.url);
+  if(url.origin!=='https://checkout.stripe.com')throw Error(siteText("Invalid payment link.","Enlace de pago inválido."));
+  sessionStorage.setItem(stripeDraftKey,JSON.stringify({attempt,fingerprint,fields,sessionId:data.sessionId}));
+  location.assign(url.href);
+ }catch(error){status.textContent=error.message;}
+ finally{button.disabled=false;}
+}
+
+async function cancelBookingCheckout(sessionId){
+ const response=await fetch(API+'/api/stripe-booking-cancel',{
+  method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),
+  body:JSON.stringify({sessionId})
+ });
+ if(!response.ok)throw Error(siteText("Check the previous payment before making another.","Verifica el pago anterior antes de hacer otro."));
+}
+
+async function restoreStripeBooking(){
+ const params=new URLSearchParams(location.search);
+ const outcome=params.get('stripe_booking');
+ const status=el('bookingStatus');
+ if(outcome==='return'){
+  el('submitBooking').disabled=true;
+  status.scrollIntoView();
+  const session=params.get('session_id');
+  for(let check=0;check<12;check++){
+   status.textContent=siteText("Checking your payment and reservation…","Verificando tu pago y tu reserva…");
+   try{
+    const r=await fetch(API+'/api/stripe-booking-status?session_id='+encodeURIComponent(session),{signal:AbortSignal.timeout(5000)});
+    const result=await r.json();
+    if(result.status==='recorded'){
+     try{sessionStorage.removeItem(stripeDraftKey);}catch{}
+     status.textContent=siteText("Booking confirmed and paid: ","Reserva confirmada y pagada: ")+result.reference;
+     return;
+    }
+   }catch{}
+   await new Promise(resolve=>setTimeout(resolve,2500));
+  }
+  status.textContent=siteText("Your payment or booking is still being verified. Check your email or call 617-518-8281 before paying again.","Tu pago o reserva sigue en verificación. Revisa tu correo o llama al 617-518-8281 antes de volver a pagar.");
+  return;
+ }
+ let draft;
+ if(outcome==='cancelled'){
+  try{draft=JSON.parse(sessionStorage.getItem(stripeDraftKey)||'null');}catch{}
+  if(draft?.fields){
+   for(const [id,value] of Object.entries(draft.fields))if(el(id))el(id).value=value;
+   tripType.dispatchEvent(new Event('change'));
+  }
+  if(draft?.sessionId){
+   el('submitBooking').disabled=true;
+   try{
+    await cancelBookingCheckout(draft.sessionId);
+    sessionStorage.removeItem(stripeDraftKey);
+    el('submitBooking').disabled=false;
+   }catch(error){status.textContent=error.message;return;}
+  }
+  status.textContent=siteText("Checkout closed. Review your trip to continue.","Pago cerrado. Revisa tu viaje para continuar.");
+  status.scrollIntoView();
+ }
+ try{
+  const response=await fetch(API+'/api/stripe-booking-availability',{signal:AbortSignal.timeout(8000)});
+  stripeBookingAvailable=response.ok&&(await response.json()).available===true&&!sourceVehicle;
+  if(stripeBookingAvailable){
+   stripeOption.disabled=false;
+   if(draft||el('pago').value==='coordinate')el('pago').value='now';
+   el('pago').dispatchEvent(new Event('change'));
+  }
+ }catch{}
+}
+window.addEventListener('DOMContentLoaded',restoreStripeBooking);
+
 async function sendRoundTripRequest(){
  let received=false;
  const current=quote,btn=el('submitBooking'),status=el('bookingStatus');
@@ -483,6 +577,12 @@ async function sendRoundTripRequest(){
  if(!current.bookingAvailable){
   roundTripHelp(true);
   status.textContent=siteText("Online round-trip requests are unavailable. Call 617-518-8281.","La reserva de ida y vuelta no está disponible en línea. Llama al 617-518-8281.");
+  return;
+ }
+ if(el('pago').value==='now'){
+  let tip;
+  try{tip=tipData();}catch(error){status.textContent=error.message;return;}
+  await openBookingCheckout('round_trip',{from:current.from,to:current.to,...current.timing,expectedFareCents:current.amount,...tip});
   return;
  }
  btn.disabled=true;status.textContent=siteText("Sending request…","Enviando solicitud…");
@@ -671,21 +771,20 @@ el('unifiedForm').addEventListener('submit',async event=>{
  if(el('submitBooking').disabled)return;
  try{sessionStorage.removeItem(bookingPaymentKey);}catch{}
  el('bookingTransferDetails').hidden=true;
+ if(val('pago')!=='now'){
+  try{
+   const pending=JSON.parse(sessionStorage.getItem(stripeDraftKey)||'null');
+   if(pending?.sessionId)await cancelBookingCheckout(pending.sessionId);
+   sessionStorage.removeItem(stripeDraftKey);
+  }catch(error){el('bookingStatus').textContent=error.message;return;}
+ }
  if(tripType.value==='hourly'){sendHourlyRequest();return;}
  if(tripType.value==='round_trip'){await sendRoundTripRequest();return;}
  if(!quote||quote.tier!==selectedTier()||quote.from!==val('origen')||quote.to!==val('destino')){sendUnpricedRequest();return;}
  let tip;
  try{tip=tipData();}catch(e){el('bookingStatus').textContent=e.message;return;}
  if(val('pago')==='now'){
-  const btn=el('submitBooking');btn.disabled=true;el('bookingStatus').textContent=siteText("Opening payment", "Abriendo pago...");
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
-  try{
-   const response=await fetch(API+'/api/create-checkout-session',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({from:quote.from,to:quote.to,customerName:val('nombre'),phone:val('telefono'),tier:selectedTier(),expectedFareCents:quote.amount,paymentKind:'ride',...tip})});
-   const data=await response.json();if(!response.ok)throw new Error(data.error||siteText("Unable to open payment.", "No se pudo abrir el pago."));
-   const url=new URL(data.url);if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com')throw new Error(siteText("Invalid payment link.", "Enlace de pago no válido."));
-   location.assign(url.href);
-  }catch(e){el('bookingStatus').textContent=e.name==='AbortError'?siteText("Timed out. Check for any payment before retrying.", "Tiempo agotado. Comprueba si hubo un cobro antes de repetir."):e.message;}
-  finally{clearTimeout(timer);btn.disabled=false;}
+  await openBookingCheckout('transfer',{from:quote.from,to:quote.to,expectedFareCents:quote.amount,...tip});
   return;
  }
  const tipCents=tip.tipPercent?Math.round(quote.amount*tip.tipPercent/100):tip.tipCents;
@@ -771,8 +870,6 @@ el('unifiedForm').addEventListener('submit',async event=>{
 (function(){
  const type=el('serviceType'),hours=el('hours');
  const destinationLabel=document.querySelector('label[for="destino"]');
- const paymentLabel=document.querySelector('label[for="pago"]');
- const paymentNotice=el('pago').nextElementSibling;
  function hourlyAmount(){
   const h=Number(hours.value);
   const rate=selectedTier()==='comfort'?7500:9500;
@@ -816,6 +913,9 @@ el('unifiedForm').addEventListener('submit',async event=>{
   })();
   try{await hourlyPromotionRequest}finally{hourlyPromotionRequest=null}
  }
+ el('pago').addEventListener('change',()=>{
+  el('tipFields').hidden=type.value==='round_trip'&&el('pago').value!=='now';
+ });
  function changeService(){
   const hourly=type.value==='hourly';
   el('hourlyRateText').textContent=selectedTier()==='comfort'?siteText("$75 per hour · Minimum $150 · Subject to approval.", "$75 por hora · Mínimo $150 · Sujeto a aprobación."):siteText("$95 per hour · Minimum $285 · Subject to approval.", "$95 por hora · Mínimo $285 · Sujeto a aprobación.");
@@ -826,10 +926,11 @@ el('unifiedForm').addEventListener('submit',async event=>{
   el('quoteStatus').textContent='';el('bookingStatus').textContent='';
   const round=type.value==='round_trip';
   el('bookingTransferDetails').hidden=true;
-  for(const field of [el('pago'),paymentLabel,paymentNotice])field.hidden=hourly||round;
+  laterOption.disabled=hourly||round;
+  if(laterOption.disabled&&el('pago').value==='later')el('pago').value=stripeBookingAvailable?'now':'coordinate';
   el('roundTripSchedule').hidden=!round;
   for(const id of ['returnDate','returnTime']){el(id).disabled=!round;el(id).required=round;}
-  el('tipFields').hidden=round;
+  el('tipFields').hidden=round&&el('pago').value!=='now';
   el('bookingDetailFields').hidden=round;
   const dateContainer=el(round?'outboundSchedule':'standardSchedule');
   if(el('pickupSchedule').parentElement!==dateContainer)dateContainer.append(el('pickupSchedule'));
@@ -853,6 +954,10 @@ el('unifiedForm').addEventListener('submit',async event=>{
    if(!Number.isFinite(hoursValue)||hoursValue*4!==Math.round(hoursValue*4))throw Error(siteText("Use quarter-hour increments.", "Usa incrementos de 15 minutos."));
    tip=tipData();
   }catch(e){el('bookingStatus').textContent=e.message;return;}
+  if(v('pago')==='now'){
+   await openBookingCheckout('hourly',{hours:hoursValue,expectedFareCents,...tip});
+   return;
+  }
   btn.disabled=true;
   el('bookingStatus').textContent=siteText("Sending hourly request", "Enviando solicitud por horas...");
   const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),65000);
@@ -1020,7 +1125,7 @@ document.addEventListener('DOMContentLoaded', () => {
         node.setAttribute(attr, node.getAttribute('data-es-' + attr));
       }
     }
-    const labels = new Map([["Boston Limo & Logan Airport Car Service | Pimentel Transportation LLC", "Limusina en Boston y traslados a Logan | Pimentel Transportation LLC"], ["Point-to-point transfer", "Traslado"], ["Hourly chauffeur", "Por horas"], ["6 or more", "6 o más"], ["No tip", "Sin propina"], ["Custom amount", "Otro monto"], ["Pay after trip", "Pagar al finalizar"], ["Pay now by card (Stripe)", "Pagar ahora con tarjeta"], ["Arrange with company", "Coordinar con la compañía"]]);
+    const labels = new Map([["Boston Limo & Logan Airport Car Service | Pimentel Transportation LLC", "Limusina en Boston y traslados a Logan | Pimentel Transportation LLC"], ["Point-to-point transfer", "Traslado"], ["Hourly chauffeur", "Por horas"], ["6 or more", "6 o más"], ["No tip", "Sin propina"], ["Custom amount", "Otro monto"], ["Pay now with Stripe","Pagar ahora con Stripe"],["Zelle or Venmo","Zelle o Venmo"],["Pay after trip", "Pagar al finalizar"], ["Pay now by card (Stripe)", "Pagar ahora con tarjeta"], ["Arrange with company", "Coordinar con la compañía"]]);
     document.title = labels.get(document.title) || document.title;
     for (const option of document.querySelectorAll('option')) {
       const label = labels.get(option.textContent.trim());
