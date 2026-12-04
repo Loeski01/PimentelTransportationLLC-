@@ -15,6 +15,7 @@ let bookingTimer;
 let current = { mode: 'partner', tips: false };
 const text = (en, es) => spanish ? es : en;
 const photos = ['airport.webp', 'executive.webp', 'escalade.webp'];
+const persistentMenu = () => vehicle === 'vehicle-1' && current.mode === 'pimentel';
 let photo = 0;
 const landscapeSlides = [
   { file: 'faneuil-hall.webp', title: ['Historic Faneuil Hall', 'Faneuil Hall histórico'], credit: 'Bestbudbrian · CC BY-SA 4.0' },
@@ -45,6 +46,7 @@ const serviceSlides = [
   { file: 'suburban.webp', title: ['Private round-trip rides', 'Traslados privados de ida y vuelta'] }
 ];
 const brandedSlides = landscapeSlides.flatMap((scene, index) => serviceSlides[index] ? [scene, serviceSlides[index]] : [scene]);
+const persistentSlides = brandedSlides.filter(slide => slide.file !== 'escalade-interior.webp');
 const idleShow = byId('idle-show');
 let idlePhoto = byId('idle-photo');
 const dismissIdle = byId('idle-dismiss');
@@ -85,7 +87,7 @@ function startSlides() {
 
 function countInactivity() {
   clearTimeout(inactivityTimer);
-  if (dialog.open || !idleShow.hidden) return;
+  if (persistentMenu() || dialog.open || !idleShow.hidden) return;
   inactivityTimer = setTimeout(() => {
     if (dialog.open) return;
     idleShow.hidden = false;
@@ -160,7 +162,15 @@ function render(state) {
   if (branded && !byId('fleet').hasAttribute('src')) byId('fleet').src = '/passenger-assets/' + photos[photo];
   byId('tip').hidden = !state.tips;
   translate();
-  if (modeChanged && !idleShow.hidden) startSlides();
+  if (modeChanged && persistentMenu()) {
+    if (!idleShow.hidden) wakeScreen();
+    photo = 0;
+    byId('fleet').src = '/passenger-assets/' + persistentSlides[photo].file;
+    countInactivity();
+  } else if (modeChanged) {
+    if (!idleShow.hidden) startSlides();
+    else countInactivity();
+  }
 }
 
 async function fetchWithTimeout(url, options, timeoutMs) {
@@ -350,10 +360,15 @@ function games() {
 
 byId('games').onclick = games;
 setInterval(() => {
-  if (current.mode !== 'pimentel' || !idleShow.hidden) return;
+  if (current.mode !== 'pimentel' || !idleShow.hidden || persistentMenu()) return;
   photo = (photo + 1) % photos.length;
   byId('fleet').src = '/passenger-assets/' + photos[photo];
 }, 8500);
+setInterval(() => {
+  if (!persistentMenu()) return;
+  photo = (photo + 1) % persistentSlides.length;
+  byId('fleet').src = '/passenger-assets/' + persistentSlides[photo].file;
+}, 60000);
 if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 countInactivity();
 sync();
