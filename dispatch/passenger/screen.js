@@ -47,6 +47,9 @@ const serviceSlides = [
 ];
 const brandedSlides = landscapeSlides.flatMap((scene, index) => serviceSlides[index] ? [scene, serviceSlides[index]] : [scene]);
 const persistentSlides = brandedSlides.filter(slide => slide.file !== 'escalade-interior.webp');
+const suburbanNewSlides = [{"url":"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ad/Outside_Fenway_Park_in_Boston.jpg/1280px-Outside_Fenway_Park_in_Boston.jpg","title":["Fenway Park","Fenway Park"],"credit":"Education Prof · CC0"},{"url":"https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/TD_Garden_Entrance%2C_Boston_%2850203127996%29.jpg/1280px-TD_Garden_Entrance%2C_Boston_%2850203127996%29.jpg","title":["TD Garden entrance","Entrada de TD Garden"],"credit":"ZekeDane · Public domain"},{"url":"https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/TD_Garden_from_Charlestown_bridge%2C_Boston.jpg/1280px-TD_Garden_from_Charlestown_bridge%2C_Boston.jpg","title":["TD Garden · Boston","TD Garden · Boston"],"credit":"Benoît Prieur · CC0"}];
+const suburbanSlides = [...suburbanNewSlides, ...persistentSlides];
+const slideSrc = slide => slide.url || '/passenger-assets/' + slide.file;
 const idleShow = byId('idle-show');
 let idlePhoto = byId('idle-photo');
 const dismissIdle = byId('idle-dismiss');
@@ -55,9 +58,9 @@ let slideTimer;
 let slideIndex = 0;
 
 function renderSlide() {
-  const slides = current.mode === 'pimentel' ? persistentSlides : landscapeSlides;
+  const slides = current.mode === 'pimentel' ? (persistentMenu() ? suburbanSlides : persistentSlides) : landscapeSlides;
   const slide = slides[slideIndex];
-  idlePhoto.src = '/passenger-assets/' + slide.file;
+  idlePhoto.src = slideSrc(slide);
   const promotion = typeof slide.title === 'string';
   byId('idle-caption').textContent = promotion ? slide.title : text(...slide.title);
   byId('idle-return').textContent = promotion ? 'Tap to return to the menu' : text('Tap to return to the menu', 'Toca para volver al menú');
@@ -165,7 +168,7 @@ function render(state) {
   if (modeChanged && persistentMenu()) {
     if (!idleShow.hidden) wakeScreen();
     photo = 0;
-    byId('fleet').src = '/passenger-assets/' + persistentSlides[photo].file;
+    byId('fleet').src = slideSrc(suburbanSlides[photo]);
     countInactivity();
   } else if (modeChanged) {
     if (!idleShow.hidden) startSlides();
@@ -366,8 +369,8 @@ setInterval(() => {
 }, 8500);
 setInterval(() => {
   if (!persistentMenu() || !idleShow.hidden) return;
-  photo = (photo + 1) % persistentSlides.length;
-  byId('fleet').src = '/passenger-assets/' + persistentSlides[photo].file;
+  photo = (photo + 1) % suburbanSlides.length;
+  byId('fleet').src = slideSrc(suburbanSlides[photo]);
 }, 15000);
 if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 countInactivity();
