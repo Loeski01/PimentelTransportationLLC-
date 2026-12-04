@@ -150,3 +150,16 @@ body.branded #booking-code img { background: #fff; padding: 4px; box-sizing: bor
 
 /* Keep portrait photography and text on printed ads in frame, only on Suburban 1. */
 #idle-show.suburban-fullscreen #idle-photo.uncropped-slide { object-fit: contain }
+
+/* Keep existing passenger actions visible without blocking the rest of the photo. */
+#idle-show.suburban-fullscreen #idle-actions {
+  position: absolute; inset: auto clamp(12px,4vw,54px) max(14px,env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+#idle-show.suburban-fullscreen #idle-actions .actions { justify-content: center; }
+#idle-show.suburban-fullscreen #idle-actions button { pointer-events: auto; min-height: 44px; padding: 8px 12px; }
+#idle-show.suburban-fullscreen #idle-dismiss { padding-bottom: 78px; }
+@media (max-width: 600px) {
+  #idle-show.suburban-fullscreen #idle-dismiss { padding-bottom: 126px; }
+  #idle-show.suburban-fullscreen #idle-actions .actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+}

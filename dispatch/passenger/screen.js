@@ -64,6 +64,14 @@ const localCarousel = [
 const slideSrc = slide => '/passenger-assets/' + slide.file;
 const idleShow = byId('idle-show');
 let idlePhoto = byId('idle-photo');
+const passengerActions = byId('passenger-actions');
+const homeActions = byId('home-actions');
+const idleActions = byId('idle-actions');
+function placeActions(fullscreen) {
+  const destination = fullscreen ? idleActions : homeActions;
+  if (passengerActions.parentNode !== destination) destination.append(passengerActions);
+  idleActions.hidden = !fullscreen;
+}
 const dismissIdle = byId('idle-dismiss');
 let inactivityTimer;
 let slideTimer;
@@ -90,6 +98,7 @@ function startSlides() {
   slideIndex = 0;
   byId('idle-booking').hidden = byId('idle-brand').hidden = current.mode !== 'pimentel';
   idleShow.classList.toggle('suburban-fullscreen', suburbanCarousel());
+  placeActions(suburbanCarousel());
   const image = document.createElement('img');
   image.id = 'idle-photo';
   image.alt = '';
@@ -127,6 +136,7 @@ function wakeScreen() {
   clearInterval(slideTimer);
   stopLocalCarousel();
   idleShow.hidden = true;
+  placeActions(false);
   byId('passenger-home').inert = false;
   byId('language').focus({ preventScroll: true });
   countInactivity();
@@ -154,6 +164,7 @@ function button(label, handler, parent) {
 }
 
 function show(name, title) {
+  if (!idleShow.hidden) wakeScreen();
   activity = name;
   byId('activity-title').textContent = title;
   content.replaceChildren();
@@ -436,6 +447,6 @@ function rotateLocal() {
   };
   advance();
 }
-if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261204fullscreen', { updateViaCache: 'none' }).catch(() => {});
+if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261204fullcontrols', { updateViaCache: 'none' }).catch(() => {});
 countInactivity();
 sync();

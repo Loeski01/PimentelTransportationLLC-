@@ -14,7 +14,7 @@ function screen(vehicle, broken = null) {
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
       hidden: ['idle-show','fleet','logo','book','booking-code'].includes(id),
-      classList: {toggle(){}}, focus(){}, addEventListener(){}, hasAttribute(key){return this[key]!=null}, replaceWith(image){elements.set(image.id,image)},
+      classList: {toggle(){}}, focus(){}, addEventListener(){}, hasAttribute(key){return this[key]!=null}, append(node){node.parentNode=this}, replaceWith(image){elements.set(image.id,image)},
       get src(){return this._src}, set src(v){this._src=v;if(id==='fleet')events.push(v)}
     });
     return elements.get(id);
@@ -56,9 +56,13 @@ test('Suburban 1 opens full-screen after 60 seconds and rotates all 11 images ev
   for(const id of ['book','logo','booking-code'])assert.equal(h.element(id).hidden,false);
   assert.equal(h.element('idle-show').hidden,false);
   assert.equal(h.element('idle-booking').hidden,false);
+  assert.equal(h.element('idle-actions').hidden,false);
+  assert.equal(h.element('passenger-actions').parentNode,h.element('idle-actions'));
   h.element('idle-dismiss').onclick();
   assert.equal(h.element('idle-show').hidden,true);
   assert.equal(h.element('passenger-home').inert,false);
+  assert.equal(h.element('idle-actions').hidden,true);
+  assert.equal(h.element('passenger-actions').parentNode,h.element('home-actions'));
   h.render('partner');
   assert.ok(![...h.timers.values()].some(t=>t.ms===15000));
   assert.equal(h.element('book').hidden,true);
