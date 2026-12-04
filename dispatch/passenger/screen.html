@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#121212">
   <title>Passenger Screen</title>
   <link rel="manifest" href="app.webmanifest">
-  <link rel="stylesheet" href="screen.css">
+  <link rel="stylesheet" href="screen.css?v=20261204qr2">
   <script src="screen.js" defer></script>
 </head>
 <body>
@@ -25,8 +25,11 @@
         </div>
       </div>
       <aside id="booking-code" hidden>
-        <img id="qr" src="booking-qr.png" alt="">
-        <p data-es="Escanea para reservar desde tu teléfono">Scan to book on your phone</p>
+        <p class="qr-brand">PIMENTEL<br>TRANSPORTATION LLC</p>
+        <p class="qr-heading">SCAN TO BOOK</p>
+        <img id="qr" src="booking-qr.png" alt="Scan to reserve your ride">
+        <p>Executive Transportation</p>
+        <p>617-518-8281</p>
       </aside>
     </section>
     <img id="fleet" alt="" hidden>
