@@ -148,5 +148,5 @@ body.branded #booking-code { background: #111; color: #d4af37; border-color: #d4
 body.branded #booking-code p, body.branded #booking-code a { color: #d4af37; font-weight: 700; }
 body.branded #booking-code img { background: #fff; padding: 4px; box-sizing: border-box; }
 
-/* Keep portrait photography and the text on our printed ads in frame. */
-#fleet.suburban1-carousel { object-fit: contain; background: #111 }
+/* Keep portrait photography and text on printed ads in frame, only on Suburban 1. */
+#idle-show.suburban-fullscreen #idle-photo.uncropped-slide { object-fit: contain }

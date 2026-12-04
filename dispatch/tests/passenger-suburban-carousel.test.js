@@ -8,33 +8,39 @@ const source = readFileSync(join(__dirname,'../passenger/screen.js'),'utf8');
 function screen(vehicle, broken = null) {
   const elements = new Map();
   const timers = new Map();
+  const timeouts = new Map();
   let timerId = 0;
   const events = [];
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
       hidden: ['idle-show','fleet','logo','book','booking-code'].includes(id),
-      classList: {toggle(){}}, focus(){}, addEventListener(){}, hasAttribute(key){return this[key]!=null},
+      classList: {toggle(){}}, focus(){}, addEventListener(){}, hasAttribute(key){return this[key]!=null}, replaceWith(image){elements.set(image.id,image)},
       get src(){return this._src}, set src(v){this._src=v;if(id==='fleet')events.push(v)}
     });
     return elements.get(id);
   };
   const sandbox = vm.createContext({
-    document:{getElementById:element, querySelectorAll:()=>[], querySelector:()=>null, addEventListener(){}, body:element('body'),documentElement:{}},
+    document:{getElementById:element, querySelectorAll:()=>[], querySelector:()=>null, createElement:()=>({classList:{toggle(){}}, addEventListener(){}, set src(v){this._src=v;events.push(v)},get src(){return this._src}}), addEventListener(){}, body:element('body'),documentElement:{}},
     location:{pathname:'/passenger/'+vehicle+'/'}, window:{addEventListener(){}}, navigator:{},
     URL, AbortController, fetch:()=>new Promise(()=>{}),
     Image:class {set src(v){this._src=v;if(v===broken)this.onerror();else this.onload()}get src(){return this._src}},
-    setTimeout:()=>++timerId,clearTimeout(){},
+    setTimeout:(fn,ms)=>{timeouts.set(++timerId,{fn,ms});return timerId},clearTimeout:id=>timeouts.delete(id),
     setInterval:(fn,ms)=>{timers.set(++timerId,{fn,ms});return timerId},clearInterval:id=>timers.delete(id)
   });
   vm.runInContext(source,sandbox);
-  return {element,events,timers,sandbox,render:mode=>vm.runInContext('render({mode:'+JSON.stringify(mode)+',tips:false})',sandbox)};
+  return {element,events,timers,timeouts,sandbox,render:mode=>vm.runInContext('render({mode:'+JSON.stringify(mode)+',tips:false})',sandbox)};
 }
 
-test('Suburban 1 cycles all 11 local images at 15 seconds without replacing the menu',()=>{
+test('Suburban 1 opens full-screen after 60 seconds and rotates all 11 images every 15 seconds',()=>{
   const h=screen('vehicle-1');
   h.render('pimentel');
   const imgCount = vm.runInContext('localCarousel.length',h.sandbox);
   assert.equal(imgCount,11);
+  assert.equal(h.element('idle-show').hidden,true);
+  const inactivity=[...h.timeouts.values()].find(t=>t.ms===60000);
+  assert.ok(inactivity);
+  inactivity.fn();
+  assert.equal(h.element('passenger-home').inert,true);
   const timer = [...h.timers.values()].find(t=>t.ms===15000);
   assert.ok(timer);
   for(let i=1;i<imgCount;i++){h.render('pimentel');timer.fn();}
@@ -48,7 +54,11 @@ test('Suburban 1 cycles all 11 local images at 15 seconds without replacing the 
     assert.equal(b.toString('ascii',8,12),'WEBP');
   }
   for(const id of ['book','logo','booking-code'])assert.equal(h.element(id).hidden,false);
+  assert.equal(h.element('idle-show').hidden,false);
+  assert.equal(h.element('idle-booking').hidden,false);
+  h.element('idle-dismiss').onclick();
   assert.equal(h.element('idle-show').hidden,true);
+  assert.equal(h.element('passenger-home').inert,false);
   h.render('partner');
   assert.ok(![...h.timers.values()].some(t=>t.ms===15000));
   assert.equal(h.element('book').hidden,true);
@@ -60,5 +70,6 @@ test('The second screen keeps its existing content and the first skips unavailab
   assert.ok(!partner.events.some(v=>v.includes('suburban1-')));
   const one=screen('vehicle-1','/passenger-assets/suburban1-suburban-boston.webp');
   one.render('pimentel');
-  assert.match(one.element('fleet').src,/suburban1-fleet-night/);
+  [...one.timeouts.values()].find(t=>t.ms===60000).fn();
+  assert.match(one.element('idle-photo').src,/suburban1-fleet-night/);
 });

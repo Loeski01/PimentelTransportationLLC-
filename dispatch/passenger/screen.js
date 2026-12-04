@@ -15,7 +15,7 @@ let bookingTimer;
 let current = { mode: 'partner', tips: false };
 const text = (en, es) => spanish ? es : en;
 const photos = ['suburban.webp', 'escalade.webp', 'pimentel-waterfront-ad.webp'];
-const persistentMenu = () => vehicle === 'vehicle-1' && current.mode === 'pimentel';
+const suburbanCarousel = () => vehicle === 'vehicle-1' && current.mode === 'pimentel';
 let photo = 0;
 const landscapeSlides = [
   { file: 'faneuil-hall.webp', title: ['Historic Faneuil Hall', 'Faneuil Hall histórico'], credit: 'Bestbudbrian · CC BY-SA 4.0' },
@@ -86,34 +86,46 @@ function renderSlide() {
 
 function startSlides() {
   clearInterval(slideTimer);
+  stopLocalCarousel();
   slideIndex = 0;
+  byId('idle-booking').hidden = byId('idle-brand').hidden = current.mode !== 'pimentel';
+  idleShow.classList.toggle('suburban-fullscreen', suburbanCarousel());
   const image = document.createElement('img');
   image.id = 'idle-photo';
   image.alt = '';
-  image.addEventListener('error', () => {
-    if (!idleShow.hidden) wakeScreen();
-  });
   idlePhoto.replaceWith(image);
   idlePhoto = image;
-  byId('idle-booking').hidden = byId('idle-brand').hidden = current.mode !== 'pimentel';
+  if (suburbanCarousel()) {
+    byId('idle-caption').textContent = '';
+    byId('idle-credit').textContent = '';
+    byId('idle-promotion').hidden = true;
+    byId('idle-return').textContent = text('Tap to return to the menu', 'Toca para volver al menú');
+    byId('idle-booking-caption').textContent = text('Scan to book', 'Escanea para reservar');
+    startLocalCarousel();
+    return;
+  }
+  image.addEventListener('error', () => {
+    if (!idleShow.hidden && !suburbanCarousel() && idlePhoto === image) wakeScreen();
+  });
   renderSlide();
-  slideTimer = setInterval(renderSlide, persistentMenu() ? 15000 : 8000);
+  slideTimer = setInterval(renderSlide, 8000);
 }
 
 function countInactivity() {
   clearTimeout(inactivityTimer);
-  if (persistentMenu() || dialog.open || !idleShow.hidden) return;
+  if (dialog.open || !idleShow.hidden) return;
   inactivityTimer = setTimeout(() => {
-    if (persistentMenu() || dialog.open) return;
+    if (dialog.open) return;
     idleShow.hidden = false;
     byId('passenger-home').inert = true;
     startSlides();
     dismissIdle.focus({ preventScroll: true });
-  }, persistentMenu() ? 60000 : 45000);
+  }, suburbanCarousel() ? 60000 : 45000);
 }
 
 function wakeScreen() {
   clearInterval(slideTimer);
+  stopLocalCarousel();
   idleShow.hidden = true;
   byId('passenger-home').inert = false;
   byId('language').focus({ preventScroll: true });
@@ -177,12 +189,10 @@ function render(state) {
   if (branded && !byId('fleet').hasAttribute('src')) byId('fleet').src = '/passenger-assets/' + photos[photo];
   byId('tip').hidden = !state.tips;
   translate();
-  byId('fleet').classList.toggle('suburban1-carousel', persistentMenu());
-  if (modeChanged && persistentMenu()) {
+  if (modeChanged && suburbanCarousel()) {
     if (!idleShow.hidden) wakeScreen();
     photo = 0;
     byId('fleet').src = '/passenger-assets/suburban.webp';
-    startLocalCarousel();
     countInactivity();
   } else if (modeChanged) {
     stopLocalCarousel();
@@ -378,7 +388,7 @@ function games() {
 
 byId('games').onclick = games;
 setInterval(() => {
-  if (current.mode !== 'pimentel' || !idleShow.hidden || persistentMenu()) return;
+  if (current.mode !== 'pimentel' || !idleShow.hidden || suburbanCarousel()) return;
   photo = (photo + 1) % photos.length;
   byId('fleet').src = '/passenger-assets/' + photos[photo];
 }, 8500);
@@ -398,13 +408,12 @@ function startLocalCarousel() {
   carouselTimer = setInterval(rotateLocal, 15000);
 }
 function rotateLocal() {
-  if (!persistentMenu() || carouselBusy) return;
-  if (!idleShow.hidden) wakeScreen();
+  if (!suburbanCarousel() || idleShow.hidden || carouselBusy) return;
   carouselBusy = true;
   const generation = carouselGeneration;
   let attempts = 0;
   const advance = () => {
-    if (!persistentMenu() || ++attempts > localCarousel.length) { carouselBusy = false; return; }
+    if (!suburbanCarousel() || idleShow.hidden || ++attempts > localCarousel.length) { carouselBusy = false; return; }
     localIndex = (localIndex + 1) % localCarousel.length;
     const next = new Image();
     let done = false;
@@ -413,8 +422,12 @@ function rotateLocal() {
       done = true;
       clearTimeout(timeout);
       if (generation !== carouselGeneration) return;
-      if (ok && persistentMenu()) { byId('fleet').src = next.src; carouselBusy = false; }
-      else advance();
+      if (ok && suburbanCarousel() && !idleShow.hidden) {
+        idlePhoto.classList.toggle('uncropped-slide',
+          next.naturalHeight > next.naturalWidth || /(?:suburban-boston|fleet-ad|airport-ad)\.webp$/.test(next.src));
+        idlePhoto.src = next.src;
+        carouselBusy = false;
+      } else advance();
     };
     const timeout = setTimeout(() => finish(false), 2500);
     next.onload = () => finish(true);
@@ -423,6 +436,6 @@ function rotateLocal() {
   };
   advance();
 }
-if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261204suburban1', { updateViaCache: 'none' }).catch(() => {});
+if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261204fullscreen', { updateViaCache: 'none' }).catch(() => {});
 countInactivity();
 sync();
