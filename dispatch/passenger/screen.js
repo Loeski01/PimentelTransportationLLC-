@@ -367,20 +367,35 @@ setInterval(() => {
   photo = (photo + 1) % photos.length;
   byId('fleet').src = '/passenger-assets/' + photos[photo];
 }, 8500);
-setInterval(() => {
-  if (!persistentMenu() || !idleShow.hidden) return;
-  const fleet = byId('fleet');
+// Rotate locally hosted images independently of external image servers.
+const localCarousel = persistentSlides.filter(slide => slide.file && !/interior|executive\.webp/i.test(slide.file));
+let localIndex = -1;
+let carouselBusy = false;
+function rotateLocal() {
+  if (!persistentMenu() || carouselBusy) return;
+  if (!idleShow.hidden) wakeScreen();
+  carouselBusy = true;
   let attempts = 0;
   const advance = () => {
-    if (++attempts > suburbanSlides.length || !persistentMenu()) return;
-    photo = (photo + 1) % suburbanSlides.length;
+    if (!persistentMenu() || ++attempts > localCarousel.length) { carouselBusy = false; return; }
+    localIndex = (localIndex + 1) % localCarousel.length;
     const next = new Image();
-    next.onload = () => { if (persistentMenu()) fleet.src = next.src; };
-    next.onerror = advance;
-    next.src = slideSrc(suburbanSlides[photo]);
+    let done = false;
+    const finish = ok => {
+      if (done) return;
+      done = true;
+      clearTimeout(timeout);
+      if (ok && persistentMenu()) { byId('fleet').src = next.src; carouselBusy = false; }
+      else advance();
+    };
+    const timeout = setTimeout(() => finish(false), 2500);
+    next.onload = () => finish(true);
+    next.onerror = () => finish(false);
+    next.src = slideSrc(localCarousel[localIndex]);
   };
   advance();
-}, 15000);
-if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+setInterval(rotateLocal, 15000);
+if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261204carousel3', { updateViaCache: 'none' }).catch(() => {});
 countInactivity();
 sync();
