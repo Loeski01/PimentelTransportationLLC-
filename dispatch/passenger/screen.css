@@ -147,3 +147,6 @@ body:not(.branded) .actions button { min-height: clamp(60px,6.6vw,68px); padding
 body.branded #booking-code { background: #111; color: #d4af37; border-color: #d4af37; }
 body.branded #booking-code p, body.branded #booking-code a { color: #d4af37; font-weight: 700; }
 body.branded #booking-code img { background: #fff; padding: 4px; box-sizing: border-box; }
+
+/* Keep portrait photography and the text on our printed ads in frame. */
+#fleet.suburban1-carousel { object-fit: contain; background: #111 }

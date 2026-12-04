@@ -47,9 +47,21 @@ const serviceSlides = [
 ];
 const brandedSlides = landscapeSlides.flatMap((scene, index) => serviceSlides[index] ? [scene, serviceSlides[index]] : [scene]);
 const persistentSlides = brandedSlides.filter(slide => slide.file !== 'escalade-interior.webp');
-const suburbanNewSlides = [{"url":"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ad/Outside_Fenway_Park_in_Boston.jpg/1280px-Outside_Fenway_Park_in_Boston.jpg","title":["Fenway Park","Fenway Park"],"credit":"Education Prof · CC0"},{"url":"https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/TD_Garden_Entrance%2C_Boston_%2850203127996%29.jpg/1280px-TD_Garden_Entrance%2C_Boston_%2850203127996%29.jpg","title":["TD Garden entrance","Entrada de TD Garden"],"credit":"ZekeDane · Public domain"},{"url":"https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/TD_Garden_from_Charlestown_bridge%2C_Boston.jpg/1280px-TD_Garden_from_Charlestown_bridge%2C_Boston.jpg","title":["TD Garden · Boston","TD Garden · Boston"],"credit":"Benoît Prieur · CC0"}];
-const suburbanSlides = [...suburbanNewSlides, ...persistentSlides];
-const slideSrc = slide => slide.url || '/passenger-assets/' + slide.file;
+// Exclusive to the Suburban 1 screen in Pimentel mode. All photos are served by this app.
+const localCarousel = [
+  { file: 'suburban1-suburban-boston.webp' },
+  { file: 'suburban1-fleet-night.webp' },
+  { file: 'suburban1-fenway-park.webp' },
+  { file: 'suburban1-boston-library.webp' },
+  { file: 'suburban1-fleet-ad.webp' },
+  { file: 'suburban1-td-garden.webp' },
+  { file: 'suburban1-escalade-exterior.webp' },
+  { file: 'suburban1-trinity-evening.webp' },
+  { file: 'suburban1-airport-ad.webp' },
+  { file: 'suburban1-prudential.webp' },
+  { file: 'suburban1-trinity-day.webp' },
+];
+const slideSrc = slide => '/passenger-assets/' + slide.file;
 const idleShow = byId('idle-show');
 let idlePhoto = byId('idle-photo');
 const dismissIdle = byId('idle-dismiss');
@@ -58,7 +70,7 @@ let slideTimer;
 let slideIndex = 0;
 
 function renderSlide() {
-  const slides = current.mode === 'pimentel' ? (persistentMenu() ? suburbanSlides : persistentSlides) : landscapeSlides;
+  const slides = current.mode === 'pimentel' ? persistentSlides : landscapeSlides;
   const slide = slides[slideIndex];
   idlePhoto.src = slideSrc(slide);
   const promotion = typeof slide.title === 'string';
@@ -165,12 +177,15 @@ function render(state) {
   if (branded && !byId('fleet').hasAttribute('src')) byId('fleet').src = '/passenger-assets/' + photos[photo];
   byId('tip').hidden = !state.tips;
   translate();
+  byId('fleet').classList.toggle('suburban1-carousel', persistentMenu());
   if (modeChanged && persistentMenu()) {
     if (!idleShow.hidden) wakeScreen();
     photo = 0;
     byId('fleet').src = '/passenger-assets/suburban.webp';
+    startLocalCarousel();
     countInactivity();
   } else if (modeChanged) {
+    stopLocalCarousel();
     if (!idleShow.hidden) startSlides();
     else countInactivity();
   }
@@ -367,14 +382,26 @@ setInterval(() => {
   photo = (photo + 1) % photos.length;
   byId('fleet').src = '/passenger-assets/' + photos[photo];
 }, 8500);
-// Rotate locally hosted images independently of external image servers.
-const localCarousel = persistentSlides.filter(slide => slide.file && !/interior|executive\.webp/i.test(slide.file));
 let localIndex = -1;
 let carouselBusy = false;
+let carouselTimer;
+let carouselGeneration = 0;
+function stopLocalCarousel() {
+  clearInterval(carouselTimer);
+  carouselGeneration++;
+  carouselBusy = false;
+}
+function startLocalCarousel() {
+  stopLocalCarousel();
+  localIndex = -1;
+  rotateLocal();
+  carouselTimer = setInterval(rotateLocal, 15000);
+}
 function rotateLocal() {
   if (!persistentMenu() || carouselBusy) return;
   if (!idleShow.hidden) wakeScreen();
   carouselBusy = true;
+  const generation = carouselGeneration;
   let attempts = 0;
   const advance = () => {
     if (!persistentMenu() || ++attempts > localCarousel.length) { carouselBusy = false; return; }
@@ -385,6 +412,7 @@ function rotateLocal() {
       if (done) return;
       done = true;
       clearTimeout(timeout);
+      if (generation !== carouselGeneration) return;
       if (ok && persistentMenu()) { byId('fleet').src = next.src; carouselBusy = false; }
       else advance();
     };
@@ -395,7 +423,6 @@ function rotateLocal() {
   };
   advance();
 }
-setInterval(rotateLocal, 15000);
-if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261204carousel3', { updateViaCache: 'none' }).catch(() => {});
+if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261204suburban1', { updateViaCache: 'none' }).catch(() => {});
 countInactivity();
 sync();

@@ -14,3 +14,9 @@ The Boston photographs were resized, encoded as WebP, and may be cropped by the 
 The Beacon Hill and Boston Public Garden images are AI-generated illustrations.
 
 The Suburban image comes from the Pimentel Transportation LLC fleet gallery.
+
+## Suburban 1 (Pimentel screen only)
+
+- Nine individual images supplied by Pimentel Transportation LLC.
+- [Fenway Park exterior](https://commons.wikimedia.org/wiki/File:Outside_Fenway_Park_in_Boston.jpg), Education Prof, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Resized and encoded as WebP.
+- [TD Garden entrance](https://commons.wikimedia.org/wiki/File:TD_Garden_Entrance,_Boston_(50203127996).jpg), ZekeDane, [Public Domain Mark](https://creativecommons.org/publicdomain/mark/1.0/). Resized and encoded as WebP.

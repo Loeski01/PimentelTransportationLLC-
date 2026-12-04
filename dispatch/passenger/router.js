@@ -146,7 +146,10 @@ function createPassengerRouter({ db, requireAdmin }) {
     if (['seaport.webp', 'back-bay.webp', 'skyline.webp', 'suburban.webp',
       'faneuil-hall.webp', 'old-state-house.webp', 'uss-constitution.webp',
       'beacon-hill-art.webp', 'public-garden-art.webp',
-      'pimentel-waterfront-ad.webp', 'pimentel-hotel-ad.webp'].includes(file)) {
+      'pimentel-waterfront-ad.webp', 'pimentel-hotel-ad.webp',
+      'suburban1-suburban-boston.webp', 'suburban1-fleet-night.webp', 'suburban1-fenway-park.webp', 'suburban1-boston-library.webp',
+      'suburban1-fleet-ad.webp', 'suburban1-td-garden.webp', 'suburban1-escalade-exterior.webp', 'suburban1-trinity-evening.webp',
+      'suburban1-airport-ad.webp', 'suburban1-prudential.webp', 'suburban1-trinity-day.webp'].includes(file)) {
       return res.set('Cache-Control', 'public, max-age=3600').sendFile(path.join(__dirname, 'slides', file));
     }
     if (!Object.hasOwn(assets, file)) return res.sendStatus(404);
