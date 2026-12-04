@@ -163,9 +163,19 @@ function render(state) {
   if (modeChanged && !idleShow.hidden) startSlides();
 }
 
+async function fetchWithTimeout(url, options, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function sync() {
   try {
-    const response = await fetch('state', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    const response = await fetchWithTimeout('state', { cache: 'no-store' }, 4000);
     if (!response.ok) throw Error('Screen state unavailable');
     render(await response.json());
   } catch {
@@ -234,11 +244,11 @@ byId('rate').onclick = () => {
       selectedScore ??= score;
       for (const choice of choices.children) choice.disabled = true;
       try {
-        const response = await fetch('rating', {
-          method: 'POST', signal: AbortSignal.timeout(7000),
+        const response = await fetchWithTimeout('rating', {
+          method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ score: selectedScore, submissionId })
-        });
+        }, 7000);
         if (!response.ok) throw Error('Unable to send');
         status.textContent = text('Thank you for your feedback.', 'Gracias por tu valoración.');
       } catch {
