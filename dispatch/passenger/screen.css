@@ -142,3 +142,8 @@ body:not(.branded) .copy { flex-basis: 100% }
 body:not(.branded) h1 { font-size: clamp(2.35rem,6.3vw,3.75rem); margin: 0 0 12px }
 body:not(.branded) .actions { gap: 9px }
 body:not(.branded) .actions button { min-height: clamp(60px,6.6vw,68px); padding: 10px clamp(13px,1.8vw,23px); font-size: clamp(1.08rem,2.3vw,1.26rem) }
+
+/* Restore original black and gold booking QR branding. */
+body.branded #booking-code { background: #111; color: #d4af37; border-color: #d4af37; }
+body.branded #booking-code p, body.branded #booking-code a { color: #d4af37; font-weight: 700; }
+body.branded #booking-code img { background: #fff; padding: 4px; box-sizing: border-box; }
