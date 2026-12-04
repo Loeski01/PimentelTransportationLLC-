@@ -1,4 +1,4 @@
-const cacheName = 'passenger-shell-v2';
+const cacheName = 'passenger-shell-v3';
 const shell = ['', 'screen.js', 'screen.css?v=20261204qr2'].map(file => new URL(file, self.registration.scope).href);
 
 self.addEventListener('install', event => {
@@ -7,7 +7,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('passenger-shell-') && key !== cacheName).map(key => caches.delete(key)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || !shell.includes(event.request.url)) return;
-  event.respondWith(fetch(event.request).then(async response => {
+  event.respondWith(fetch(event.request, { cache: 'no-store' }).then(async response => {
     if (response.ok) {
       const cache = await caches.open(cacheName);
       await cache.put(event.request, response.clone()).catch(() => {});
