@@ -55,7 +55,7 @@ let slideTimer;
 let slideIndex = 0;
 
 function renderSlide() {
-  const slides = current.mode === 'pimentel' ? brandedSlides : landscapeSlides;
+  const slides = current.mode === 'pimentel' ? persistentSlides : landscapeSlides;
   const slide = slides[slideIndex];
   idlePhoto.src = '/passenger-assets/' + slide.file;
   const promotion = typeof slide.title === 'string';
@@ -82,19 +82,19 @@ function startSlides() {
   idlePhoto = image;
   byId('idle-booking').hidden = byId('idle-brand').hidden = current.mode !== 'pimentel';
   renderSlide();
-  slideTimer = setInterval(renderSlide, 8000);
+  slideTimer = setInterval(renderSlide, persistentMenu() ? 60000 : 8000);
 }
 
 function countInactivity() {
   clearTimeout(inactivityTimer);
-  if (persistentMenu() || dialog.open || !idleShow.hidden) return;
+  if (dialog.open || !idleShow.hidden) return;
   inactivityTimer = setTimeout(() => {
     if (dialog.open) return;
     idleShow.hidden = false;
     byId('passenger-home').inert = true;
     startSlides();
     dismissIdle.focus({ preventScroll: true });
-  }, 45000);
+  }, persistentMenu() ? 60000 : 45000);
 }
 
 function wakeScreen() {
@@ -365,7 +365,7 @@ setInterval(() => {
   byId('fleet').src = '/passenger-assets/' + photos[photo];
 }, 8500);
 setInterval(() => {
-  if (!persistentMenu()) return;
+  if (!persistentMenu() || !idleShow.hidden) return;
   photo = (photo + 1) % persistentSlides.length;
   byId('fleet').src = '/passenger-assets/' + persistentSlides[photo].file;
 }, 60000);
