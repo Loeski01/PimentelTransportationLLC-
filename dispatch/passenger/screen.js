@@ -14,7 +14,7 @@ let activity = '';
 let bookingTimer;
 let current = { mode: 'partner', tips: false };
 const text = (en, es) => spanish ? es : en;
-const photos = ['airport.webp', 'executive.webp', 'escalade.webp'];
+const photos = ['suburban.webp', 'escalade.webp', 'pimentel-waterfront-ad.webp'];
 const persistentMenu = () => vehicle === 'vehicle-1' && current.mode === 'pimentel';
 let photo = 0;
 const landscapeSlides = [
@@ -40,9 +40,9 @@ const serviceSlides = [
     title: 'Executive chauffeur service',
     detail: 'Airport transfers · Corporate travel · Private events'
   },
-  { file: 'executive.webp', title: ['Corporate transportation', 'Transporte corporativo'] },
+  { file: 'pimentel-waterfront-ad.webp', title: ['Corporate transportation', 'Transporte corporativo'] },
   { file: 'escalade.webp', title: ['Private event transportation', 'Transporte para eventos privados'] },
-  { file: 'escalade-interior.webp', title: ['Hourly chauffeur service', 'Chofer privado por horas'] },
+  { file: 'suburban.webp', title: ['Hourly chauffeur service', 'Chofer privado por horas'] },
   { file: 'suburban.webp', title: ['Private round-trip rides', 'Traslados privados de ida y vuelta'] }
 ];
 const brandedSlides = landscapeSlides.flatMap((scene, index) => serviceSlides[index] ? [scene, serviceSlides[index]] : [scene]);
@@ -168,7 +168,7 @@ function render(state) {
   if (modeChanged && persistentMenu()) {
     if (!idleShow.hidden) wakeScreen();
     photo = 0;
-    byId('fleet').src = slideSrc(suburbanSlides[photo]);
+    byId('fleet').src = '/passenger-assets/suburban.webp';
     countInactivity();
   } else if (modeChanged) {
     if (!idleShow.hidden) startSlides();
