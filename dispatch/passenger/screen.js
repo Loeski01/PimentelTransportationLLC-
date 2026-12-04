@@ -90,9 +90,9 @@ function startSlides() {
 
 function countInactivity() {
   clearTimeout(inactivityTimer);
-  if (dialog.open || !idleShow.hidden) return;
+  if (persistentMenu() || dialog.open || !idleShow.hidden) return;
   inactivityTimer = setTimeout(() => {
-    if (dialog.open) return;
+    if (persistentMenu() || dialog.open) return;
     idleShow.hidden = false;
     byId('passenger-home').inert = true;
     startSlides();
