@@ -82,7 +82,7 @@ function startSlides() {
   idlePhoto = image;
   byId('idle-booking').hidden = byId('idle-brand').hidden = current.mode !== 'pimentel';
   renderSlide();
-  slideTimer = setInterval(renderSlide, persistentMenu() ? 60000 : 8000);
+  slideTimer = setInterval(renderSlide, persistentMenu() ? 15000 : 8000);
 }
 
 function countInactivity() {
