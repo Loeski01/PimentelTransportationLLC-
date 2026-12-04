@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#121212">
   <title>Passenger Screen</title>
   <link rel="manifest" href="app.webmanifest">
-  <link rel="stylesheet" href="screen.css?v=20261204fullcontrols">
-  <script src="screen.js?v=20261204fullcontrols" defer></script>
+  <link rel="stylesheet" href="screen.css?v=20261204fixedbar">
+  <script src="screen.js?v=20261204fixedbar" defer></script>
 </head>
 <body>
   <main id="passenger-home">
@@ -17,12 +17,12 @@
       <div class="copy">
         <img id="logo" src="/passenger-assets/logo.png" alt="Pimentel Transportation LLC" hidden>
         <h1 data-es="Bienvenido a bordo">Welcome aboard</h1>
-        <div id="home-actions"><div class="actions" id="passenger-actions">
+        <div class="actions">
           <button id="book" data-es="Reserva un viaje" hidden>Book a Ride</button>
           <button id="rate" data-es="Valora a tu conductor">Rate Your Driver</button>
           <button id="tip" data-es="Deja una propina" hidden>Leave a Tip</button>
           <button id="games" data-es="Juegos">Games</button>
-        </div></div>
+        </div>
       </div>
       <aside id="booking-code" hidden>
         <p class="qr-brand">PIMENTEL<br>TRANSPORTATION LLC</p>
@@ -49,7 +49,14 @@
       <img src="booking-qr.png" alt="">
       <p id="idle-booking-caption">Scan to book</p>
     </aside>
-    <div id="idle-actions" hidden></div>
+    <div id="idle-actions" hidden role="group" aria-label="Passenger actions">
+      <div class="actions">
+        <button type="button" id="idle-book-button" data-es="Reserva un viaje">Book a Ride</button>
+        <button type="button" id="idle-rate-button" data-es="Valora a tu conductor">Rate Your Driver</button>
+        <button type="button" id="idle-tip-button" data-es="Deja una propina">Leave a Tip</button>
+        <button type="button" id="idle-games-button" data-es="Juegos">Games</button>
+      </div>
+    </div>
   </section>
   <dialog id="activity" aria-labelledby="activity-title">
     <div class="dialog-bar"><h2 id="activity-title"></h2><button id="close" data-es="Cerrar">Close</button></div>

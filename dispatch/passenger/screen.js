@@ -64,13 +64,14 @@ const localCarousel = [
 const slideSrc = slide => '/passenger-assets/' + slide.file;
 const idleShow = byId('idle-show');
 let idlePhoto = byId('idle-photo');
-const passengerActions = byId('passenger-actions');
-const homeActions = byId('home-actions');
 const idleActions = byId('idle-actions');
+const mirroredActions = ['book','rate','tip','games'].map(id => [byId(id),byId('idle-'+id+'-button')]);
+for (const [original, mirror] of mirroredActions) {
+  mirror.onclick = () => { wakeScreen(); original.click(); };
+}
 function placeActions(fullscreen) {
-  const destination = fullscreen ? idleActions : homeActions;
-  if (passengerActions.parentNode !== destination) destination.append(passengerActions);
   idleActions.hidden = !fullscreen;
+  if (fullscreen) for (const [original, mirror] of mirroredActions) mirror.hidden = original.hidden;
 }
 const dismissIdle = byId('idle-dismiss');
 let inactivityTimer;
@@ -200,6 +201,7 @@ function render(state) {
   if (branded && !byId('fleet').hasAttribute('src')) byId('fleet').src = '/passenger-assets/' + photos[photo];
   byId('tip').hidden = !state.tips;
   translate();
+  if (!idleShow.hidden) placeActions(suburbanCarousel());
   if (modeChanged && suburbanCarousel()) {
     if (!idleShow.hidden) wakeScreen();
     photo = 0;
@@ -447,6 +449,6 @@ function rotateLocal() {
   };
   advance();
 }
-if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261204fullcontrols', { updateViaCache: 'none' }).catch(() => {});
+if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261204fixedbar', { updateViaCache: 'none' }).catch(() => {});
 countInactivity();
 sync();

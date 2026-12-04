@@ -151,15 +151,23 @@ body.branded #booking-code img { background: #fff; padding: 4px; box-sizing: bor
 /* Keep portrait photography and text on printed ads in frame, only on Suburban 1. */
 #idle-show.suburban-fullscreen #idle-photo.uncropped-slide { object-fit: contain }
 
-/* Keep existing passenger actions visible without blocking the rest of the photo. */
+/* Controls are independent of the covered menu and stay above the photos on iPad. */
 #idle-show.suburban-fullscreen #idle-actions {
-  position: absolute; inset: auto clamp(12px,4vw,54px) max(14px,env(safe-area-inset-bottom));
-  pointer-events: none;
+  position: absolute; z-index: 3; left: 14px; right: 14px; bottom: 18px;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  display: flex; justify-content: center; pointer-events: none;
 }
-#idle-show.suburban-fullscreen #idle-actions .actions { justify-content: center; }
-#idle-show.suburban-fullscreen #idle-actions button { pointer-events: auto; min-height: 44px; padding: 8px 12px; }
-#idle-show.suburban-fullscreen #idle-dismiss { padding-bottom: 78px; }
-@media (max-width: 600px) {
-  #idle-show.suburban-fullscreen #idle-dismiss { padding-bottom: 126px; }
-  #idle-show.suburban-fullscreen #idle-actions .actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+#idle-show.suburban-fullscreen #idle-actions .actions {
+  justify-content: center; padding: 8px; gap: 8px; border-radius: 14px;
+  background: #092421ed; box-shadow: 0 6px 24px #0009; pointer-events: auto;
+}
+body.branded #idle-actions .actions button {
+  min-height: 48px; padding: 9px 14px; color: #123d3b; background: #f3fffd; border-color: #468781;
+  font-weight: 650;
+}
+body.branded #idle-actions #idle-book-button { background: #12514d; color: #fff; border-color: #86c7bf; }
+#idle-show.suburban-fullscreen #idle-dismiss { padding-bottom: 103px; }
+@media (max-width: 620px) {
+  #idle-show.suburban-fullscreen #idle-dismiss { padding-bottom: 147px; }
+  #idle-show.suburban-fullscreen #idle-actions .actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
 }

@@ -57,12 +57,15 @@ test('Suburban 1 opens full-screen after 60 seconds and rotates all 11 images ev
   assert.equal(h.element('idle-show').hidden,false);
   assert.equal(h.element('idle-booking').hidden,false);
   assert.equal(h.element('idle-actions').hidden,false);
-  assert.equal(h.element('passenger-actions').parentNode,h.element('idle-actions'));
-  h.element('idle-dismiss').onclick();
+  assert.equal(h.element('idle-book-button').hidden,false);
+  let booked = false;
+  h.element('book').click=()=>{booked=true;};
+  h.element('idle-book-button').onclick();
+  assert.equal(booked,true);
   assert.equal(h.element('idle-show').hidden,true);
   assert.equal(h.element('passenger-home').inert,false);
   assert.equal(h.element('idle-actions').hidden,true);
-  assert.equal(h.element('passenger-actions').parentNode,h.element('home-actions'));
+  assert.equal(h.element('idle-actions').hidden,true);
   h.render('partner');
   assert.ok(![...h.timers.values()].some(t=>t.ms===15000));
   assert.equal(h.element('book').hidden,true);
