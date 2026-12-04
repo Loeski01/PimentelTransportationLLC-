@@ -368,7 +368,7 @@ setInterval(() => {
   if (!persistentMenu() || !idleShow.hidden) return;
   photo = (photo + 1) % persistentSlides.length;
   byId('fleet').src = '/passenger-assets/' + persistentSlides[photo].file;
-}, 60000);
+}, 15000);
 if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 countInactivity();
 sync();
