@@ -4,7 +4,7 @@ const byId = id => document.getElementById(id);
 const dialog = byId('activity');
 const content = byId('activity-content');
 const originalStrings = Array.from(document.querySelectorAll('[data-es]'), element => [element, element.textContent]);
-const vehicle = location.pathname.split('/')[2];
+const vehicle = location.pathname.split('/').filter(Boolean).find(part => /^vehicle-\d+$/.test(part));
 const bookingUrl = new URL('https://loeski01.github.io/PimentelTransportationLLC-/');
 bookingUrl.searchParams.set('vehicle', vehicle);
 bookingUrl.searchParams.set('sharedScreen', '1');
@@ -192,7 +192,7 @@ async function sync() {
     if (!response.ok) throw Error('Screen state unavailable');
     render(await response.json());
   } catch {
-    render({ mode: 'partner', tips: false });
+    // Retain the last successful state during transient network failures.
   } finally {
     setTimeout(sync, 4000);
   }
@@ -369,8 +369,17 @@ setInterval(() => {
 }, 8500);
 setInterval(() => {
   if (!persistentMenu() || !idleShow.hidden) return;
-  photo = (photo + 1) % suburbanSlides.length;
-  byId('fleet').src = slideSrc(suburbanSlides[photo]);
+  const fleet = byId('fleet');
+  let attempts = 0;
+  const advance = () => {
+    if (++attempts > suburbanSlides.length || !persistentMenu()) return;
+    photo = (photo + 1) % suburbanSlides.length;
+    const next = new Image();
+    next.onload = () => { if (persistentMenu()) fleet.src = next.src; };
+    next.onerror = advance;
+    next.src = slideSrc(suburbanSlides[photo]);
+  };
+  advance();
 }, 15000);
 if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 countInactivity();
