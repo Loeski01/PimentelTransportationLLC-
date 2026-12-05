@@ -19,6 +19,10 @@ app.use((req, res, next) => {
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRetries: 0 }) : null;
 
+const CANCELLATION_POLICY_VERSION="2026-12-05-v1";
+const policyReceipt=value=>value===CANCELLATION_POLICY_VERSION
+ ? ["Cancellation policy accepted / Política de cancelación aceptada: "+CANCELLATION_POLICY_VERSION] : [];
+
 const SITE = "https://loeski01.github.io";
 const BASE_PATH = "/PimentelTransportationLLC-";
 const CALCULATOR = SITE + BASE_PATH + "/calculadora-gps-pimentel.html";
@@ -454,6 +458,7 @@ if (roundTripTest || roundTripProduction) {
           "Fare / Tarifa: $"+(booking.fareCents/100).toFixed(2), "Tip / Propina: $"+(booking.tipCents/100).toFixed(2),
           "Total: $"+((booking.fareCents+booking.tipCents)/100).toFixed(2),
           payment==="later" ? "Pay after trip / Pagar al finalizar." : "Zelle or Venmo / Zelle o Venmo.",
+          ...policyReceipt(body.cancellationPolicyVersion),
           "Request received; pending approval. No payment collected. / Solicitud recibida; pendiente de aprobación. Sin cobro."].join("\n");
         const notices=await Promise.allSettled([
           sendBookingEmail({to:email,replyTo:notificationEmail,subject:"Request received / Solicitud recibida - "+reference,text:summary,idempotencyKey:reference+"-receipt"}),
@@ -623,7 +628,7 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  const metadata=["SERVICE TYPE: HOURLY / SERVICIO POR HORAS","HOURS / HORAS: "+pricing.hours,
    "RATE / TARIFA POR HORA: $"+(pricing.originalFareCents/pricing.hours/100).toFixed(2),
    "ITINERARY / ITINERARIO: "+(itinerary||"To be confirmed"),"NOT A ONE-WAY TRANSFER",
-   "PAYMENT PREFERENCE: "+payment,"CUSTOMER DETAILS: "+details].join("\n");
+   "PAYMENT PREFERENCE: "+payment,...policyReceipt(b.cancellationPolicyVersion),"CUSTOMER DETAILS: "+details].join("\n");
  try{
   const {createProductionDispatchSender}=require("./booking/production-dispatch-sender");
   const forward=createProductionDispatchSender({enabled:true,endpoint:process.env.BOOKING_DISPATCH_URL,
@@ -639,6 +644,7 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
    "Fare: $"+(pricing.fareCents/100).toFixed(2),"Tip: $"+(pricing.tipCents/100).toFixed(2),
    "Total: $"+(pricing.totalCents/100).toFixed(2),"Details: "+details,
    payment==="later"?"Pay after trip / Pagar al finalizar.":"Zelle or Venmo / Zelle o Venmo.",
+   ...policyReceipt(b.cancellationPolicyVersion),
    "PENDING APPROVAL / PENDIENTE DE APROBACIÓN — NO PAYMENT COLLECTED"].join("\n");
  let adminNoticeSent=false,customerNoticeSent=false;
  try{await sendBookingEmail({to:notificationEmail,replyTo:email,subject:(sourceLabel ? "["+sourceLabel+"] " : "")+"Hourly booking request "+reference,text:sourceLabel ? "Origen: "+sourceLabel+"\n"+summary : summary});adminNoticeSent=true;}
@@ -671,7 +677,7 @@ async function preparePaidBooking(body){
  const tier=clean(body.tier,20),name=clean(body.name,100),email=clean(body.email,254);
  const phone=clean(body.phone,40),from=clean(body.from,200),to=clean(body.to,200);
  const date=clean(body.date,10),time=clean(body.time,5),passengers=clean(body.passengers,20);
- const details=clean(body.details,300);
+ const details=[...policyReceipt(body.cancellationPolicyVersion),clean(body.details,300)].filter(Boolean).join("\n");
  if(!["transfer","round_trip","hourly"].includes(service)||!validTier(tier)||!name||!phone||
     !emailPattern.test(email)||!from||(service!=="hourly"&&!validAddresses(from,to))||
     !/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||
@@ -741,7 +747,7 @@ app.post("/api/booking-request", async (req, res) => {
   const name = clean(body.name, 100), phone = clean(body.phone, 40);
   const email = clean(body.email, 254), from = clean(body.from, 200), to = clean(body.to, 200);
   const date = clean(body.date, 10), time = clean(body.time, 5);
-  const passengers = clean(body.passengers, 20), details = clean(body.details, 500);
+  const passengers = clean(body.passengers, 20), details = clean([...policyReceipt(body.cancellationPolicyVersion),clean(body.details,500)].filter(Boolean).join("\n"),500);
   const payment = clean(body.payment, 30);
   const tier = clean(body.tier || 'luxury', 20);
   const tipPercent = Number(body.tipPercent), tipCents = Number(body.tipCents);

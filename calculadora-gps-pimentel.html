@@ -121,6 +121,7 @@ document.documentElement.lang = siteLanguage;
 <div id="legacyPaymentKind" hidden><label for="paymentKind"><span data-es="¿Qué vas a pagar?">What are you paying?</span></label>
 <select id="paymentKind"><option value="ride">Ride + selected tip</option><option value="tip_only">Tip only: ride already paid</option></select></div>
 </div>
+<p id="roundTripContinue" hidden><a id="roundTripContinueLink" href="./?tripType=round_trip#cotizar"><span data-es="Continuar al formulario de reserva">Continue to the booking form</span></a></p>
 <form id="roundTripBookingForm" hidden>
 <label for="roundTripBookingEmail"><span data-es="Correo electrónico">Email</span></label>
 <input id="roundTripBookingEmail" type="email" maxlength="254" autocomplete="email" required>
@@ -236,7 +237,7 @@ $('roundTripBookingForm').addEventListener('submit',async event=>{
   const quote=currentQuote;
   const submit=$('roundTripBookingSubmit');
   const status=$('roundTripBookingStatus');
-  if(quote?.bookingAvailable!==true||submit.disabled)return;
+  if(!testCalculator||quote?.bookingAvailable!==true||submit.disabled)return;
   const name=$('customerName').value.trim(),phone=$('phone').value.trim();
   const email=$('roundTripBookingEmail').value.trim();
   if(!name||!phone||!email){
@@ -370,7 +371,14 @@ $('calculate').addEventListener('click',async()=>{
     }
     const bookingAvailable=roundTrip&&quote.roundTripData.bookingAvailable===true;
     currentQuote={from,to,amount,schedule,bookingAvailable,tripType:roundTrip?'round_trip':'one_way'};
-    $('roundTripBookingForm').hidden=!bookingAvailable;
+    $('roundTripBookingForm').hidden=!testCalculator||!bookingAvailable;
+    $('roundTripContinue').hidden=testCalculator||!bookingAvailable;
+    if(!testCalculator&&bookingAvailable){
+      const requested=new URLSearchParams({tripType:'round_trip',from,to,...schedule});
+      if(sourceVehicle)requested.set('vehicle',sourceVehicle);
+      if(sharedScreen)requested.set('sharedScreen','1');
+      $('roundTripContinueLink').href='./?'+requested.toString()+'#cotizar';
+    }
     $('oneWayTipAndPaymentOptions').hidden=roundTrip;
     $('oneWayBookingAndPayment').hidden=roundTrip;
     $('continueBooking').disabled=roundTrip;
