@@ -810,7 +810,8 @@ el('unifiedForm').addEventListener('submit',async event=>{
     }finally{clearTimeout(timer);}
     if(!response.ok||data.dispatchStored!==true)throw new Error(data.error||siteText("Unable to verify the booking in dispatch.", "No se pudo verificar la reserva en despacho."));
     el('bookingStatus').textContent=siteText("Request received: ", "Solicitud recibida: ")+data.reference+siteText(". Pending approval. ", ". Pendiente de aprobación. ")+(data.customerNoticeSent?siteText("We emailed the customer.", "Enviamos un correo al cliente."):siteText("Email could not be sent; contact the company.", "No se pudo enviar el correo; contacta a la compañía."));
-    showBookingTransfer(data.reference,total,'transfer');
+    if(val('pago')==='coordinate')showBookingTransfer(data.reference,total,'transfer');
+    else {el('bookingTransferDetails').hidden=true;try{sessionStorage.removeItem(bookingPaymentKey);}catch{}}
     el('envios').style.display='none';notifySharedScreen();return;
   }catch(e){
     el('bookingStatus').textContent=e.name==='AbortError'?siteText("Delivery could not be confirmed. Check your email before retrying.", "No se pudo confirmar la entrega. Revisa tu correo antes de reintentar."):siteText("Automatic delivery unavailable: ", "Envío automático no disponible: ")+e.message+siteText(" You can use WhatsApp or email below.", " Puedes usar WhatsApp o correo debajo.");
