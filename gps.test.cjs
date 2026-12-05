@@ -217,7 +217,7 @@ test('tertiary backup independently quotes both directions, without forwarding c
  const one=await request(trip);
  assert.equal(one.status,200);assert.equal(one.data.amount,9000);
  const both=await request({...trip,...roundSchedule},'/api/round-trip-quote');
- assert.equal(both.status,200);assert.equal(both.data.totalCents,15400);
+ assert.equal(both.status,200);assert.equal(both.data.totalCents,17000);assert.equal(both.data.discountCents,0);assert.equal(both.data.discountPercent,0);
  assert.deepEqual(calls,['nominatim.openstreetmap.org','photon.komoot.io','geocoding.geo.census.gov','router.project-osrm.org','router.project-osrm.org']);
 });
 test('Census rejects incomplete, non-street, wrong-city, wrong-street, wrong-house, ZIP and ambiguous addresses',async()=>{
