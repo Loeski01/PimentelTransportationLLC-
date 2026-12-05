@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS dispatch_trips (
  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','assigned','accepted','rejected','started','completed','cancelled','no_show')),
  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- Additive fields for manually entered service types. Existing rides remain one-way unless classified separately.
+ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS manual_service_type TEXT CHECK (manual_service_type IN ('round_outbound','round_return','hourly'));
+ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS manual_group UUID;
+ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS manual_duration_minutes SMALLINT CHECK (manual_duration_minutes BETWEEN 30 AND 1440);
 CREATE INDEX IF NOT EXISTS dispatch_trips_driver_idx ON dispatch_trips(driver_id,pickup_at);
 CREATE TABLE IF NOT EXISTS dispatch_trip_audit (
  id BIGSERIAL PRIMARY KEY,

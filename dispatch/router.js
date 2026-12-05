@@ -3,6 +3,7 @@
 // Admin authentication is intentionally NOT implemented here: routes must be
 // mounted only after verified admin session middleware is installed.
 const express = require('express');
+const { randomUUID } = require('node:crypto');
 const { bostonPickupTime } = require('./boston-pickup-time');
 const editableTripStatuses = ['pending', 'approved', 'assigned', 'accepted'];
 const validTripText = text => typeof text === 'string' && text.trim().length > 0 && text.trim().length <= 250;
@@ -40,7 +41,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
   // Admin-only queue; fare data is deliberately never exposed in driver endpoints.
   router.get('/admin/trips',requireAdmin,async(req,res,next)=>{
     try {
-      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,fare_cents,driver_id,status,updated_at::text AS edit_version FROM dispatch_trips ORDER BY pickup_at DESC LIMIT 100");
+      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,fare_cents,driver_id,status,manual_service_type,manual_group,manual_duration_minutes,updated_at::text AS edit_version FROM dispatch_trips ORDER BY pickup_at DESC LIMIT 100");
       res.json(q.rows);
     } catch(e){next(e)}
   });
@@ -145,25 +146,63 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
     } catch(e){next(e)}
   });
   router.post('/admin/trips',requireAdmin,async(req,res,next)=>{
-    try {
-      const {passengerSurname,pickupAddress,destinationAddress,pickupAt,passengerPhone}=req.body||{};
-      const phone=typeof passengerPhone==='string'?passengerPhone.trim():'';
-      if(phone&&!/^\+[1-9][0-9]{7,14}$/.test(phone))return res.status(400).json({error:'Use international passenger phone format, e.g. +16175550123'});
-      const valid=s=>typeof s==='string'&&s.trim().length>0&&s.trim().length<=250;
-      const date=typeof pickupAt==='string'?new Date(pickupAt):new Date(NaN);
-      if(!valid(passengerSurname)||!valid(pickupAddress)||!valid(destinationAddress)||!Number.isFinite(date.getTime()))
-        return res.status(400).json({error:'Invalid trip fields'});
-      const client=await db.connect();
-      let q;
-      try {
-        await client.query('BEGIN');
-        q=await client.query("INSERT INTO dispatch_trips(passenger_surname,pickup_address,destination_address,pickup_at,passenger_phone,status) VALUES ($1,$2,$3,$4,$5,'pending') RETURNING id,status",
-          [passengerSurname.trim(),pickupAddress.trim(),destinationAddress.trim(),date.toISOString(),phone||null]);
-        await client.query('INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,$2,$3,$4)',[q.rows[0].id,'admin',String(req.session?.userId||'admin'),'created']);
-        await client.query('COMMIT');
-      }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
-      res.status(201).json(q.rows[0]);
-    }catch(e){next(e)}
+    const body=req.body||{};
+    const {passengerSurname,pickupAddress,destinationAddress,passengerPhone}=body;
+    const serviceType=body.serviceType??'transfer';
+    const phone=typeof passengerPhone==='string'?passengerPhone.trim():'';
+    const bad=message=>res.status(400).json({error:message});
+    if(!['transfer','round_trip','hourly'].includes(serviceType))return bad('Elige un tipo de servicio válido.');
+    if(!validTripPhone(phone))return bad('Escribe el teléfono en formato internacional, por ejemplo +16175550123.');
+    if(![passengerSurname,pickupAddress,destinationAddress].every(validTripText))
+      return bad('Completa el nombre del pasajero y ambas direcciones.');
+    const boston=value=>{
+      if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))throw RangeError();
+      return bostonPickupTime(...value.split('T')).toISOString();
+    };
+    let pickup;
+    try{
+      // Keep legacy one-way clients compatible. New forms explicitly send Boston local time.
+      pickup=serviceType==='transfer'&&body.pickupLocal===undefined
+        ?new Date(typeof body.pickupAt==='string'?body.pickupAt:NaN).toISOString()
+        :boston(body.pickupLocal);
+    }catch{return bad('Indica una fecha y hora de recogida válida en Boston.');}
+    const legs=[{from:pickupAddress.trim(),to:destinationAddress.trim(),at:pickup,type:null,minutes:null}];
+    let group=null;
+    if(serviceType==='round_trip'){
+      let returned;
+      try{returned=boston(body.returnLocal);}catch{return bad('Indica la fecha y hora de regreso en Boston.');}
+      if(returned<=pickup)return bad('La hora de regreso debe ser posterior a la ida.');
+      const from=body.returnPickupAddress, to=body.returnDestinationAddress;
+      if((from!=null&&from!==''&&!validTripText(from))||(to!=null&&to!==''&&!validTripText(to)))
+        return bad('Revisa las direcciones de regreso.');
+      group=randomUUID();
+      legs[0].type='round_outbound';
+      legs.push({from:from?.trim()||legs[0].to,to:to?.trim()||legs[0].from,at:returned,type:'round_return',minutes:null});
+    }else if(serviceType==='hourly'){
+      const minutes=body.durationMinutes;
+      if(!Number.isSafeInteger(minutes)||minutes<30||minutes>1440)
+        return bad('Indica una duración de entre 30 minutos y 24 horas.');
+      legs[0].type='hourly';
+      legs[0].minutes=minutes;
+    }
+    let client;
+    try{
+      client=await db.connect();
+      await client.query('BEGIN');
+      const trips=[];
+      for(const leg of legs){
+        const {rows:[trip]}=await client.query(`INSERT INTO dispatch_trips
+          (passenger_surname,pickup_address,destination_address,pickup_at,passenger_phone,manual_service_type,manual_group,manual_duration_minutes,status)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending') RETURNING id,status`,
+          [passengerSurname.trim(),leg.from,leg.to,leg.at,phone||null,leg.type,group,leg.minutes]);
+        await client.query('INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,$2,$3,$4)',
+          [trip.id,'admin',String(req.session?.userId||'admin'),'created']);
+        trips.push(trip);
+      }
+      await client.query('COMMIT');
+      res.status(201).json({...trips[0],trips});
+    }catch(e){if(client)await client.query('ROLLBACK').catch(()=>{});next(e);}
+    finally{client?.release();}
   });
   // Admin can cancel a trip that has not yet started; assigned drivers lose access immediately.
   router.patch('/admin/trips/:id', requireAdmin, async (req, res, next) => {
@@ -269,7 +308,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
   });
   router.get('/driver/trips',requireDriver,async(req,res,next)=>{
     try {
-      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,status FROM dispatch_trips WHERE driver_id=$1 AND status IN ('assigned','accepted','started','no_show') AND EXISTS (SELECT 1 FROM dispatch_drivers WHERE id=$1 AND active=TRUE) ORDER BY pickup_at",[req.driver.id]);
+      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,status,manual_service_type,manual_duration_minutes FROM dispatch_trips WHERE driver_id=$1 AND status IN ('assigned','accepted','started','no_show') AND EXISTS (SELECT 1 FROM dispatch_drivers WHERE id=$1 AND active=TRUE) ORDER BY pickup_at",[req.driver.id]);
       res.json(q.rows); // Intentionally NEVER return fare or payment data.
     } catch(e){next(e)}
   });
