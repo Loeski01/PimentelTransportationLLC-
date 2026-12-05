@@ -400,6 +400,8 @@ if (roundTripTest || roundTripProduction) {
     res.setHeader("Cache-Control", "no-store");
     const body = req.body || {};
     const { name, phone, email, passengers, expectedFareCents, sourceVehicle } = body;
+    const {tipPercent=0,tipCents=0}=body;
+    if(![0,10,15,20].includes(tipPercent)||!Number.isSafeInteger(tipCents)||tipCents<0||tipCents>100000||(tipPercent&&tipCents))return res.status(400).json({error:"Invalid gratuity."});
     const sourceLabel = vehicleLabel(sourceVehicle);
     if (sourceVehicle != null && !sourceLabel) return res.status(400).json({error:"Invalid booking source."});
     const validText = (value, maximum) =>
@@ -425,7 +427,7 @@ if (roundTripTest || roundTripProduction) {
       const reference = "PT-" + require("node:crypto").randomBytes(8).toString("hex").toUpperCase();
       const { from, to, date, time, returnDate, returnTime, tier } = quote;
       const booking = { reference, name, phone, email, passengers, from, to, date, time,
-        returnDate, returnTime, tier, fareCents: quote.totalCents, extrasCents: quote.extrasCents, tipCents: 0, ...(sourceLabel ? {sourceVehicle} : {}) };
+        returnDate, returnTime, tier, fareCents: quote.totalCents, extrasCents: quote.extrasCents, tipCents: tipPercent ? Math.round(quote.totalCents*tipPercent/100) : tipCents, ...(sourceLabel ? {sourceVehicle} : {}) };
       let stored;
       if (roundTripForward) {
         stored = await roundTripForward(booking);
@@ -452,7 +454,7 @@ if (roundTripTest || roundTripProduction) {
           });
         } catch { console.error("Round-trip admin notification failed after dispatch persistence"); }
       }
-      return res.status(201).json({ reference, status: "pending", fareCents: quote.totalCents });
+      return res.status(201).json({ reference, status: "pending", fareCents: quote.totalCents, tipCents: booking.tipCents, totalCents: quote.totalCents+booking.tipCents });
     } catch (error) {
       if (error instanceof QuoteError) return sendError(res, error);
       return res.status(502).json({ code: "INTAKE_UNVERIFIED", error: "Booking receipt could not be verified." });
