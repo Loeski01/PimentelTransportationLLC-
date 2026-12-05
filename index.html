@@ -342,6 +342,11 @@ document.documentElement.lang = siteLanguage;
 <p id="selectedTierLabel" aria-live="polite"><span data-es="Categoría seleccionada: SUV ejecutiva negra">Selected service: Executive Black SUV</span></p>
 <p><span data-es="Completa tu solicitud. La tarifa se calcula automáticamente al ingresar las direcciones. La reserva requiere aprobación.">Complete your request. Your fare is calculated automatically after you enter the addresses. Bookings require approval.</span></p>
 <div class="booking-steps" aria-label="Booking process" data-es-aria-label="Proceso de reserva"><span><span data-es="1 · Ruta">1 · Route</span></span><span><span data-es="2 · Tarifa">2 · Estimate</span></span><span><span data-es="3 · Solicitud">3 · Request</span></span><span><span data-es="4 · Aprobación">4 · Approval</span></span></div>
+<section id="paymentReturn" hidden tabindex="-1" aria-labelledby="paymentReturnTitle" style="max-width:650px;padding:16px;margin:0 auto 24px;border:1px solid #d4af37;border-radius:10px">
+ <h3 id="paymentReturnTitle"><span data-es="Estado del pago y de la reserva">Payment and reservation status</span></h3>
+ <p id="paymentReturnStatus" role="status" aria-live="polite"><span data-es="Verificando tu pago y tu reserva.">Checking your payment and reservation.</span></p>
+ <p><span data-es="Si tienes dudas, llámanos al">Questions? Call us at</span> <a href="tel:+16175188281">617-518-8281</a>.</p>
+</section>
 <form id="unifiedForm" style="max-width:650px">
 <label for="serviceType"><span data-es="Tipo de servicio">Service</span></label><select id="serviceType"><option value="transfer" data-es="Solo ida">One way</option><option value="round_trip" data-es="Ida y vuelta">Round trip</option><option value="hourly">Hourly chauffeur</option></select>
 <div id="hourlyFields" hidden><label for="hours"><span data-es="Horas (SUV mínimo 3, Comfort mínimo 2)">Hours (SUV minimum 3, Comfort minimum 2)</span></label><input id="hours" type="number" min="3" max="24" step="0.25" value="3"><p id="hourlyRateText"><span data-es="$95 por hora · Mínimo $285. Máximo 24 horas por reserva.">$95 per hour · Minimum $285. Maximum 24 hours per booking.</span></p><p><span data-es="Elige cómo pagar. Te mostraremos los pasos al continuar.">Choose how to pay. We’ll show you the next steps when you continue.</span></p></div>
@@ -538,23 +543,51 @@ async function restoreStripeBooking(){
  const outcome=params.get('stripe_booking');
  const status=el('bookingStatus');
  if(outcome==='return'){
+  const panel=el('paymentReturn'), message=el('paymentReturnStatus');
+  panel.hidden=false;
+  el('unifiedForm').hidden=true;
   el('submitBooking').disabled=true;
-  status.scrollIntoView();
+  panel.focus({preventScroll:true});panel.scrollIntoView({block:'start'});
   const session=params.get('session_id');
-  for(let check=0;check<12;check++){
-   status.textContent=siteText("Checking your payment and reservation…","Verificando tu pago y tu reserva…");
-   try{
-    const r=await fetch(API+'/api/stripe-booking-status?session_id='+encodeURIComponent(session),{signal:AbortSignal.timeout(5000)});
-    const result=await r.json();
-    if(result.status==='recorded'){
-     try{sessionStorage.removeItem(stripeDraftKey);}catch{}
-     status.textContent=siteText( "Payment received. Ride request recorded: ","Pago recibido. Solicitud registrada: ")+result.reference;
-     return;
-    }
-   }catch{}
-   await new Promise(resolve=>setTimeout(resolve,2500));
+  let paid=false, recoveryAttempted=false;
+  function display(result){
+   paid=paid||result.paid===true;
+   if(result.status==='recorded'){
+    try{sessionStorage.removeItem(stripeDraftKey);}catch{}
+    message.textContent=siteText("Payment received. Ride request recorded: ","Pago recibido. Solicitud registrada: ")+result.reference;
+    return true;
+   }
+   if(result.status==='not_booked'){
+    message.textContent=siteText("This payment is not linked to a ride. Contact us and do not pay again.","Este pago no está vinculado a un viaje. Comunícate con nosotros y no vuelvas a pagar.");
+    return true;
+   }
+   if(result.status==='expired'){
+    message.textContent=siteText("This payment session expired. If your card shows a charge, call us before trying again.","La sesión de pago venció. Si ves un cargo en tu tarjeta, llámanos antes de volver a intentarlo.");
+    return true;
+   }
+   return false;
   }
-  status.textContent=siteText("Your payment or booking is still being verified. Check your email or call 617-518-8281 before paying again.","Tu pago o reserva sigue en verificación. Revisa tu correo o llama al 617-518-8281 antes de volver a pagar.");
+  if(/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(session||'')){
+   for(let check=0;check<9;check++){
+    message.textContent=paid?siteText("Payment received. We are still recording your ride request. Do not pay again.","Pago recibido. Seguimos registrando tu solicitud. No vuelvas a pagar."):
+     siteText("Checking your payment and reservation. Do not pay again.","Verificando tu pago y tu reserva. No vuelvas a pagar.");
+    try{
+     if(check>0&&paid&&!recoveryAttempted){
+      recoveryAttempted=true;
+      const recovery=await fetch(API+'/api/stripe-booking-reconcile',{
+       method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(16000),body:JSON.stringify({sessionId:session})
+      });
+      if(recovery.ok&&display(await recovery.json()))return;
+     }
+     const r=await fetch(API+'/api/stripe-booking-status?session_id='+encodeURIComponent(session),{signal:AbortSignal.timeout(5000)});
+     if(r.ok&&display(await r.json()))return;
+    }catch{}
+    await new Promise(resolve=>setTimeout(resolve,2500));
+   }
+  }
+  message.textContent=paid?
+   siteText("We received your payment, but your reservation is not yet verified. Call us and do not pay again.","Recibimos tu pago, pero tu reserva aún no se ha verificado. Llámanos y no vuelvas a pagar."):
+   siteText("We could not verify your payment or reservation. Call us before paying again.","No pudimos verificar tu pago ni tu reserva. Llámanos antes de volver a pagar.");
   return;
  }
  let draft;

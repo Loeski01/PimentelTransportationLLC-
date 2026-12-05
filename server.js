@@ -31,7 +31,8 @@ const registerStripeBookingRoutes=stripe&&stripeBookingSecret
  ? require("./booking/stripe-booking").registerStripeBooking({
   app,express,stripe,secret:stripeBookingSecret,site:SITE+BASE_PATH+"/",
   prepare:preparePaidBooking,forward:forwardPaidBooking,notify:notifyPaidBooking,
-  checkoutEnabled:process.env.STRIPE_BOOKING_CHECKOUT_ENABLED==='true'
+  checkoutEnabled:process.env.STRIPE_BOOKING_CHECKOUT_ENABLED==='true',
+  ignoredSessionId:process.env.STRIPE_BOOKING_IGNORED_SESSION_ID
  })
  : null;
 app.use(express.json({limit:"10kb"}));

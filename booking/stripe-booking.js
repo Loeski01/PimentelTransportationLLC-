@@ -2,7 +2,7 @@
 
 const {createHash,createHmac,createCipheriv,createDecipheriv}=require('node:crypto');
 
-function registerStripeBooking({app,express,stripe,secret,site,prepare,forward,notify,checkoutEnabled=false}){
+function registerStripeBooking({app,express,stripe,secret,site,prepare,forward,notify,checkoutEnabled=false,ignoredSessionId}){
  const ready=Boolean(stripe&&secret);
  const key=ready?createHmac('sha256',secret).update('booking-payload-v1').digest():null;
  function encodeBooking(booking,attempt){
@@ -22,28 +22,65 @@ function registerStripeBooking({app,express,stripe,secret,site,prepare,forward,n
  }
  const referenceFor=id=>'PT-S-'+createHash('sha256').update(id).digest('hex').slice(0,24).toUpperCase();
 
- // Stripe requires the unmodified body for signature verification.
+ const validSession=id=>typeof id==='string'&&/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(id);
+ const isIgnored=id=>Boolean(ignoredSessionId)&&id===ignoredSessionId;
+ const inFlight=new Map();
+ const recentReturnRequests=new Map();
+
+ function summarize(session){
+  if(session?.metadata?.flow!=='website_booking')return {status:'unknown'};
+  if(isIgnored(session.id))return {status:'not_booked',paid:session.payment_status==='paid'};
+  if(session.metadata.recorded==='yes')return {status:'recorded',paid:true,reference:referenceFor(session.id)};
+  return {status:session.status==='expired'?'expired':'pending',paid:session.payment_status==='paid'};
+ }
+
+ async function recordPaidSession(id,source){
+  if(isIgnored(id))return {status:'not_booked',paid:true};
+  if(inFlight.has(id))return inFlight.get(id);
+  if(inFlight.size>=80)throw Error('Busy');
+  let stage='stripe_lookup';
+  const task=(async()=>{
+   try {
+    const session=await stripe.checkout.sessions.retrieve(id);
+    const result=summarize(session);
+    if(result.status!=='pending'||!result.paid)return result;
+    if(source==='return'&&session.metadata.return_reconcile!=='yes')return result;
+    stage='booking_payload';
+    const {service, ...booking}=decodeBooking(session.metadata);
+    if(session.id!==id||session.currency!=='usd'||session.amount_total!==booking.fareCents+booking.tipCents)
+     throw Error('Payment total or session mismatch');
+    booking.reference=referenceFor(session.id);
+    stage='dispatch';
+    await forward(service,booking);
+    stage='email';
+    await notify(booking.reference,booking,session.amount_total);
+    stage='stripe_recorded_marker';
+    await stripe.checkout.sessions.update(session.id,{metadata:{recorded:'yes'}});
+    return {status:'recorded',paid:true,reference:booking.reference};
+   } catch(error){
+    console.warn('Stripe booking processing failed',source,stage,error.name);
+    throw error;
+   }
+  })();
+  inFlight.set(id,task);
+  try{return await task;}finally{inFlight.delete(id);}
+ }
+
+ // Accept signed Stripe events with the unmodified body. Never log card or booking data.
  app.post('/api/stripe-booking-webhook',express.raw({type:'application/json'}),async(req,res)=>{
   if(!ready)return res.sendStatus(503);
   let event;
   try{event=stripe.webhooks.constructEvent(req.body,req.headers['stripe-signature'],secret);}
-  catch{return res.sendStatus(400);}
-  if(!['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(event.type))return res.sendStatus(200);
-  try{
-   const session=await stripe.checkout.sessions.retrieve(event.data.object.id);
-   const metadata=session.metadata||{};
-   if(metadata.flow!=='website_booking'||session.payment_status!=='paid'||metadata.recorded==='yes')return res.sendStatus(200);
-   const {service, ...booking}=decodeBooking(metadata);
-   if(session.currency!=='usd'||session.amount_total!==booking.fareCents+booking.tipCents)throw Error('Payment total mismatch');
-   booking.reference=referenceFor(session.id);
-   await forward(service,booking);
-   await notify(booking.reference,booking,session.amount_total);
-   await stripe.checkout.sessions.update(session.id,{metadata:{recorded:'yes'}});
-   res.sendStatus(200);
-  }catch(error){
-   console.error('Paid booking delivery failed:',error.name);
-   res.sendStatus(503);
+  catch{
+   if(req.headers['stripe-signature'])console.warn('Stripe booking webhook signature rejected');
+   return res.sendStatus(400);
   }
+  if(!['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(event.type))return res.sendStatus(200);
+  const id=event.data?.object?.id;
+  if(!validSession(id))return res.sendStatus(400);
+  if(isIgnored(id)){console.info('Stripe booking webhook accepted excluded test');return res.sendStatus(200);}
+  try{await recordPaidSession(id,'webhook');return res.sendStatus(200);}
+  catch{return res.sendStatus(503);}
  });
 
  return function registerBookingRoutes(){
@@ -58,14 +95,14 @@ function registerStripeBooking({app,express,stripe,secret,site,prepare,forward,n
     const {service,booking}=await prepare(req.body);
     const encoded=encodeBooking({service,...booking},req.body.attempt);
     const chunks=encoded.match(/.{1,450}/g);
-    const metadata={flow:'website_booking'};
+    const metadata={flow:'website_booking',return_reconcile:'yes'};
     chunks.forEach((chunk,index)=>{metadata['booking_'+index]=chunk;});
     const line=(name,amount)=>({price_data:{currency:'usd',unit_amount:amount,product_data:{name}},quantity:1});
     const items=[line('Pimentel Transportation – '+{transfer:'One-way ride',round_trip:'Round trip',hourly:'Hourly chauffeur'}[service],booking.fareCents)];
     if(booking.tipCents)items.push(line('Optional driver gratuity',booking.tipCents));
     const session=await stripe.checkout.sessions.create({
      mode:'payment',excluded_payment_method_types:['paypal'],customer_email:booking.email,line_items:items,metadata,
-      success_url:site+'?stripe_booking=return&session_id={CHECKOUT_SESSION_ID}#bookingStatus',
+      success_url:site+'?stripe_booking=return&session_id={CHECKOUT_SESSION_ID}#paymentReturn',
      cancel_url:site+'?stripe_booking=cancelled#bookingStatus'
     },{idempotencyKey:'website-booking-'+req.body.attempt});
     if(session.status!=='open'||!session.url)
@@ -87,15 +124,32 @@ function registerStripeBooking({app,express,stripe,secret,site,prepare,forward,n
     res.json({cancelled:true});
    }catch{res.sendStatus(503);}
   });
+  app.post('/api/stripe-booking-reconcile',async(req,res)=>{
+   res.setHeader('Cache-Control','no-store');
+   const id=req.body?.sessionId;
+   if(!ready||!validSession(id))return res.sendStatus(404);
+   if(isIgnored(id))return res.json({status:'not_booked',paid:true});
+   const now=Date.now();
+   for(const [key,until] of recentReturnRequests)if(until<=now)recentReturnRequests.delete(key);
+   const ip=req.ip||'unknown', key=ip+' '+id, ipKey='ip '+ip;
+   if(recentReturnRequests.has(key)||recentReturnRequests.has(ipKey)||recentReturnRequests.size>=3000)return res.sendStatus(429);
+   recentReturnRequests.set(key,now+8000);
+   recentReturnRequests.set(ipKey,now+1000);
+   try{
+    const result=await recordPaidSession(id,'return');
+    if(result.status==='unknown')return res.sendStatus(404);
+    res.json(result);
+   }catch{return res.sendStatus(503);}
+  });
   app.get('/api/stripe-booking-status',async(req,res)=>{
    res.setHeader('Cache-Control','no-store');
-   if(!ready||!/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(req.query.session_id||''))return res.sendStatus(404);
+   if(!ready||!validSession(req.query.session_id))return res.sendStatus(404);
    try{
     const session=await stripe.checkout.sessions.retrieve(req.query.session_id);
-    if(session.metadata?.flow!=='website_booking')return res.sendStatus(404);
-    const status=session.metadata.recorded==='yes'?'recorded':session.status==='expired'?'expired':'pending';
-    res.json({status,...(status==='recorded'?{reference:referenceFor(session.id)}:{})});
-   }catch{res.sendStatus(503);}
+    const result=summarize(session);
+    if(result.status==='unknown')return res.sendStatus(404);
+    res.json(result);
+   }catch{return res.sendStatus(503);}
   });
  };
 }
