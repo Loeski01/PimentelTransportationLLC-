@@ -928,8 +928,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
   el('quoteStatus').textContent='';el('bookingStatus').textContent='';
   const round=type.value==='round_trip';
   el('bookingTransferDetails').hidden=true;
-  laterOption.disabled=hourly||round;
-  if(laterOption.disabled&&el('pago').value==='later')el('pago').value=stripeBookingAvailable?'now':'coordinate';
+  laterOption.disabled=false;
   el('roundTripSchedule').hidden=!round;
   for(const id of ['returnDate','returnTime']){el(id).disabled=!round;el(id).required=round;}
   el('tipFields').hidden=false;
