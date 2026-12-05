@@ -452,6 +452,7 @@ const params=new URLSearchParams(location.search);
 const sourceVehicle = ['vehicle-1','vehicle-2','ipad-backup'].includes(params.get('vehicle')) ? params.get('vehicle') : undefined;
 const sourceLabel = ({'vehicle-1':'Vehículo 1 · Suburban','vehicle-2':'Vehículo 2','ipad-backup':'iPad de respaldo'})[sourceVehicle];
 let stripeBookingAvailable=false;
+let bookingPaymentPreferences=false;
 const stripeDraftKey='pimentel-stripe-booking-draft';
 const stripeOption=el('pago').querySelector('[value="now"]');
 const laterOption=el('pago').querySelector('[value="later"]');
@@ -555,12 +556,14 @@ async function restoreStripeBooking(){
  }
  try{
   const response=await fetch(API+'/api/stripe-booking-availability',{signal:AbortSignal.timeout(65000)});
-  stripeBookingAvailable=response.ok&&(await response.json()).available===true&&!sharedScreen;
+  const availability=response.ok?await response.json():{};
+  bookingPaymentPreferences=availability.bookingPaymentPreferences===true;
+  stripeBookingAvailable=availability.available===true&&!sharedScreen;
   if(stripeBookingAvailable){
    stripeOption.disabled=false;
    if(draft||el('pago').value==='coordinate')el('pago').value='now';
-   el('pago').dispatchEvent(new Event('change'));
   }
+  el('pago').dispatchEvent(new Event('change'));
  }catch{}
 }
 window.addEventListener('DOMContentLoaded',restoreStripeBooking);
@@ -710,6 +713,9 @@ function setManualQuoteButton(required){
   stripe?siteText("CONTINUE TO STRIPE", "CONTINUAR A STRIPE"):siteText("SEND REQUEST", "ENVIAR SOLICITUD");
 }
 function syncPaymentDisplay(){
+ laterOption.disabled=tripType.value!=='transfer'&&!bookingPaymentPreferences;
+ if(laterOption.disabled&&el('pago').value==='later')el('pago').value=stripeBookingAvailable?'now':'coordinate';
+ el('tipFields').hidden=tripType.value==='round_trip'&&el('pago').value!=='now'&&!bookingPaymentPreferences;
  const transfer=el('pago').value==='coordinate';
  el('bookingTransfer').hidden=!transfer;
  if(!transfer)el('bookingTransferDetails').hidden=true;
@@ -952,10 +958,8 @@ el('unifiedForm').addEventListener('submit',async event=>{
   el('quoteStatus').textContent='';el('bookingStatus').textContent='';
   const round=type.value==='round_trip';
   el('bookingTransferDetails').hidden=true;
-  laterOption.disabled=false;
   el('roundTripSchedule').hidden=!round;
   for(const id of ['returnDate','returnTime']){el(id).disabled=!round;el(id).required=round;}
-  el('tipFields').hidden=false;
   el('bookingDetailFields').hidden=round;
   const dateContainer=el(round?'outboundSchedule':'standardSchedule');
   if(el('pickupSchedule').parentElement!==dateContainer)dateContainer.append(el('pickupSchedule'));

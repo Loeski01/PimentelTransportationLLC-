@@ -34,7 +34,7 @@ app.use(express.json({limit:"10kb"}));
 if(registerStripeBookingRoutes)registerStripeBookingRoutes();
 else app.get("/api/stripe-booking-availability",(req,res)=>{
  res.setHeader("Cache-Control","no-store");
- res.json({available:false});
+ res.json({available:false,bookingPaymentPreferences:true});
 });
 
 app.get("/", (req, res) => {
