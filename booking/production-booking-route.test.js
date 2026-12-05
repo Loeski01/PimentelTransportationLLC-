@@ -54,7 +54,7 @@ test('Logan radius excludes local one-way bookings in both directions',async()=>
   ['Boston',street,[near,streetLocation],8000],
   [street,'Woburn',[streetLocation,far],8100],
   ['11 Harborside Dr, Boston, MA, 02128','Boston',[near,near],7200],
-  ['Logan Street, Boston','Boston',[near,near],8100]
+  ['Logan Street, Boston','Boston',[near,near],7200]
  ];
  for(const [from,to,locations,expectedFareCents] of cases){
   const h=route({promotion:true,locations});

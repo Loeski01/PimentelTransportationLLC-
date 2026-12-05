@@ -222,7 +222,7 @@ function sendError(res, error) {
 
 function airportPickup(address, location) {
   const value = (address + " " + location.display_name).toLowerCase();
-  return /\b(logan|airport|aeropuerto|bos international|boston logan|manchester.boston regional|boston airport|tf green|t\. ?f\. ?green|bradley international|pvd airport)\b/i.test(value);
+  return /\b(airport|aeropuerto|bos international|manchester.boston regional|boston airport|tf green|t\. ?f\. ?green|bradley international|pvd airport)\b/i.test(value);
 }
 
 // FAA Logan airport reference point, used for the promotion's straight-line radius.
@@ -353,10 +353,11 @@ async function calculateRoundTrip(body) {
   const outbound = await calculateFare(from.trim(), to.trim(), tier);
   const inbound = await calculateFare(to.trim(), from.trim(), tier);
   const airportExtrasCents = outbound.amount - outbound.transportOnlyCents + inbound.amount - inbound.transportOnlyCents;
-  const totals = roundTripTotals(outbound.transportOnlyCents, inbound.transportOnlyCents, airportExtrasCents);
+  const discountPercent = outbound.loganLocalTransfer || inbound.loganLocalTransfer ? 0 : 10;
+  const totals = roundTripTotals(outbound.transportOnlyCents, inbound.transportOnlyCents, airportExtrasCents, discountPercent);
   return { tripType: "round_trip", tier, from: from.trim(), to: to.trim(),
     date, time, returnDate, returnTime, outbound, inbound, ...totals,
-    discountPercent: 10, currency: "usd" };
+    discountPercent, currency: "usd" };
 }
 
 // Round-trip preview only: does not create bookings, dispatch trips or charge cards.
