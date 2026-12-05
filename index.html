@@ -89,7 +89,7 @@ a.contacto{color:#d4af37}
 #installGuide button:focus-visible,#installPimentel:focus-visible{outline:3px solid white;outline-offset:4px}
 
 [hidden]{display:none!important}
-#calcular{display:none!important}
+#calcular[hidden]{display:none!important}
 
 #unifiedForm [hidden]{display:none!important}
 #grandTotal:not(:empty),#hourlyTotal:not(:empty){background:#101010;border:2px solid #d4af37;border-radius:12px;padding:20px 12px;text-align:center;line-height:1.4}
@@ -687,7 +687,7 @@ function tipData(){
 }
 function updateTotals(){
  el('customTipBox').hidden=el('tip').value!=='custom';
- if(!quote||quote.service==='round_trip'){el('grandTotal').textContent='';return;}
+ if(!quote){el('grandTotal').textContent='';return;}
  try{
   const tip=tipData();
   const amount=tip.tipPercent?Math.round(quote.amount*tip.tipPercent/100):tip.tipCents;
@@ -726,18 +726,19 @@ el('calcular').addEventListener('click',async()=>{
   if(round){
    const fields=['subtotalCents','extrasCents','discountCents','totalCents'];
    if(!fields.every(key=>Number.isSafeInteger(data[key])&&data[key]>=0)||
-      data.discountCents!==Math.round(data.subtotalCents/10)||
+      ![0,10].includes(data.discountPercent)||data.discountCents!==Math.round(data.subtotalCents*(data.discountPercent/100))||
       data.totalCents!==data.subtotalCents+data.extrasCents-data.discountCents)throw Error('Invalid round-trip fare');
    quote={from,to,tier,service,timingKey,timing,amount:data.totalCents,bookingAvailable:data.bookingAvailable===true};
    el('quoteTotal').textContent=money(quote.amount);
    el('quotePromotion').hidden=false;
-   el('quotePromotion').textContent=promotionText(data.subtotalCents+data.extrasCents,data.discountCents);
+   el('quotePromotion').textContent=data.discountPercent===0?siteText("The 10% discount does not apply to Logan trips within 6 miles.", "El 10% no aplica a viajes de Logan dentro de 6 millas."):promotionText(data.subtotalCents+data.extrasCents,data.discountCents);
    el('quoteDetails').textContent=data.extrasCents?siteText("Includes airport fees: ","Incluye cargos de aeropuerto: ")+money(data.extrasCents):'';
    el('quoteResult').hidden=false;
    roundTripHelp(!quote.bookingAvailable);
    el('quoteStatus').textContent=quote.bookingAvailable?
-    siteText("Fare calculated for both rides. No payment at submission.","Tarifa calculada para ambos trayectos. Sin cobro al enviar."):
+    siteText("Fare calculated for both rides. Choose how to pay below.","Tarifa calculada para ambos trayectos. Elige cómo pagar abajo."):
     siteText("Estimate only. Online round-trip requests are unavailable. Please call 617-518-8281.","Solo estimado. Las solicitudes en línea de ida y vuelta no están disponibles. Llama al 617-518-8281.");
+   updateTotals();
    return;
   }
   if(!Number.isSafeInteger(data.amount)||data.amount<0||!Number.isFinite(data.miles)||!Number.isFinite(data.minutes))throw new Error(siteText("Unable to verify the fare.", "No se pudo verificar la tarifa."));
@@ -934,7 +935,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
   el('bookingDetailFields').hidden=round;
   const dateContainer=el(round?'outboundSchedule':'standardSchedule');
   if(el('pickupSchedule').parentElement!==dateContainer)dateContainer.append(el('pickupSchedule'));
-  el('calcular').hidden=!round;
+  el('calcular').hidden=hourly;
   el('submitBooking').textContent=siteText("SEND REQUEST", "ENVIAR SOLICITUD");
   el('envios').style.display='none';if(hourly)loadHourlyPromotion();
  }
