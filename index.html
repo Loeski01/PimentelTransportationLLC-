@@ -590,7 +590,7 @@ async function sendRoundTripRequest(){
  try{
   const response=await fetch(API+'/api/round-trip-request',{method:'POST',headers:{'Content-Type':'application/json'},
    signal:AbortSignal.timeout(65000),body:JSON.stringify({from:current.from,to:current.to,tier:current.tier,...current.timing,
-   name:v('nombre'),email:v('email'),phone:v('telefono'),passengers:v('pasajeros'),expectedFareCents:current.amount,sourceVehicle,...tip})});
+   name:v('nombre'),email:v('email'),phone:v('telefono'),passengers:v('pasajeros'),expectedFareCents:current.amount,payment:v('pago'),sourceVehicle,...tip})});
   const data=await response.json();
   if(response.status===409&&data.code==='FARE_CHANGED'){
    quote=null;el('quoteResult').hidden=true;el('calcular').click();
@@ -967,7 +967,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
     method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
     body:JSON.stringify({name:v('nombre'),email:v('email'),phone:v('telefono'),
      from:v('origen'),itinerary:v('destino'),date:v('fecha'),time:v('hora'),
-     passengers:v('pasajeros'),details:v('detalles'),tier:selectedTier(),hours:hoursValue,expectedFareCents,sourceVehicle,...tip})
+     passengers:v('pasajeros'),details:v('detalles'),tier:selectedTier(),hours:hoursValue,expectedFareCents,payment:v('pago'),sourceVehicle,...tip})
    });
    const data=await response.json();
    if(response.status===409&&data.code==='FARE_CHANGED'){
