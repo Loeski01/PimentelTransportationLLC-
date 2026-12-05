@@ -52,7 +52,7 @@ if (fleetGalleries.length && typeof HTMLDialogElement !== 'undefined' &&
 
   for (const gallery of fleetGalleries) {
     const links = Array.from(gallery.querySelectorAll('figure > a'));
-    gallery.classList.add('fleet-gallery-preview');
+    gallery.classList.add('is-gallery-enhanced');
     for (const [index, link] of links.entries()) {
       link.setAttribute('aria-haspopup', 'dialog');
       link.addEventListener('click', event => {

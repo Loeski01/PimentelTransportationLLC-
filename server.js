@@ -222,7 +222,7 @@ function sendError(res, error) {
 
 function airportPickup(address, location) {
   const value = (address + " " + location.display_name).toLowerCase();
-  return /\b(logan|airport|aeropuerto|bos international|boston logan|manchester.boston regional|boston airport|tf green|t\. ?f\. ?green|bradley international|pvd airport)\b/i.test(value);
+  return /\b(airport|aeropuerto|bos international|manchester.boston regional|boston airport|tf green|t\. ?f\. ?green|bradley international|pvd airport)\b/i.test(value);
 }
 
 // FAA Logan airport reference point, used for the promotion's straight-line radius.
@@ -353,10 +353,11 @@ async function calculateRoundTrip(body) {
   const outbound = await calculateFare(from.trim(), to.trim(), tier);
   const inbound = await calculateFare(to.trim(), from.trim(), tier);
   const airportExtrasCents = outbound.amount - outbound.transportOnlyCents + inbound.amount - inbound.transportOnlyCents;
-  const totals = roundTripTotals(outbound.transportOnlyCents, inbound.transportOnlyCents, airportExtrasCents);
+  const discountPercent = outbound.loganLocalTransfer || inbound.loganLocalTransfer ? 0 : 10;
+  const totals = roundTripTotals(outbound.transportOnlyCents, inbound.transportOnlyCents, airportExtrasCents, discountPercent);
   return { tripType: "round_trip", tier, from: from.trim(), to: to.trim(),
     date, time, returnDate, returnTime, outbound, inbound, ...totals,
-    discountPercent: 10, currency: "usd" };
+    discountPercent, currency: "usd" };
 }
 
 // Round-trip preview only: does not create bookings, dispatch trips or charge cards.
@@ -445,17 +446,23 @@ if (roundTripTest || roundTripProduction) {
       if (stored?.stored !== true || stored.reference !== reference || stored.status !== "pending") {
         throw new Error("Invalid test intake acknowledgement");
       }
-      if (roundTripProduction && sourceLabel && mailReady) {
-        try {
-          await sendBookingEmail({
-            to: notificationEmail, replyTo: email,
-            subject: "["+sourceLabel+"] Nueva solicitud de ida y vuelta "+reference,
-            text: ["Origen: "+sourceLabel,"Pasajero: "+name,"Ida: "+from+" → "+to+" · "+date+" "+time,
-              "Regreso: "+returnDate+" "+returnTime,"Pendiente de aprobación."].join("\n")
-          });
-        } catch { console.error("Round-trip admin notification failed after dispatch persistence"); }
+      let customerNoticeSent=false,adminNoticeSent=false;
+      if (roundTripProduction && mailReady) {
+        const summary=[reference, ...(sourceLabel ? ["Origen: "+sourceLabel] : []),
+          "Passenger / Pasajero: "+name, "Outbound / Ida: "+from+" → "+to+" · "+date+" "+time,
+          "Return / Regreso: "+to+" → "+from+" · "+returnDate+" "+returnTime,
+          "Fare / Tarifa: $"+(booking.fareCents/100).toFixed(2), "Tip / Propina: $"+(booking.tipCents/100).toFixed(2),
+          "Total: $"+((booking.fareCents+booking.tipCents)/100).toFixed(2),
+          payment==="later" ? "Pay after trip / Pagar al finalizar." : "Zelle or Venmo / Zelle o Venmo.",
+          "Request received; pending approval. No payment collected. / Solicitud recibida; pendiente de aprobación. Sin cobro."].join("\n");
+        const notices=await Promise.allSettled([
+          sendBookingEmail({to:email,replyTo:notificationEmail,subject:"Request received / Solicitud recibida - "+reference,text:summary,idempotencyKey:reference+"-receipt"}),
+          sendBookingEmail({to:notificationEmail,replyTo:email,subject:(sourceLabel?"["+sourceLabel+"] ":"")+"Round-trip request / Solicitud ida y vuelta - "+reference,text:summary,idempotencyKey:reference+"-admin"})
+        ]);
+        [customerNoticeSent,adminNoticeSent]=notices.map(result=>result.status==="fulfilled");
+        if(!customerNoticeSent||!adminNoticeSent)console.error("Round-trip notice failed after durable dispatch intake");
       }
-      return res.status(201).json({ reference, status: "pending", fareCents: quote.totalCents, tipCents: booking.tipCents, totalCents: quote.totalCents+booking.tipCents });
+      return res.status(201).json({reference,status:"pending",fareCents:booking.fareCents,tipCents:booking.tipCents,totalCents:booking.fareCents+booking.tipCents,customerNoticeSent,adminNoticeSent});
     } catch (error) {
       if (error instanceof QuoteError) return sendError(res, error);
       return res.status(502).json({ code: "INTAKE_UNVERIFIED", error: "Booking receipt could not be verified." });
@@ -605,8 +612,8 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
   return res.status(400).json({error:"Invalid hourly duration, tier or tip."});
  }
  if(!name||!phone||!emailPattern.test(email)||!from||!/^\d{4}-\d{2}-\d{2}$/.test(date)||
-    !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!/^\d{1,2}$/.test(passengers)||
-    Number(passengers)<1||Number(passengers)>30)
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||
+    (passengers!=="6 or more / 6 o más"&&(!/^\d{1,2}$/.test(passengers)||Number(passengers)<1||Number(passengers)>30)))
    return res.status(400).json({error:"Invalid hourly booking contact or schedule."});
  const ip=req.ip||"unknown",last=bookingThrottle.get(ip)||0;
  if(Date.now()-last<60000)return res.status(429).json({error:"Wait one minute before submitting another request."});
@@ -631,6 +638,7 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
    "Hours: "+pricing.hours,"Itinerary: "+destination,"Tier: "+tier,"Passengers: "+passengers,
    "Fare: $"+(pricing.fareCents/100).toFixed(2),"Tip: $"+(pricing.tipCents/100).toFixed(2),
    "Total: $"+(pricing.totalCents/100).toFixed(2),"Details: "+details,
+   payment==="later"?"Pay after trip / Pagar al finalizar.":"Zelle or Venmo / Zelle o Venmo.",
    "PENDING APPROVAL / PENDIENTE DE APROBACIÓN — NO PAYMENT COLLECTED"].join("\n");
  let adminNoticeSent=false,customerNoticeSent=false;
  try{await sendBookingEmail({to:notificationEmail,replyTo:email,subject:(sourceLabel ? "["+sourceLabel+"] " : "")+"Hourly booking request "+reference,text:sourceLabel ? "Origen: "+sourceLabel+"\n"+summary : summary});adminNoticeSent=true;}
@@ -638,7 +646,7 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  try{await sendBookingEmail({to:email,replyTo:notificationEmail,subject:"Request received / Solicitud recibida - "+reference,
    text:"Your hourly service request is received but NOT confirmed until approved. / Solicitud recibida, NO confirmada hasta aprobación.\n\n"+summary});customerNoticeSent=true;}
  catch(e){console.error("Hourly customer notification failed:",e.message);}
- res.status(201).json({received:true,reference,status:"pending",adminNoticeSent,customerNoticeSent});
+ res.status(201).json({received:true,reference,status:"pending",fareCents:pricing.fareCents,tipCents:pricing.tipCents,totalCents:pricing.totalCents,adminNoticeSent,customerNoticeSent});
 });
 
 const bookingThrottle = new Map();
@@ -703,7 +711,7 @@ async function forwardPaidBooking(service,booking){
 
 async function notifyPaidBooking(reference,booking,total){
  const subject="Paid booking / Reserva pagada — "+reference;
- const text=["Your ride is booked and paid. / Tu viaje está reservado y pagado.",reference,
+ const text=["Payment received and your ride request is on file. / Recibimos el pago y registramos tu solicitud de viaje.",reference,
   booking.name,booking.from+" → "+booking.to,booking.date+" "+booking.time,
   ...(booking.returnDate?["Return / Regreso: "+booking.returnDate+" "+booking.returnTime]:[]),
   "Total paid / Total pagado: $"+(total/100).toFixed(2),booking.details].join("\n");

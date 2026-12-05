@@ -73,7 +73,7 @@ document.documentElement.lang = siteLanguage;
 </header>
 <section class="panel">
 <label for="tripType"><span data-es="Tipo de viaje">Trip type</span></label>
-<select id="tripType"><option value="one_way">One Way</option><option value="round_trip">Round Trip — Save 10%</option></select>
+<select id="tripType"><option value="one_way">One Way</option><option value="round_trip">Round Trip</option></select>
 <div id="roundTripSchedule" hidden>
 <div>
 <label for="outboundDate"><span data-es="Fecha de salida">Departure date</span></label>
@@ -91,7 +91,7 @@ document.documentElement.lang = siteLanguage;
 <label for="returnTime"><span data-es="Hora de regreso">Return time</span></label>
 <input id="returnTime" type="time">
 </div>
-<p class="hint"><span data-es="Ahorra 10% solo en las tarifas de transporte. No incluye propinas ni cargos adicionales.">Save 10% on transportation fares only. Tips and additional charges are excluded.</span></p>
+<p class="hint"><span data-es="El 10% aplica a las tarifas de transporte elegibles, excepto viajes de Logan dentro de 6 millas. No incluye propinas ni cargos adicionales.">Save 10% on eligible transportation fares, excluding Logan trips within 6 miles. Tips and additional charges are not discounted.</span></p>
 </div>
 <label for="from"><span data-es="Dirección de recogida">Pickup</span></label>
 <input id="from" placeholder="e.g., Boston Logan Airport, MA" autocomplete="street-address" data-es-placeholder="Ej.: Boston Logan Airport, MA">
@@ -400,7 +400,7 @@ document.addEventListener('DOMContentLoaded', () => {
         node.setAttribute(attr, node.getAttribute('data-es-' + attr));
       }
     }
-    const labels = new Map([["GPS Fare Calculator | Pimentel Transportation LLC", "Calculadora GPS | Pimentel Transportation LLC"], ["One Way", "Solo ida"], ["Round Trip — Save 10%", "Ida y vuelta — Ahorra 10%"], ["No tip", "Sin propina"], ["Custom amount", "Otro monto"], ["Ride + selected tip", "Viaje + propina elegida"], ["Tip only: ride already paid", "Solo propina: el viaje ya está pagado"]]);
+    const labels = new Map([["GPS Fare Calculator | Pimentel Transportation LLC", "Calculadora GPS | Pimentel Transportation LLC"], ["One Way", "Solo ida"], ["Round Trip", "Ida y vuelta"], ["No tip", "Sin propina"], ["Custom amount", "Otro monto"], ["Ride + selected tip", "Viaje + propina elegida"], ["Tip only: ride already paid", "Solo propina: el viaje ya está pagado"]]);
     document.title = labels.get(document.title) || document.title;
     for (const option of document.querySelectorAll('option')) {
       const label = labels.get(option.textContent.trim());
