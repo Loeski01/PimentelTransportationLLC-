@@ -600,7 +600,7 @@ async function sendRoundTripRequest(){
   if(response.status!==201||data.status!=='pending'||typeof data.reference!=='string'||!data.reference)throw Error('Unverified receipt');
   status.textContent=siteText("Request received: ","Solicitud recibida: ")+data.reference+
    siteText(". Pending approval. No payment collected.",". Pendiente de aprobación. Sin cobro.");
-  showBookingTransfer(data.reference,data.totalCents??data.fareCents??current.amount,'round_trip');
+  if(el('pago').value==='coordinate')showBookingTransfer(data.reference,data.totalCents??data.fareCents??current.amount,'round_trip');
   received=true;
   notifySharedScreen();
  }catch{
@@ -982,7 +982,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
    el('bookingStatus').textContent=siteText("Request received: ", "Solicitud recibida: ")+data.reference+
     siteText(". Pending company approval. No payment collected.", ". Pendiente de aprobación. Sin cobro.");
    const tipCents=tip.tipPercent?Math.round(expectedFareCents*tip.tipPercent/100):tip.tipCents;
-   showBookingTransfer(data.reference,expectedFareCents+tipCents,'hourly');
+   if(el('pago').value==='coordinate')showBookingTransfer(data.reference,expectedFareCents+tipCents,'hourly');
   }catch(e){
    el('bookingStatus').textContent=e.name==='AbortError'?
     siteText("Delivery unverified. Contact the company before retrying.", "Entrega no verificada. Consulte antes de reenviar."):
