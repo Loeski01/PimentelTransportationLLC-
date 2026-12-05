@@ -399,7 +399,8 @@ if (roundTripTest || roundTripProduction) {
   app.post(roundTripTest ? "/api/test/round-trip-request" : "/api/round-trip-request", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const body = req.body || {};
-    const { name, phone, email, passengers, expectedFareCents, sourceVehicle } = body;
+    const { name, phone, email, passengers, expectedFareCents, sourceVehicle, payment = "coordinate" } = body;
+    if(!["later","coordinate"].includes(payment)) return res.status(400).json({error:"Invalid payment preference."});
     const {tipPercent=0,tipCents=0}=body;
     if(![0,10,15,20].includes(tipPercent)||!Number.isSafeInteger(tipCents)||tipCents<0||tipCents>100000||(tipPercent&&tipCents))return res.status(400).json({error:"Invalid gratuity."});
     const sourceLabel = vehicleLabel(sourceVehicle);
@@ -427,7 +428,7 @@ if (roundTripTest || roundTripProduction) {
       const reference = "PT-" + require("node:crypto").randomBytes(8).toString("hex").toUpperCase();
       const { from, to, date, time, returnDate, returnTime, tier } = quote;
       const booking = { reference, name, phone, email, passengers, from, to, date, time,
-        returnDate, returnTime, tier, fareCents: quote.totalCents, extrasCents: quote.extrasCents, tipCents: tipPercent ? Math.round(quote.totalCents*tipPercent/100) : tipCents, ...(sourceLabel ? {sourceVehicle} : {}) };
+        returnDate, returnTime, tier, payment, fareCents: quote.totalCents, extrasCents: quote.extrasCents, tipCents: tipPercent ? Math.round(quote.totalCents*tipPercent/100) : tipCents, ...(sourceLabel ? {sourceVehicle} : {}) };
       let stored;
       if (roundTripForward) {
         stored = await roundTripForward(booking);
@@ -580,6 +581,8 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  if(process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED!=="true"||!mailReady)
   return res.status(503).json({error:"Hourly booking reception is not available yet."});
  const b=req.body||{},cleanHourly=(v,max)=>typeof v==="string"?v.trim().slice(0,max):"";
+ const payment=b.payment===undefined?"coordinate":b.payment;
+ if(!["later","coordinate"].includes(payment)) return res.status(400).json({error:"Invalid payment preference."});
  const sourceLabel = vehicleLabel(b.sourceVehicle);
  if (b.sourceVehicle != null && !sourceLabel) return res.status(400).json({error:"Invalid booking source."});
  const name=cleanHourly(b.name,100),phone=cleanHourly(b.phone,40),email=cleanHourly(b.email,254);
@@ -613,13 +616,13 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  const metadata=["SERVICE TYPE: HOURLY / SERVICIO POR HORAS","HOURS / HORAS: "+pricing.hours,
    "RATE / TARIFA POR HORA: $"+(pricing.originalFareCents/pricing.hours/100).toFixed(2),
    "ITINERARY / ITINERARIO: "+(itinerary||"To be confirmed"),"NOT A ONE-WAY TRANSFER",
-   "CUSTOMER DETAILS: "+details].join("\n");
+   "PAYMENT PREFERENCE: "+payment,"CUSTOMER DETAILS: "+details].join("\n");
  try{
   const {createProductionDispatchSender}=require("./booking/production-dispatch-sender");
   const forward=createProductionDispatchSender({enabled:true,endpoint:process.env.BOOKING_DISPATCH_URL,
     promotedProductionHost:process.env.BOOKING_DISPATCH_PROMOTED_HOST,secret:process.env.BOOKING_SERVICE_SECRET});
   const ack=await forward({reference,name,phone,email,from,to:destination,date,time,passengers,
-    payment:"coordinate",tier,fareCents:pricing.fareCents,tipCents:pricing.tipCents,details:metadata,...(sourceLabel ? {sourceVehicle:b.sourceVehicle} : {})});
+    payment,tier,fareCents:pricing.fareCents,tipCents:pricing.tipCents,details:metadata,...(sourceLabel ? {sourceVehicle:b.sourceVehicle} : {})});
   if(!ack||ack.stored!==true||ack.reference!==reference)throw Error("Dispatch acknowledgement invalid");
  }catch(e){console.error("Hourly dispatch intake failed:",e.message);
    return res.status(503).json({error:"Hourly dispatch receipt not verified. Contact the company before retrying."});}
