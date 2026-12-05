@@ -1,5 +1,5 @@
-const cacheName = 'passenger-shell-v12';
-const shell = ['', 'screen.js?v=20261205large', 'screen.css?v=20261205large'].map(file => new URL(file, self.registration.scope).href);
+const cacheName = 'passenger-shell-v13';
+const shell = ['', 'screen.js?v=20261205center', 'screen.css?v=20261205center'].map(file => new URL(file, self.registration.scope).href);
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)).then(() => self.skipWaiting()));

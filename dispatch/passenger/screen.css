@@ -125,6 +125,14 @@ body.branded .idle-copy { max-width: min(65vw,900px) }
     min-height: 100vh; min-height: 100dvh; padding: clamp(14px,3vh,30px) clamp(20px,3.6vw,52px);
   }
   body.branded header { padding-bottom: 10px }
+  body.branded.suburban-one header {
+    display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  }
+  body.branded.suburban-one .suburban-wordmark { grid-column: 2 }
+  body.branded.suburban-one #language { grid-column: 3; justify-self: end }
+  body.branded.suburban-one #welcome .copy {
+    align-self: start; padding-top: clamp(4px,1.5vh,14px);
+  }
   body.branded #identity { font-size: clamp(22px,2.65vw,34px); font-weight: 750 }
   body.branded #welcome {
     display: grid; grid-template-columns: minmax(0,1fr) auto;
