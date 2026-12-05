@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test booking/hourly-pricing.test.js"
+    "test": "node --test booking/hourly-pricing.test.js booking/payment-preference.test.js"
   },
   "dependencies": {
     "express": "^4.21.2",
