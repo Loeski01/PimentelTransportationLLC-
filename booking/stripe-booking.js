@@ -49,7 +49,7 @@ function registerStripeBooking({app,express,stripe,secret,site,prepare,forward,n
  return function registerBookingRoutes(){
   app.get('/api/stripe-booking-availability',(req,res)=>{
    res.setHeader('Cache-Control','no-store');
-   res.json({available:ready&&checkoutEnabled,webhookConfigured:ready});
+   res.json({available:ready&&checkoutEnabled,webhookConfigured:ready,bookingPaymentPreferences:true});
   });
   app.post('/api/stripe-booking-checkout',async(req,res)=>{
    if(!ready||!checkoutEnabled)return res.sendStatus(503);

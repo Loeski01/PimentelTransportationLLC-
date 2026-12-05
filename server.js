@@ -34,7 +34,7 @@ app.use(express.json({limit:"10kb"}));
 if(registerStripeBookingRoutes)registerStripeBookingRoutes();
 else app.get("/api/stripe-booking-availability",(req,res)=>{
  res.setHeader("Cache-Control","no-store");
- res.json({available:false});
+ res.json({available:false,bookingPaymentPreferences:true});
 });
 
 app.get("/", (req, res) => {
@@ -400,7 +400,10 @@ if (roundTripTest || roundTripProduction) {
   app.post(roundTripTest ? "/api/test/round-trip-request" : "/api/round-trip-request", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const body = req.body || {};
-    const { name, phone, email, passengers, expectedFareCents, sourceVehicle } = body;
+    const { name, phone, email, passengers, expectedFareCents, sourceVehicle, payment = "coordinate" } = body;
+    if(!["later","coordinate"].includes(payment)) return res.status(400).json({error:"Invalid payment preference."});
+    const {tipPercent=0,tipCents=0}=body;
+    if(![0,10,15,20].includes(tipPercent)||!Number.isSafeInteger(tipCents)||tipCents<0||tipCents>100000||(tipPercent&&tipCents))return res.status(400).json({error:"Invalid gratuity."});
     const sourceLabel = vehicleLabel(sourceVehicle);
     if (sourceVehicle != null && !sourceLabel) return res.status(400).json({error:"Invalid booking source."});
     const validText = (value, maximum) =>
@@ -426,7 +429,7 @@ if (roundTripTest || roundTripProduction) {
       const reference = "PT-" + require("node:crypto").randomBytes(8).toString("hex").toUpperCase();
       const { from, to, date, time, returnDate, returnTime, tier } = quote;
       const booking = { reference, name, phone, email, passengers, from, to, date, time,
-        returnDate, returnTime, tier, fareCents: quote.totalCents, extrasCents: quote.extrasCents, tipCents: 0, ...(sourceLabel ? {sourceVehicle} : {}) };
+        returnDate, returnTime, tier, payment, fareCents: quote.totalCents, extrasCents: quote.extrasCents, tipCents: tipPercent ? Math.round(quote.totalCents*tipPercent/100) : tipCents, ...(sourceLabel ? {sourceVehicle} : {}) };
       let stored;
       if (roundTripForward) {
         stored = await roundTripForward(booking);
@@ -443,17 +446,23 @@ if (roundTripTest || roundTripProduction) {
       if (stored?.stored !== true || stored.reference !== reference || stored.status !== "pending") {
         throw new Error("Invalid test intake acknowledgement");
       }
-      if (roundTripProduction && sourceLabel && mailReady) {
-        try {
-          await sendBookingEmail({
-            to: notificationEmail, replyTo: email,
-            subject: "["+sourceLabel+"] Nueva solicitud de ida y vuelta "+reference,
-            text: ["Origen: "+sourceLabel,"Pasajero: "+name,"Ida: "+from+" → "+to+" · "+date+" "+time,
-              "Regreso: "+returnDate+" "+returnTime,"Pendiente de aprobación."].join("\n")
-          });
-        } catch { console.error("Round-trip admin notification failed after dispatch persistence"); }
+      let customerNoticeSent=false,adminNoticeSent=false;
+      if (roundTripProduction && mailReady) {
+        const summary=[reference, ...(sourceLabel ? ["Origen: "+sourceLabel] : []),
+          "Passenger / Pasajero: "+name, "Outbound / Ida: "+from+" → "+to+" · "+date+" "+time,
+          "Return / Regreso: "+to+" → "+from+" · "+returnDate+" "+returnTime,
+          "Fare / Tarifa: $"+(booking.fareCents/100).toFixed(2), "Tip / Propina: $"+(booking.tipCents/100).toFixed(2),
+          "Total: $"+((booking.fareCents+booking.tipCents)/100).toFixed(2),
+          payment==="later" ? "Pay after trip / Pagar al finalizar." : "Zelle or Venmo / Zelle o Venmo.",
+          "Request received; pending approval. No payment collected. / Solicitud recibida; pendiente de aprobación. Sin cobro."].join("\n");
+        const notices=await Promise.allSettled([
+          sendBookingEmail({to:email,replyTo:notificationEmail,subject:"Request received / Solicitud recibida - "+reference,text:summary,idempotencyKey:reference+"-receipt"}),
+          sendBookingEmail({to:notificationEmail,replyTo:email,subject:(sourceLabel?"["+sourceLabel+"] ":"")+"Round-trip request / Solicitud ida y vuelta - "+reference,text:summary,idempotencyKey:reference+"-admin"})
+        ]);
+        [customerNoticeSent,adminNoticeSent]=notices.map(result=>result.status==="fulfilled");
+        if(!customerNoticeSent||!adminNoticeSent)console.error("Round-trip notice failed after durable dispatch intake");
       }
-      return res.status(201).json({ reference, status: "pending", fareCents: quote.totalCents });
+      return res.status(201).json({reference,status:"pending",fareCents:booking.fareCents,tipCents:booking.tipCents,totalCents:booking.fareCents+booking.tipCents,customerNoticeSent,adminNoticeSent});
     } catch (error) {
       if (error instanceof QuoteError) return sendError(res, error);
       return res.status(502).json({ code: "INTAKE_UNVERIFIED", error: "Booking receipt could not be verified." });
@@ -579,6 +588,8 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  if(process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED!=="true"||!mailReady)
   return res.status(503).json({error:"Hourly booking reception is not available yet."});
  const b=req.body||{},cleanHourly=(v,max)=>typeof v==="string"?v.trim().slice(0,max):"";
+ const payment=b.payment===undefined?"coordinate":b.payment;
+ if(!["later","coordinate"].includes(payment)) return res.status(400).json({error:"Invalid payment preference."});
  const sourceLabel = vehicleLabel(b.sourceVehicle);
  if (b.sourceVehicle != null && !sourceLabel) return res.status(400).json({error:"Invalid booking source."});
  const name=cleanHourly(b.name,100),phone=cleanHourly(b.phone,40),email=cleanHourly(b.email,254);
@@ -601,8 +612,8 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
   return res.status(400).json({error:"Invalid hourly duration, tier or tip."});
  }
  if(!name||!phone||!emailPattern.test(email)||!from||!/^\d{4}-\d{2}-\d{2}$/.test(date)||
-    !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!/^\d{1,2}$/.test(passengers)||
-    Number(passengers)<1||Number(passengers)>30)
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||
+    (passengers!=="6 or more / 6 o más"&&(!/^\d{1,2}$/.test(passengers)||Number(passengers)<1||Number(passengers)>30)))
    return res.status(400).json({error:"Invalid hourly booking contact or schedule."});
  const ip=req.ip||"unknown",last=bookingThrottle.get(ip)||0;
  if(Date.now()-last<60000)return res.status(429).json({error:"Wait one minute before submitting another request."});
@@ -612,13 +623,13 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  const metadata=["SERVICE TYPE: HOURLY / SERVICIO POR HORAS","HOURS / HORAS: "+pricing.hours,
    "RATE / TARIFA POR HORA: $"+(pricing.originalFareCents/pricing.hours/100).toFixed(2),
    "ITINERARY / ITINERARIO: "+(itinerary||"To be confirmed"),"NOT A ONE-WAY TRANSFER",
-   "CUSTOMER DETAILS: "+details].join("\n");
+   "PAYMENT PREFERENCE: "+payment,"CUSTOMER DETAILS: "+details].join("\n");
  try{
   const {createProductionDispatchSender}=require("./booking/production-dispatch-sender");
   const forward=createProductionDispatchSender({enabled:true,endpoint:process.env.BOOKING_DISPATCH_URL,
     promotedProductionHost:process.env.BOOKING_DISPATCH_PROMOTED_HOST,secret:process.env.BOOKING_SERVICE_SECRET});
   const ack=await forward({reference,name,phone,email,from,to:destination,date,time,passengers,
-    payment:"coordinate",tier,fareCents:pricing.fareCents,tipCents:pricing.tipCents,details:metadata,...(sourceLabel ? {sourceVehicle:b.sourceVehicle} : {})});
+    payment,tier,fareCents:pricing.fareCents,tipCents:pricing.tipCents,details:metadata,...(sourceLabel ? {sourceVehicle:b.sourceVehicle} : {})});
   if(!ack||ack.stored!==true||ack.reference!==reference)throw Error("Dispatch acknowledgement invalid");
  }catch(e){console.error("Hourly dispatch intake failed:",e.message);
    return res.status(503).json({error:"Hourly dispatch receipt not verified. Contact the company before retrying."});}
@@ -627,6 +638,7 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
    "Hours: "+pricing.hours,"Itinerary: "+destination,"Tier: "+tier,"Passengers: "+passengers,
    "Fare: $"+(pricing.fareCents/100).toFixed(2),"Tip: $"+(pricing.tipCents/100).toFixed(2),
    "Total: $"+(pricing.totalCents/100).toFixed(2),"Details: "+details,
+   payment==="later"?"Pay after trip / Pagar al finalizar.":"Zelle or Venmo / Zelle o Venmo.",
    "PENDING APPROVAL / PENDIENTE DE APROBACIÓN — NO PAYMENT COLLECTED"].join("\n");
  let adminNoticeSent=false,customerNoticeSent=false;
  try{await sendBookingEmail({to:notificationEmail,replyTo:email,subject:(sourceLabel ? "["+sourceLabel+"] " : "")+"Hourly booking request "+reference,text:sourceLabel ? "Origen: "+sourceLabel+"\n"+summary : summary});adminNoticeSent=true;}
@@ -634,7 +646,7 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  try{await sendBookingEmail({to:email,replyTo:notificationEmail,subject:"Request received / Solicitud recibida - "+reference,
    text:"Your hourly service request is received but NOT confirmed until approved. / Solicitud recibida, NO confirmada hasta aprobación.\n\n"+summary});customerNoticeSent=true;}
  catch(e){console.error("Hourly customer notification failed:",e.message);}
- res.status(201).json({received:true,reference,status:"pending",adminNoticeSent,customerNoticeSent});
+ res.status(201).json({received:true,reference,status:"pending",fareCents:pricing.fareCents,tipCents:pricing.tipCents,totalCents:pricing.totalCents,adminNoticeSent,customerNoticeSent});
 });
 
 const bookingThrottle = new Map();
@@ -699,7 +711,7 @@ async function forwardPaidBooking(service,booking){
 
 async function notifyPaidBooking(reference,booking,total){
  const subject="Paid booking / Reserva pagada — "+reference;
- const text=["Your ride is booked and paid. / Tu viaje está reservado y pagado.",reference,
+ const text=["Payment received and your ride request is on file. / Recibimos el pago y registramos tu solicitud de viaje.",reference,
   booking.name,booking.from+" → "+booking.to,booking.date+" "+booking.time,
   ...(booking.returnDate?["Return / Regreso: "+booking.returnDate+" "+booking.returnTime]:[]),
   "Total paid / Total pagado: $"+(total/100).toFixed(2),booking.details].join("\n");
