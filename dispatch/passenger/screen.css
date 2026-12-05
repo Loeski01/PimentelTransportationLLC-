@@ -35,12 +35,12 @@ body.branded.suburban-one .suburban-wordmark {
   background: #11100e; text-transform: uppercase; white-space: nowrap;
 }
 .wordmark-name {
-  color: #f1cc76; font: 400 clamp(22px,4vw,46px)/1 Georgia,serif;
+  color: #f1cc76; font: 400 clamp(22px,6.6vw,74px)/1 Georgia,serif;
   letter-spacing: .12em; text-indent: .12em;
 }
 .wordmark-subtitle {
   display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%;
-  color: #f6f2e9; font: 400 clamp(9px,1.2vw,14px)/1.1 Georgia,serif; letter-spacing: .155em;
+  color: #f6f2e9; font: 400 clamp(9px,1.8vw,20px)/1.1 Georgia,serif; letter-spacing: .155em;
 }
 .wordmark-subtitle::before,.wordmark-subtitle::after {
   content: ""; flex: 1; height: 1px; background: #b49351;
