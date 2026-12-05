@@ -26,6 +26,8 @@ ALTER TABLE pt_customer_bookings ADD COLUMN IF NOT EXISTS acceptance_notice_stat
   NOT NULL DEFAULT 'pending' CHECK (acceptance_notice_status IN ('pending','sending','accepted','failed','unknown'));
 ALTER TABLE pt_customer_bookings ADD COLUMN IF NOT EXISTS last_edit_link_requested_at timestamptz;
 ALTER TABLE pt_customer_bookings ADD COLUMN IF NOT EXISTS source_vehicle text CHECK (source_vehicle IN ('vehicle-1','vehicle-2'));
+ALTER TABLE pt_customer_bookings ADD COLUMN IF NOT EXISTS payment_preference text
+  CHECK (payment_preference IN ('later','coordinate'));
 CREATE TABLE IF NOT EXISTS pt_booking_change_events (
   event_id uuid PRIMARY KEY,
   booking_id bigint NOT NULL REFERENCES pt_customer_bookings(id),

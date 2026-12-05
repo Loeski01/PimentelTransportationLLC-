@@ -1,6 +1,16 @@
 'use strict';
 const { vehicleLabel } = require('../booking/vehicle-source');
 const express=require('express'),crypto=require('node:crypto');
+const stripeHeader='PAYMENT RECEIVED THROUGH STRIPE / PAGO RECIBIDO POR STRIPE\n';
+const hourlyHeader='SERVICE TYPE: HOURLY / SERVICIO POR HORAS\n';
+function paymentDisplay(reference,details,preference){
+ const memo=String(details||'');
+ const stripePaid=/^PT-S-[A-F0-9]{24}$/.test(reference)&&memo.startsWith(stripeHeader);
+ return {
+  service_type:memo.startsWith(hourlyHeader)||(stripePaid&&memo.slice(stripeHeader.length).startsWith('Hourly chauffeur / Servicio por horas: '))?'hourly':'transfer',
+  payment_display:stripePaid?'stripe_paid':preference
+ };
+}
 function bostonPickupTime(localDate,localTime){
   // Resolve Boston wall-clock time using America/New_York, including daylight saving.
   // Reject nonexistent spring-forward times rather than silently shifting a pickup.
@@ -63,11 +73,11 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
   r.get('/round-trip/inbox',requireAdmin,async(req,res,next)=>{
    res.set('Cache-Control','no-store');
    try{
-    const result=await db.query(`SELECT reference,customer_name,outbound,return_leg,fare_cents,status,
+    const result=await db.query(`SELECT reference,customer_name,outbound,return_leg,fare_cents,tip_cents,payment_preference,status,
       acceptance_notice_status,source_vehicle,created_at FROM pt_customer_bookings b WHERE trip_type='round_trip'
       AND NOT EXISTS (SELECT 1 FROM booking_inbox_archive a WHERE a.booking_type='round_trip' AND a.reference=b.reference)
       ORDER BY created_at DESC LIMIT 100`);
-    res.json({editLinksAvailable:Boolean(stagingEditSecret&&publicOrigin&&sendAcceptance),bookings:result.rows.map(row=>({...row,source_vehicle_label:vehicleLabel(row.source_vehicle)}))});
+    res.json({editLinksAvailable:Boolean(stagingEditSecret&&publicOrigin&&sendAcceptance),bookings:result.rows.map(row=>({...row,source_vehicle_label:vehicleLabel(row.source_vehicle),payment_display:row.outbound?.payment==='stripe_paid'?'stripe_paid':row.payment_preference}))});
    }catch(error){next(error);}
   });
   r.post('/round-trip/:reference/send-to-dispatch',requireAdmin,async(req,res,next)=>{
@@ -202,10 +212,10 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
  r.get('/inbox',requireAdmin,async(req,res,next)=>{
   try{const q=await db.query(`SELECT reference,passenger_name,pickup_address,destination_address,
    pickup_local_date::text AS pickup_local_date,pickup_local_time::text AS pickup_local_time,
-   service_tier,fare_cents,special_instructions,source_vehicle,status,dispatch_trip_id,acceptance_notice_status,created_at FROM booking_requests b
+   service_tier,fare_cents,tip_cents,payment_preference,special_instructions,source_vehicle,status,dispatch_trip_id,acceptance_notice_status,created_at FROM booking_requests b
    WHERE NOT EXISTS (SELECT 1 FROM booking_inbox_archive a WHERE a.booking_type='one_way' AND a.reference=b.reference)
    ORDER BY created_at DESC LIMIT 100`);
-   res.set('Cache-Control','no-store').json(q.rows.map(row=>({...row,source_vehicle_label:vehicleLabel(row.source_vehicle)})))
+   res.set('Cache-Control','no-store').json(q.rows.map(row=>({...row,source_vehicle_label:vehicleLabel(row.source_vehicle),...paymentDisplay(row.reference,row.special_instructions,row.payment_preference)})))
   }catch(e){next(e)}
  });
  r.post('/:reference/quote',requireAdmin,async(req,res,next)=>{
