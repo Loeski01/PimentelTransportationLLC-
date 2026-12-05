@@ -406,50 +406,44 @@ setInterval(() => {
   photo = (photo + 1) % photos.length;
   byId('fleet').src = '/passenger-assets/' + photos[photo];
 }, 8500);
-let localIndex = -1;
-let carouselBusy = false;
+const localSlideDuration = 15000;
 let carouselTimer;
 let carouselGeneration = 0;
 function stopLocalCarousel() {
-  clearInterval(carouselTimer);
+  clearTimeout(carouselTimer);
   carouselGeneration++;
-  carouselBusy = false;
 }
 function startLocalCarousel() {
   stopLocalCarousel();
-  localIndex = -1;
-  rotateLocal();
-  carouselTimer = setInterval(rotateLocal, 15000);
+  showLocalSlide(0, carouselGeneration);
 }
-function rotateLocal() {
-  if (!suburbanCarousel() || idleShow.hidden || carouselBusy) return;
-  carouselBusy = true;
-  const generation = carouselGeneration;
-  let attempts = 0;
-  const advance = () => {
-    if (!suburbanCarousel() || idleShow.hidden || ++attempts > localCarousel.length) { carouselBusy = false; return; }
-    localIndex = (localIndex + 1) % localCarousel.length;
-    const next = new Image();
-    let done = false;
-    const finish = ok => {
-      if (done) return;
-      done = true;
-      clearTimeout(timeout);
-      if (generation !== carouselGeneration) return;
-      if (ok && suburbanCarousel() && !idleShow.hidden) {
-        idlePhoto.classList.toggle('uncropped-slide',
-          next.naturalHeight > next.naturalWidth || /(?:suburban-boston|fleet-ad|airport-ad)\.webp$/.test(next.src));
-        idlePhoto.src = next.src;
-        carouselBusy = false;
-      } else advance();
-    };
-    const timeout = setTimeout(() => finish(false), 2500);
-    next.onload = () => finish(true);
-    next.onerror = () => finish(false);
-    next.src = slideSrc(localCarousel[localIndex]);
+function showLocalSlide(index, generation) {
+  if (generation !== carouselGeneration || !suburbanCarousel() || idleShow.hidden) return;
+  if (index === localCarousel.length) {
+    wakeScreen();
+    return;
+  }
+  const next = new Image();
+  let done = false;
+  const finish = ok => {
+    if (done) return;
+    done = true;
+    clearTimeout(timeout);
+    if (generation !== carouselGeneration || !suburbanCarousel() || idleShow.hidden) return;
+    if (!ok) {
+      showLocalSlide(index + 1, generation);
+      return;
+    }
+    idlePhoto.classList.toggle('uncropped-slide',
+      next.naturalHeight > next.naturalWidth || /(?:suburban-boston|fleet-ad|airport-ad)\.webp$/.test(next.src));
+    idlePhoto.src = next.src;
+    carouselTimer = setTimeout(() => showLocalSlide(index + 1, generation), localSlideDuration);
   };
-  advance();
+  const timeout = setTimeout(() => finish(false), 2500);
+  next.onload = () => finish(true);
+  next.onerror = () => finish(false);
+  next.src = slideSrc(localCarousel[index]);
 }
-if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261205mint', { updateViaCache: 'none' }).catch(() => {});
+if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261205cycle', { updateViaCache: 'none' }).catch(() => {});
 countInactivity();
 sync();

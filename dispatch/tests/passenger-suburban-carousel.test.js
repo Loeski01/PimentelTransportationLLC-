@@ -20,7 +20,7 @@ function screen(vehicle, broken = null) {
     return elements.get(id);
   };
   const sandbox = vm.createContext({
-    document:{getElementById:element, querySelectorAll:()=>[], querySelector:()=>null, createElement:()=>({classList:{toggle(){}}, addEventListener(){}, set src(v){this._src=v;events.push(v)},get src(){return this._src}}), addEventListener(){}, body:element('body'),documentElement:{}},
+    document:{getElementById:element, querySelectorAll:()=>[], querySelector:()=>null, createElement:()=>({replaceWith(image){elements.set(image.id,image)},classList:{toggle(){}}, addEventListener(){}, set src(v){this._src=v;events.push(v)},get src(){return this._src}}), addEventListener(){}, body:element('body'),documentElement:{}},
     location:{pathname:'/passenger/'+vehicle+'/'}, window:{addEventListener(){}}, navigator:{},
     URL, AbortController, fetch:()=>new Promise(()=>{}),
     Image:class {set src(v){this._src=v;if(v===broken)this.onerror();else this.onload()}get src(){return this._src}},
@@ -28,22 +28,25 @@ function screen(vehicle, broken = null) {
     setInterval:(fn,ms)=>{timers.set(++timerId,{fn,ms});return timerId},clearInterval:id=>timers.delete(id)
   });
   vm.runInContext(source,sandbox);
-  return {element,events,timers,timeouts,sandbox,render:mode=>vm.runInContext('render({mode:'+JSON.stringify(mode)+',tips:false})',sandbox)};
+  const tick = ms => {
+    const entry = [...timeouts].find(([, timer]) => timer.ms === ms);
+    assert.ok(entry, 'Expected timeout of ' + ms + ' ms');
+    const [id, timer] = entry;
+    timeouts.delete(id);
+    timer.fn();
+  };
+  return {element,events,timers,timeouts,tick,sandbox,render:mode=>vm.runInContext('render({mode:'+JSON.stringify(mode)+',tips:false})',sandbox)};
 }
 
-test('Suburban 1 opens full-screen after 60 seconds and rotates all 11 images every 15 seconds',()=>{
+test('Suburban 1 opens full-screen after 60 seconds and rotates all 11 images every 15 seconds, then returns home and repeats',()=>{
   const h=screen('vehicle-1');
   h.render('pimentel');
   const imgCount = vm.runInContext('localCarousel.length',h.sandbox);
   assert.equal(imgCount,11);
   assert.equal(h.element('idle-show').hidden,true);
-  const inactivity=[...h.timeouts.values()].find(t=>t.ms===60000);
-  assert.ok(inactivity);
-  inactivity.fn();
+  h.tick(60000);
   assert.equal(h.element('passenger-home').inert,true);
-  const timer = [...h.timers.values()].find(t=>t.ms===15000);
-  assert.ok(timer);
-  for(let i=1;i<imgCount;i++){h.render('pimentel');timer.fn();}
+  for(let i=1;i<imgCount;i++){h.render('pimentel');h.tick(15000);}
   const seen=h.events.filter(v=>v.includes('/suburban1-'));
   assert.equal(new Set(seen).size,11);
   assert.match(seen[0],/suburban1-suburban-boston/);
@@ -58,6 +61,17 @@ test('Suburban 1 opens full-screen after 60 seconds and rotates all 11 images ev
   assert.equal(h.element('idle-booking').hidden,false);
   assert.equal(h.element('idle-actions').hidden,false);
   assert.equal(h.element('idle-book-button').hidden,false);
+  h.tick(15000);
+  assert.equal(h.element('idle-show').hidden,true);
+  assert.equal(h.element('passenger-home').inert,false);
+  assert.equal(h.element('idle-actions').hidden,true);
+  assert.equal(h.element('booking-code').hidden,false);
+  assert.equal(h.events.filter(v=>v.includes('/suburban1-')).length,11);
+  assert.equal([...h.timeouts.values()].filter(t=>t.ms===60000).length,1);
+  h.tick(60000);
+  assert.equal(h.element('idle-show').hidden,false);
+  assert.equal(h.element('idle-photo').src,seen[0]);
+
   let booked = false;
   h.element('book').click=()=>{booked=true;};
   h.element('idle-book-button').onclick();
@@ -65,18 +79,22 @@ test('Suburban 1 opens full-screen after 60 seconds and rotates all 11 images ev
   assert.equal(h.element('idle-show').hidden,true);
   assert.equal(h.element('passenger-home').inert,false);
   assert.equal(h.element('idle-actions').hidden,true);
-  assert.equal(h.element('idle-actions').hidden,true);
   h.render('partner');
-  assert.ok(![...h.timers.values()].some(t=>t.ms===15000));
+  assert.ok(![...h.timeouts.values()].some(t=>t.ms===15000));
   assert.equal(h.element('book').hidden,true);
 });
 test('The second screen keeps its existing content and the first skips unavailable slides',()=>{
   const partner=screen('vehicle-2');
   partner.render('partner'); partner.render('pimentel');
-  assert.ok(![...partner.timers.values()].some(t=>t.ms===15000));
+  assert.ok(![...partner.timeouts.values()].some(t=>t.ms===15000));
   assert.ok(!partner.events.some(v=>v.includes('suburban1-')));
   const one=screen('vehicle-1','/passenger-assets/suburban1-suburban-boston.webp');
   one.render('pimentel');
-  [...one.timeouts.values()].find(t=>t.ms===60000).fn();
+  one.tick(60000);
+  assert.match(one.element('idle-photo').src,/suburban1-fleet-night/);
+  for(let i=0;i<10;i++)one.tick(15000);
+  assert.equal(one.element('idle-show').hidden,true);
+  assert.equal(one.events.filter(v=>v.includes('/suburban1-')).length,10);
+  one.tick(60000);
   assert.match(one.element('idle-photo').src,/suburban1-fleet-night/);
 });
