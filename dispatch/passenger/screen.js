@@ -197,6 +197,7 @@ function render(state) {
   if ((activity === 'book' && !branded) || (activity === 'tip' && !state.tips)) close();
   current = state;
   document.body.classList.toggle('branded', branded);
+  document.body.classList.toggle('suburban-one', vehicle === 'vehicle-1');
   for (const id of ['logo', 'book', 'booking-code', 'fleet']) byId(id).hidden = !branded;
   if (branded && !byId('fleet').hasAttribute('src')) byId('fleet').src = '/passenger-assets/' + photos[photo];
   byId('tip').hidden = !state.tips;
@@ -449,6 +450,6 @@ function rotateLocal() {
   };
   advance();
 }
-if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261204fixedbar', { updateViaCache: 'none' }).catch(() => {});
+if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261205mint', { updateViaCache: 'none' }).catch(() => {});
 countInactivity();
 sync();
