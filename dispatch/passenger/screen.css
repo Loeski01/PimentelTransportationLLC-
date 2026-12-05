@@ -26,24 +26,18 @@ main .admin-return { color: #12514d }
 main { max-width: 1400px; padding: clamp(20px,4vw,58px); margin: auto }
 header,.dialog-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px }
 header { border-bottom: 1px solid #ffffff33; padding-bottom: 18px; color: var(--accent); font-weight: 650 }
-.suburban-wordmark { display: none }
+.suburban-wordmark,.suburban-welcome-fleet { display: none }
 body.branded.suburban-one #identity,
 body.branded.suburban-one #logo { display: none }
+/* Use the original artwork; frame only the shield, laurels and name. */
 body.branded.suburban-one .suburban-wordmark {
-  display: inline-grid; justify-items: center; gap: 6px;
-  padding: 9px clamp(12px,2.7vw,30px) 10px; border: 1px solid #6f5830; border-radius: 8px;
-  background: #11100e; text-transform: uppercase; white-space: nowrap;
+  display: block; position: relative; overflow: hidden;
+  width: clamp(144px,53vw,690px); aspect-ratio: 3.1;
+  background: #090d18; border: 1px solid #6f5830; border-radius: 9px;
 }
-.wordmark-name {
-  color: #f1cc76; font: 400 clamp(22px,6.6vw,74px)/1 Georgia,serif;
-  letter-spacing: .12em; text-indent: .12em;
-}
-.wordmark-subtitle {
-  display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%;
-  color: #f6f2e9; font: 400 clamp(9px,1.8vw,20px)/1.1 Georgia,serif; letter-spacing: .155em;
-}
-.wordmark-subtitle::before,.wordmark-subtitle::after {
-  content: ""; flex: 1; height: 1px; background: #b49351;
+.suburban-wordmark img {
+  position: absolute; width: 141%; max-width: none; height: auto;
+  top: 0; left: 50%; transform: translateX(-50%);
 }
 #welcome { display: flex; align-items: center; flex-wrap: wrap; gap: clamp(24px,5vw,72px); margin: clamp(26px,6vh,74px) 0 28px }
 .copy { flex: 1 1 360px }
@@ -145,6 +139,12 @@ body.branded .idle-copy { max-width: min(65vw,900px) }
   body.branded #booking-code { width: clamp(144px,19vw,205px); padding: 9px }
   body.branded #booking-code p { font-size: .86rem; margin: 5px 0 1px }
   body.branded #fleet { flex: 1 0 205px; height: 0; min-height: 205px }
+  body.branded.suburban-one #fleet { display: none }
+  body.branded.suburban-one .suburban-welcome-fleet {
+    display: block; width: 100%; height: clamp(150px,34vh,320px);
+    margin-top: clamp(14px,2.6vh,26px); border-radius: 12px;
+    object-fit: cover; object-position: center 49%;
+  }
 }
 
 @media (orientation: landscape) and (min-width: 700px) and (max-height: 600px) {
