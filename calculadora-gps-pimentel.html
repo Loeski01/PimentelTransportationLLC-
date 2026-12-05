@@ -118,8 +118,8 @@ document.documentElement.lang = siteLanguage;
 <div id="customTipWrap" hidden><label for="customTip"><span data-es="Propina en dólares">Tip in USD</span></label><input id="customTip" type="number" min="0" max="1000" step="0.01" inputmode="decimal" placeholder="0.00"></div>
 <p class="note"><span data-es="La propina es voluntaria. Los porcentajes se calculan sobre la tarifa GPS. Al reservar solo registras tu preferencia. Al pagar se cobra la propina que elijas en ese momento. Si ya dejaste propina, selecciona «Sin propina».">Tips are optional. Percentages are based on the GPS fare. Your booking only records a preference. The tip you select at checkout is the amount charged. If you already tipped, select “No tip.”</span></p>
 <div class="detail"><span><span data-es="Propina">Tip</span></span><span id="tipTotal">$0.00</span></div>
-<label for="paymentKind"><span data-es="¿Qué vas a pagar?">What are you paying?</span></label>
-<select id="paymentKind"><option value="ride">Ride + selected tip</option><option value="tip_only">Tip only: ride already paid</option></select>
+<div id="legacyPaymentKind" hidden><label for="paymentKind"><span data-es="¿Qué vas a pagar?">What are you paying?</span></label>
+<select id="paymentKind"><option value="ride">Ride + selected tip</option><option value="tip_only">Tip only: ride already paid</option></select></div>
 </div>
 <form id="roundTripBookingForm" hidden>
 <label for="roundTripBookingEmail"><span data-es="Correo electrónico">Email</span></label>
@@ -129,12 +129,13 @@ document.documentElement.lang = siteLanguage;
 <p id="roundTripBookingStatus" role="status" aria-live="polite"></p>
 </form>
 <div id="oneWayBookingAndPayment"><button id="continueBooking" type="button" style="margin-top:18px"><span data-es="CONTINUAR A RESERVA">CONTINUE TO BOOKING</span></button>
-<p class="note"><span data-es="Continúa al formulario de reserva con las direcciones y datos ingresados. No se cobra al reservar.">Continue to the booking form with your addresses and details filled in. You won’t be charged when booking.</span></p>
-<div class="detail"><span><span data-es="Total para pagar">Payment total</span></span><span id="paymentTotal"></span></div>
+<p class="note"><span data-es="Continúa al formulario para reservar y elegir cuándo pagar. Esta calculadora no crea reservas.">Continue to the booking form to reserve and choose when to pay. This calculator does not create a booking.</span></p>
+<div id="legacyAfterTripPayment" hidden><div class="detail"><span><span data-es="Total para pagar">Payment total</span></span><span id="paymentTotal"></span></div>
+<p class="note"><span data-es="Usa este pago solo para un viaje ya reservado. No crea una reserva nueva.">Use this payment only for an existing booking. It does not create a new reservation.</span></p>
 <p class="note"><span data-es="Si ya pagaste el viaje, selecciona «Solo propina». Revisa lo ya pagado antes de continuar. Este pago usa la tarifa GPS mostrada; coordina con la compañía cualquier peaje, espera u otro ajuste.">If you’ve paid for the ride, select “Tip only.” Check what you already paid before continuing. This payment uses the GPS fare shown. Contact the company about tolls, wait time or any other adjustment.</span></p>
 <button id="checkout" type="button"><span data-es="Continuar al pago seguro">Continue to secure payment</span></button>
-<p id="checkoutStatus" class="status" role="status" aria-live="polite"></p>
-<label for="afterTripLink"><span data-es="Enlace para pagar al finalizar">Link to pay after your trip</span></label>
+<p id="checkoutStatus" class="status" role="status" aria-live="polite"></p></div>
+<label for="afterTripLink"><span data-es="Enlace para pagar un viaje ya reservado">Payment link for an existing booking</span></label>
 <input id="afterTripLink" readonly aria-describedby="saveLinkNote">
 <p class="note" id="saveLinkNote"><span data-es="Copia y guarda este enlace para volver después del viaje. No genera un cobro automático ni envía recordatorios. Por seguridad no incluye tu nombre ni teléfono.">Save this link to return after your trip. It won’t charge you automatically or send reminders. It excludes your name and phone number for privacy.</span></p>
 <a id="payLater" style="display:block;text-align:center;margin-top:20px;padding:16px;border:1px solid #d6b36b;border-radius:12px" href="#"><span data-es="Reservar y pagar al finalizar el viaje">Book and pay after the trip</span></a>
@@ -157,7 +158,11 @@ const tripParams=new URLSearchParams(window.location.search);
 for(const id of ['from','to'])if(tripParams.get(id))$(id).value=tripParams.get(id).slice(0,200);
 if(['0','10','15','20','custom'].includes(tripParams.get('tip'))) $('tipChoice').value=tripParams.get('tip');
 if(tripParams.get('tip')==='custom')$('customTip').value=tripParams.get('tipAmount')||'';
-if(tripParams.get('mode')==='after_trip')showStatus(siteText("Pay after the trip: calculate the route and select ride plus tip, or tip only if the ride is already paid.", "Pago al finalizar: calcula la ruta y elige viaje + propina o solo propina si el viaje ya está pagado."));
+const afterTripMode=tripParams.get('mode')==='after_trip';
+$('legacyAfterTripPayment').hidden=!afterTripMode;
+$('legacyPaymentKind').hidden=!afterTripMode;
+if(tripParams.get('payment')==='success')showStatus(siteText("If you completed payment, check your Stripe receipt before trying again. This calculator does not create a booking.", "Si realizaste el pago, consulta el recibo de Stripe antes de intentarlo de nuevo. Esta calculadora no crea una reserva."));
+else if(afterTripMode)showStatus(siteText("Pay after the trip: calculate the route and select ride plus tip, or tip only if the ride is already paid.", "Pago al finalizar: calcula la ruta y elige viaje + propina o solo propina si el viaje ya está pagado."));
 let currentQuote=null;
 const tripTypeSelect=$('tripType');
 const roundTripSchedule=$('roundTripSchedule');
@@ -278,7 +283,7 @@ $('continueBooking').addEventListener('click',()=>{
   }
 });
 $('checkout').addEventListener('click',async()=>{
-  if(!currentQuote)return;
+  if(!afterTripMode||!currentQuote)return;
   if(currentQuote.tripType==='round_trip'){$('checkoutStatus').textContent=siteText("Round-trip payment is not enabled yet.", "El pago de ida y vuelta aún no está habilitado.");return;}
   const customerName=$('customerName').value.trim(),phone=$('phone').value.trim();
   if(!customerName||!phone){$('checkoutStatus').textContent=siteText("Enter the passenger’s name and phone number before continuing.", "Escribe el nombre y teléfono del pasajero antes de continuar.");return;}

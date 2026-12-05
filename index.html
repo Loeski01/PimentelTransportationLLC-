@@ -449,6 +449,11 @@ for(const radio of document.querySelectorAll('input[name="tier"]'))radio.addEven
  el('cotizar').scrollIntoView({behavior:'smooth'});
 });
 const params=new URLSearchParams(location.search);
+if(params.get('payment')==='after_trip')el('pago').value='later';
+const presetTip=params.get('tip');
+if(['0','10','15','20','custom'].includes(presetTip))el('tip').value=presetTip;
+const presetTipAmount=params.get('tipAmount')||'';
+if(presetTip==='custom'&&/^\d{1,4}(?:\.\d{1,2})?$/.test(presetTipAmount)&&Number(presetTipAmount)<=1000)el('tipAmount').value=presetTipAmount;
 const sourceVehicle = ['vehicle-1','vehicle-2','ipad-backup'].includes(params.get('vehicle')) ? params.get('vehicle') : undefined;
 const sourceLabel = ({'vehicle-1':'Vehículo 1 · Suburban','vehicle-2':'Vehículo 2','ipad-backup':'iPad de respaldo'})[sourceVehicle];
 let stripeBookingAvailable=false;

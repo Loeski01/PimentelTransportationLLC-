@@ -111,7 +111,7 @@ test('checkout sends selected tip and server fare, and restores controls on paym
   if(url.endsWith('/api/quote'))return {ok:true,json:async()=>sampleQuote};
   const payload=JSON.parse(opts.body);assert.equal(payload.tipPercent,15);assert.equal(payload.expectedFareCents,8000);assert.equal(payload.paymentKind,'tip_only');
   return {ok:false,json:async()=>({error:'Payment unavailable'})};
- });
+ },{search:'?mode=after_trip'});
  await element('calculate').click();element('tipChoice').value='15';element('tipChoice').change();element('paymentKind').value='tip_only';element('paymentKind').change();
  await element('checkout').click();assert.equal(element('checkoutStatus').textContent,'Payment unavailable');assert.equal(element('checkout').disabled,false);assert.equal(element('from').disabled,false);
 });
@@ -247,4 +247,15 @@ test('Census is never called when disabled or when the primary provider finds th
   return {ok:true,json:async()=>host==='nominatim.openstreetmap.org'?[place]:{code:'Ok',routes:[{distance:16093.44,duration:1200}]}};
  },undefined,{CENSUS_BACKUP_GEOCODING:'true'});
  assert.equal((await enabled({from:'Boston Logan International Airport',to:'1 Newbury Street, Boston, MA'})).status,200);
+});
+
+test('legacy calculator cannot open checkout without an existing-trip payment link',async()=>{
+ let checkoutCalls=0;
+ const {element}=frontend(async url=>{
+  if(url.endsWith('/api/quote'))return {ok:true,json:async()=>sampleQuote};
+  checkoutCalls++;throw Error('Unexpected checkout');
+ });
+ await element('calculate').click();await element('checkout').click();
+ assert.equal(checkoutCalls,0);
+ assert.equal(element('legacyAfterTripPayment').hidden,true);
 });
