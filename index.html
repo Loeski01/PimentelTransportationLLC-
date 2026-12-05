@@ -585,11 +585,12 @@ async function sendRoundTripRequest(){
   await openBookingCheckout('round_trip',{from:current.from,to:current.to,...current.timing,expectedFareCents:current.amount,...tip});
   return;
  }
+ let tip;try{tip=tipData();}catch(error){status.textContent=error.message;return;}
  btn.disabled=true;status.textContent=siteText("Sending request…","Enviando solicitud…");
  try{
   const response=await fetch(API+'/api/round-trip-request',{method:'POST',headers:{'Content-Type':'application/json'},
    signal:AbortSignal.timeout(65000),body:JSON.stringify({from:current.from,to:current.to,tier:current.tier,...current.timing,
-   name:v('nombre'),email:v('email'),phone:v('telefono'),passengers:v('pasajeros'),expectedFareCents:current.amount,sourceVehicle})});
+   name:v('nombre'),email:v('email'),phone:v('telefono'),passengers:v('pasajeros'),expectedFareCents:current.amount,sourceVehicle,...tip})});
   const data=await response.json();
   if(response.status===409&&data.code==='FARE_CHANGED'){
    quote=null;el('quoteResult').hidden=true;el('calcular').click();
@@ -599,7 +600,7 @@ async function sendRoundTripRequest(){
   if(response.status!==201||data.status!=='pending'||typeof data.reference!=='string'||!data.reference)throw Error('Unverified receipt');
   status.textContent=siteText("Request received: ","Solicitud recibida: ")+data.reference+
    siteText(". Pending approval. No payment collected.",". Pendiente de aprobación. Sin cobro.");
-  showBookingTransfer(data.reference,data.fareCents??current.amount,'round_trip');
+  showBookingTransfer(data.reference,data.totalCents??data.fareCents??current.amount,'round_trip');
   received=true;
   notifySharedScreen();
  }catch{
@@ -687,7 +688,7 @@ function tipData(){
 }
 function updateTotals(){
  el('customTipBox').hidden=el('tip').value!=='custom';
- if(!quote||quote.service==='round_trip'){el('grandTotal').textContent='';return;}
+ if(!quote){el('grandTotal').textContent='';return;}
  try{
   const tip=tipData();
   const amount=tip.tipPercent?Math.round(quote.amount*tip.tipPercent/100):tip.tipCents;
@@ -915,7 +916,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
   try{await hourlyPromotionRequest}finally{hourlyPromotionRequest=null}
  }
  el('pago').addEventListener('change',()=>{
-  el('tipFields').hidden=type.value==='round_trip'&&el('pago').value!=='now';
+  el('tipFields').hidden=false;
  });
  function changeService(){
   const hourly=type.value==='hourly';
@@ -931,7 +932,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
   if(laterOption.disabled&&el('pago').value==='later')el('pago').value=stripeBookingAvailable?'now':'coordinate';
   el('roundTripSchedule').hidden=!round;
   for(const id of ['returnDate','returnTime']){el(id).disabled=!round;el(id).required=round;}
-  el('tipFields').hidden=round&&el('pago').value!=='now';
+  el('tipFields').hidden=false;
   el('bookingDetailFields').hidden=round;
   const dateContainer=el(round?'outboundSchedule':'standardSchedule');
   if(el('pickupSchedule').parentElement!==dateContainer)dateContainer.append(el('pickupSchedule'));
