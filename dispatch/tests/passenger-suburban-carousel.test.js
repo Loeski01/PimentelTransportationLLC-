@@ -35,7 +35,7 @@ function screen(vehicle, broken = null) {
     timeouts.delete(id);
     timer.fn();
   };
-  return {element,events,timers,timeouts,tick,sandbox,render:mode=>vm.runInContext('render({mode:'+JSON.stringify(mode)+',tips:false})',sandbox)};
+  return {element,events,timers,timeouts,tick,sandbox,render:(mode,tips=false)=>vm.runInContext('render('+JSON.stringify({mode,tips})+')',sandbox)};
 }
 
 test('Suburban 1 opens full-screen after 60 seconds and rotates all 11 images every 15 seconds, then returns home and repeats',()=>{
@@ -97,4 +97,32 @@ test('The second screen keeps its existing content and the first skips unavailab
   assert.equal(one.events.filter(v=>v.includes('/suburban1-')).length,10);
   one.tick(60000);
   assert.match(one.element('idle-photo').src,/suburban1-fleet-night/);
+});
+
+test('Suburban 1 in partner mode keeps rating, tip and games above changing photos without exposing Pimentel booking',()=>{
+  const h=screen('vehicle-1');
+  h.render('partner',true);
+  assert.equal(h.element('idle-show').hidden,true);
+  h.tick(45000);
+  for(const name of ['rate','tip','games'])assert.equal(h.element('idle-'+name+'-button').hidden,false);
+  for(const id of ['idle-book-button','idle-booking','idle-brand'])assert.equal(h.element(id).hidden,true);
+  assert.equal(h.element('idle-actions').hidden,false);
+  assert.match(h.element('idle-photo').src,/faneuil-hall/);
+  [...h.timers.values()].find(t=>t.ms===8000).fn();
+  assert.match(h.element('idle-photo').src,/beacon-hill/);
+  assert.equal(h.element('idle-actions').hidden,false);
+  h.render('partner',false);
+  assert.equal(h.element('idle-tip-button').hidden,true);
+  assert.equal(h.element('idle-rate-button').hidden,false);
+  let played = false;
+  h.element('games').click=()=>{played=true;};
+  h.element('idle-games-button').onclick();
+  assert.equal(played,true);
+  assert.equal(h.element('idle-show').hidden,true);
+  assert.equal(h.element('idle-actions').hidden,true);
+
+  const other=screen('vehicle-2');
+  other.render('partner',true);
+  other.tick(45000);
+  assert.equal(other.element('idle-actions').hidden,true);
 });

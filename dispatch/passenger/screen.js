@@ -15,7 +15,8 @@ let bookingTimer;
 let current = { mode: 'partner', tips: false };
 const text = (en, es) => spanish ? es : en;
 const photos = ['suburban.webp', 'escalade.webp', 'pimentel-waterfront-ad.webp'];
-const suburbanCarousel = () => vehicle === 'vehicle-1' && current.mode === 'pimentel';
+const suburbanOne = vehicle === 'vehicle-1';
+const suburbanCarousel = () => suburbanOne && current.mode === 'pimentel';
 let photo = 0;
 const landscapeSlides = [
   { file: 'faneuil-hall.webp', title: ['Historic Faneuil Hall', 'Faneuil Hall histórico'], credit: 'Bestbudbrian · CC BY-SA 4.0' },
@@ -69,9 +70,10 @@ const mirroredActions = ['book','rate','tip','games'].map(id => [byId(id),byId('
 for (const [original, mirror] of mirroredActions) {
   mirror.onclick = () => { wakeScreen(); original.click(); };
 }
-function placeActions(fullscreen) {
-  idleActions.hidden = !fullscreen;
-  if (fullscreen) for (const [original, mirror] of mirroredActions) mirror.hidden = original.hidden;
+function placeActions(visible) {
+  idleShow.classList.toggle('fixed-idle-actions', visible);
+  idleActions.hidden = !visible;
+  if (visible) for (const [original, mirror] of mirroredActions) mirror.hidden = original.hidden;
 }
 const dismissIdle = byId('idle-dismiss');
 let inactivityTimer;
@@ -99,7 +101,7 @@ function startSlides() {
   slideIndex = 0;
   byId('idle-booking').hidden = byId('idle-brand').hidden = current.mode !== 'pimentel';
   idleShow.classList.toggle('suburban-fullscreen', suburbanCarousel());
-  placeActions(suburbanCarousel());
+  placeActions(suburbanOne);
   const image = document.createElement('img');
   image.id = 'idle-photo';
   image.alt = '';
@@ -197,12 +199,12 @@ function render(state) {
   if ((activity === 'book' && !branded) || (activity === 'tip' && !state.tips)) close();
   current = state;
   document.body.classList.toggle('branded', branded);
-  document.body.classList.toggle('suburban-one', vehicle === 'vehicle-1');
+  document.body.classList.toggle('suburban-one', suburbanOne);
   for (const id of ['logo', 'book', 'booking-code', 'fleet']) byId(id).hidden = !branded;
   if (branded && !byId('fleet').hasAttribute('src')) byId('fleet').src = '/passenger-assets/' + photos[photo];
   byId('tip').hidden = !state.tips;
   translate();
-  if (!idleShow.hidden) placeActions(suburbanCarousel());
+  if (!idleShow.hidden) placeActions(suburbanOne);
   if (modeChanged && suburbanCarousel()) {
     if (!idleShow.hidden) wakeScreen();
     photo = 0;
@@ -444,6 +446,6 @@ function showLocalSlide(index, generation) {
   next.onerror = () => finish(false);
   next.src = slideSrc(localCarousel[index]);
 }
-if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261205crest', { updateViaCache: 'none' }).catch(() => {});
+if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261206buttons', { updateViaCache: 'none' }).catch(() => {});
 countInactivity();
 sync();

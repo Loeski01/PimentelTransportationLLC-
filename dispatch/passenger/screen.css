@@ -57,9 +57,9 @@ dialog::backdrop { background: #000a }
 dialog:has(iframe) { width: min(96vw,1200px) }
 dialog iframe { display: block; width: 100%; height: 70vh; height: 70dvh; border: 0; background: #101010 }
 body:not(.branded) .actions button { color: #f6f2e9 }
-body:not(.branded) #rate { background: #243d6a; border-color: #8eb7ff }
-body:not(.branded) #tip { background: #184535; border-color: #83e9b3 }
-body:not(.branded) #games { background: #4c2a63; border-color: #d7a3fa }
+body:not(.branded) :is(#rate, #idle-rate-button) { background: #243d6a; border-color: #8eb7ff }
+body:not(.branded) :is(#tip, #idle-tip-button) { background: #184535; border-color: #83e9b3 }
+body:not(.branded) :is(#games, #idle-games-button) { background: #4c2a63; border-color: #d7a3fa }
 .payment-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(7px,2vw,16px); margin-top: 20px }
 .venmo { --provider-bg: #153758; --provider-accent: #86c9ff }
 .zelle { --provider-bg: #4b296e; --provider-accent: #deb8ff }
@@ -180,12 +180,12 @@ body.branded #booking-code img { background: #fff; padding: 4px; box-sizing: bor
 #idle-show.suburban-fullscreen #idle-photo.uncropped-slide { object-fit: contain }
 
 /* Controls are independent of the covered menu and stay above the photos on iPad. */
-#idle-show.suburban-fullscreen #idle-actions {
+#idle-show.fixed-idle-actions #idle-actions {
   position: absolute; z-index: 3; left: 14px; right: 14px; bottom: 18px;
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   display: flex; justify-content: center; pointer-events: none;
 }
-#idle-show.suburban-fullscreen #idle-actions .actions {
+#idle-show.fixed-idle-actions #idle-actions .actions {
   justify-content: center; padding: 8px; gap: 8px; border-radius: 14px;
   background: #092421ed; box-shadow: 0 6px 24px #0009; pointer-events: auto;
 }
@@ -193,9 +193,12 @@ body.branded #idle-actions .actions button {
   min-height: 48px; padding: 9px 14px; color: #123d3b; background: var(--passenger-action-fill, #f3fffd); border-color: #468781;
   font-weight: 650;
 }
+body:not(.branded) #idle-actions .actions button {
+  min-height: 48px; padding: 9px 14px; color: #fff; font-weight: 650;
+}
 body.branded #idle-actions #idle-book-button { background: #12514d; color: #fff; border-color: #86c7bf; }
-#idle-show.suburban-fullscreen #idle-dismiss { padding-bottom: 103px; }
+#idle-show.fixed-idle-actions #idle-dismiss { padding-bottom: 103px; }
 @media (max-width: 620px) {
-  #idle-show.suburban-fullscreen #idle-dismiss { padding-bottom: 147px; }
-  #idle-show.suburban-fullscreen #idle-actions .actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #idle-show.fixed-idle-actions #idle-dismiss { padding-bottom: 147px; }
+  #idle-show.fixed-idle-actions #idle-actions .actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
