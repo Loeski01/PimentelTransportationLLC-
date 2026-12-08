@@ -29,6 +29,15 @@ async function persistRoundTripRequest({db, booking}) {
       AND pt_customer_bookings.outbound=EXCLUDED.outbound
       AND pt_customer_bookings.return_leg=EXCLUDED.return_leg
       AND pt_customer_bookings.customer_email=EXCLUDED.customer_email
+      AND pt_customer_bookings.customer_name=EXCLUDED.customer_name
+      AND pt_customer_bookings.customer_phone=EXCLUDED.customer_phone
+      AND pt_customer_bookings.passengers IS NOT DISTINCT FROM EXCLUDED.passengers
+      AND pt_customer_bookings.tier=EXCLUDED.tier
+      AND pt_customer_bookings.fare_cents=EXCLUDED.fare_cents
+      AND pt_customer_bookings.extras_cents=EXCLUDED.extras_cents
+      AND pt_customer_bookings.tip_cents=EXCLUDED.tip_cents
+      AND pt_customer_bookings.source_vehicle IS NOT DISTINCT FROM EXCLUDED.source_vehicle
+      AND pt_customer_bookings.payment_preference IS NOT DISTINCT FROM EXCLUDED.payment_preference
     RETURNING reference,status`,
   [reference,name,email,phone,passengers??null,tier,outbound,inbound,fareCents,extrasCents,tipCents,sourceVehicle??null,stripePaid===true?null:payment]);
   return result.rows[0] ?? null;
