@@ -259,3 +259,29 @@ test('legacy calculator cannot open checkout without an existing-trip payment li
  assert.equal(checkoutCalls,0);
  assert.equal(element('legacyAfterTripPayment').hidden,true);
 });
+
+test('Westwood station alias and comma-free street work during the geocoder outage',async()=>{
+ const queries=[];
+ const request=backend(async url=>{
+  const u=new URL(url);
+  if(u.hostname==='nominatim.openstreetmap.org') return {ok:false,status:503};
+  if(u.hostname==='photon.komoot.io') throw new Error('Unavailable');
+  if(u.hostname==='geocoding.geo.census.gov'){
+   const street=u.searchParams.get('street'),city=u.searchParams.get('city');
+   queries.push([street,city,u.searchParams.get('zip')]);
+   const match=censusMatch(street+', '+city+', MA',{state:'MA',city,zip:u.searchParams.get('zip')});
+   return {ok:true,json:async()=>({result:{addressMatches:[match]}})};
+  }
+  assert.equal(u.hostname,'router.project-osrm.org');
+  return {ok:true,json:async()=>({code:'Ok',routes:[{distance:16093.44,duration:1200}]})};
+ },undefined,{CENSUS_BACKUP_GEOCODING:'true'});
+ const from='1 Hanover Rd Carlisle MA, USA',to='Route 128 University Avenue Westwood MA';
+ const alias=await request({from,to});
+ const numbered=await request({from,to:'50 University Ave, Westwood, MA 02090'});
+ assert.equal(alias.status,200);
+ assert.equal(alias.data.amount,numbered.data.amount);
+ assert.deepEqual(queries,[['1 Hanover Rd','Carlisle',null],['50 University Ave','Westwood','02090']]);
+ const other=await request({from,to:'Route 128 University Avenue Dedham MA'});
+ assert.notEqual(other.status,200);
+ assert.equal(queries.length,2);
+});
