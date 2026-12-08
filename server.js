@@ -17,6 +17,8 @@ app.use((req, res, next) => {
 });
 
 const stripeKey = process.env.STRIPE_SECRET_KEY;
+const stripeSandbox = process.env.STRIPE_BOOKING_SANDBOX === 'true';
+if(stripeSandbox && (!stripeKey?.startsWith('sk_test_') || process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED === 'true' || process.env.ROUND_TRIP_PRODUCTION_ENABLED === 'true' || process.env.BREVO_API_KEY || process.env.SMTP_APP_PASSWORD)) throw Error('Unsafe sandbox configuration');
 const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRetries: 0 }) : null;
 
 const CANCELLATION_POLICY_VERSION="2026-12-05-v1";
@@ -29,7 +31,7 @@ const CALCULATOR = SITE + BASE_PATH + "/calculadora-gps-pimentel.html";
 const stripeBookingSecret=process.env.STRIPE_BOOKING_WEBHOOK_SECRET;
 const registerStripeBookingRoutes=stripe&&stripeBookingSecret
  ? require("./booking/stripe-booking").registerStripeBooking({
-  app,express,stripe,secret:stripeBookingSecret,site:SITE+BASE_PATH+"/",
+  app,express,stripe,secret:stripeBookingSecret,site:stripeSandbox ? "https://pimentel-stripe-sandbox-preflight.onrender.com/" : SITE+BASE_PATH+"/",
   prepare:preparePaidBooking,forward:forwardPaidBooking,notify:notifyPaidBooking,
   checkoutEnabled:process.env.STRIPE_BOOKING_CHECKOUT_ENABLED==='true',
   ignoredSessionId:process.env.STRIPE_BOOKING_IGNORED_SESSION_ID
@@ -660,6 +662,7 @@ const bookingThrottle = new Map();
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const clean = (v, max) => typeof v === "string" ? v.trim().slice(0, max) : "";
 function paidBookingForwarder(service){
+ if(stripeSandbox) return Object.assign(async booking=>({stored:true,reference:booking.reference,simulated:true}),{verifyReady:async()=>{}});
  if(!mailReady||process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED!=="true")
   throw Error("Booking intake unavailable");
  if(service==="round_trip"){
@@ -717,6 +720,7 @@ async function forwardPaidBooking(service,booking){
 }
 
 async function notifyPaidBooking(reference,booking,total){
+ if(stripeSandbox) return; // Never send real email from sandbox.
  const subject="Paid booking / Reserva pagada — "+reference;
  const text=["Payment received and your ride request is on file. / Recibimos el pago y registramos tu solicitud de viaje.",reference,
   booking.name,booking.from+" → "+booking.to,booking.date+" "+booking.time,
