@@ -11,7 +11,7 @@ function setup({ignored,enabled=true,events=[],sessions=new Map(),failMarker=fal
   create:async body=>{const amount=body.line_items.reduce((sum,l)=>sum+l.price_data.unit_amount,0), id=serial++?sessionId+serial:sessionId;
     const x={id,metadata:body.metadata,status:'open',payment_status:'unpaid',currency:'usd',amount_total:amount,url:'https://checkout.stripe.com/mock'};sessions.set(id,x);return x;},
   retrieve:async id=>{const x=sessions.get(id);if(!x)throw Error('missing');return x;},
-  update:async(id,body)=>{if(failMarker)throw Error('simulated marker failure');Object.assign(sessions.get(id).metadata,body.metadata);},
+  update:async(id,body)=>{if(failMarker&&body.metadata.recorded==='yes')throw Error('simulated marker failure');Object.assign(sessions.get(id).metadata,body.metadata);},
   expire:async id=>{sessions.get(id).status='expired';}
  }}};
  const init=registerStripeBooking({app,express:{raw:()=>()=>{}},stripe,secret:'test-only-secret',site:'https://example.com/',
@@ -78,6 +78,6 @@ test('failed final marker leaves paid session recoverable after restart',async()
  const restarted=setup({events:first.events,sessions:first.sessions});
  assert.equal((await restarted.event(id)).status,200);
  assert.equal((await restarted.call('/api/stripe-booking-status?session_id='+id)).data.status,'recorded');
- // Downstream idempotency is required: this mock records both attempts.
- assert.deepEqual(first.events,['dispatch','email','dispatch','email']);
+ // Completed checkpoints survive a restart even if the final marker failed.
+ assert.deepEqual(first.events,['dispatch','email']);
 });
