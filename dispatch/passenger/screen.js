@@ -446,6 +446,6 @@ function showLocalSlide(index, generation) {
   next.onerror = () => finish(false);
   next.src = slideSrc(localCarousel[index]);
 }
-if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261206buttons', { updateViaCache: 'none' }).catch(() => {});
+if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261208goldbuttons', { updateViaCache: 'none' }).catch(() => {});
 countInactivity();
 sync();

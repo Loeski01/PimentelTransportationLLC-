@@ -202,3 +202,56 @@ body.branded #idle-actions #idle-book-button { background: #12514d; color: #fff;
   #idle-show.fixed-idle-actions #idle-dismiss { padding-bottom: 147px; }
   #idle-show.fixed-idle-actions #idle-actions .actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+/* Suburban 1 passenger controls: shared gold treatment for both company modes. */
+body.suburban-one {
+  --passenger-gold: #d4af37;
+  --passenger-gold-light: #f1cc76;
+  --passenger-gold-ink: #201707;
+}
+body.suburban-one #welcome .copy { min-width: 0 }
+body.suburban-one #welcome .actions { gap: clamp(8px,1.2vw,14px) }
+body.suburban-one #welcome .actions button,
+body.suburban-one #idle-show #idle-actions .actions button {
+  min-height: clamp(64px,8vw,84px);
+  padding: 10px clamp(12px,1.45vw,23px);
+  color: var(--passenger-gold-ink);
+  background: linear-gradient(180deg,var(--passenger-gold-light),var(--passenger-gold));
+  border: 2px solid var(--passenger-gold-light);
+  border-radius: 13px;
+  box-shadow: 0 3px 8px #0005, inset 0 1px #fffb;
+  font: 750 clamp(1.02rem,2.3vw,1.4rem)/1.12 system-ui,sans-serif;
+  text-align: center;
+  white-space: normal;
+}
+body.suburban-one #welcome #book,
+body.suburban-one #idle-show #idle-actions #idle-book-button {
+  background: var(--passenger-gold-light);
+  font-weight: 800;
+}
+body.suburban-one #welcome .actions button:focus-visible,
+body.suburban-one #idle-show #idle-actions .actions button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px #231708;
+}
+body.suburban-one #idle-show.fixed-idle-actions #idle-actions {
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+}
+body.suburban-one #idle-show.fixed-idle-actions #idle-actions .actions {
+  max-width: 100%; gap: clamp(8px,1vw,12px); padding: 9px;
+  background: #17110aeb;
+}
+body.suburban-one #idle-show.fixed-idle-actions #idle-dismiss {
+  padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 760px) {
+  body.suburban-one #welcome .actions,
+  body.suburban-one #idle-show.fixed-idle-actions #idle-actions .actions {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  body.suburban-one #idle-show.fixed-idle-actions #idle-dismiss {
+    padding-bottom: calc(192px + env(safe-area-inset-bottom, 0px));
+  }
+}
