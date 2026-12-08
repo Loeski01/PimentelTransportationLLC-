@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {registerStripeBooking}=require('./stripe-booking');
 const {randomUUID}=require('node:crypto');
 const sessionId='cs_test_exampleSession123456';
-function setup({ignored,enabled=true,events=[],sessions=new Map(),failMarker=false}={}){
+function setup({ignored,enabled=true,events=[],sessions=new Map(),failMarker=false,failNotify=false}={}){
  const routes=new Map();
  let serial=0;
  const app={post(p,...f){routes.set('POST '+p,f.at(-1))},get(p,...f){routes.set('GET '+p,f.at(-1))}};
@@ -16,7 +16,7 @@ function setup({ignored,enabled=true,events=[],sessions=new Map(),failMarker=fal
  }}};
  const init=registerStripeBooking({app,express:{raw:()=>()=>{}},stripe,secret:'test-only-secret',site:'https://example.com/',
   checkoutEnabled:enabled,ignoredSessionId:ignored,prepare:async()=>({service:'transfer',booking:{fareCents:7592,tipCents:0,email:'test@example.test'}}),
-  forward:async()=>{events.push('dispatch');},notify:async()=>{events.push('email');}});
+  forward:async()=>{events.push('dispatch');},notify:async()=>{if(failNotify)throw Error('simulated email failure');events.push('email');}});
  init();
  async function call(url,body,headers={},ip='same'){
   const u=new URL(url,'https://example.com');let status=200,data;
@@ -80,4 +80,14 @@ test('failed final marker leaves paid session recoverable after restart',async()
  assert.equal((await restarted.call('/api/stripe-booking-status?session_id='+id)).data.status,'recorded');
  // Completed checkpoints survive a restart even if the final marker failed.
  assert.deepEqual(first.events,['dispatch','email']);
+});
+
+test('email failure retries notification without repeating recorded dispatch',async()=>{
+ const first=setup({failNotify:true}),id=await first.create();first.pay(id);
+ assert.equal((await first.event(id)).status,503);
+ assert.deepEqual(first.events,['dispatch']);
+ const restarted=setup({events:first.events,sessions:first.sessions});
+ assert.equal((await restarted.event(id)).status,200);
+ assert.deepEqual(first.events,['dispatch','email']);
+ assert.equal((await restarted.call('/api/stripe-booking-status?session_id='+id)).data.status,'recorded');
 });
