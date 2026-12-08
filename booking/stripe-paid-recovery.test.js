@@ -3,8 +3,8 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {registerStripeBooking}=require('./stripe-booking');
 const {randomUUID}=require('node:crypto');
 const sessionId='cs_test_exampleSession123456';
-function setup({ignored,enabled=true}={}){
- const routes=new Map(),events=[],sessions=new Map();
+function setup({ignored,enabled=true,events=[],sessions=new Map()}={}){
+ const routes=new Map();
  let serial=0;
  const app={post(p,...f){routes.set('POST '+p,f.at(-1))},get(p,...f){routes.set('GET '+p,f.at(-1))}};
  const stripe={webhooks:{constructEvent(body,sig){if(sig!=='valid')throw Error('bad signature');return body;}},checkout:{sessions:{
@@ -60,4 +60,13 @@ test('checkout pause preserves status checking',async()=>{
  const t=setup({enabled:false});
  const a=await t.call('/api/stripe-booking-availability');assert.equal(a.data.available,false);assert.equal(a.data.bookingPaymentPreferences,true);
  assert.equal((await t.call('/api/stripe-booking-checkout',{attempt:randomUUID()})).status,503);
+});
+
+test('recorded payment remains recorded after a server restart',async()=>{
+ const first=setup(),id=await first.create();first.pay(id);
+ assert.equal((await first.event(id)).status,200);
+ const restarted=setup({events:first.events,sessions:first.sessions});
+ assert.equal((await restarted.event(id)).status,200);
+ assert.equal((await restarted.reconcile(id)).data.status,'recorded');
+ assert.deepEqual(first.events,['dispatch','email']);
 });
