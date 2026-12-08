@@ -177,7 +177,8 @@ function renderCreateTripFields(){
   el('manualReturnAt').required=round;
   el('manualHoursField').hidden=el('manualHours').disabled=!hourly;
   el('manualHours').required=hourly;
-  el('manualDestinationLabel').textContent=hourly?'Dirección final prevista':'Dirección de destino';
+  el('destination').required=!hourly;
+  el('manualDestinationLabel').textContent=hourly?'Dirección final prevista (opcional)':'Dirección de destino';
   el('create').textContent=round?'Crear ida y regreso pendientes':'Crear viaje pendiente';
 }
 manualServiceType.onchange=renderCreateTripFields;
@@ -211,6 +212,12 @@ el('createTripForm').onsubmit=async event=>{
   }finally{el('create').disabled=false;}
 };
 const manualTripGroups=new Map();
+function hourlyPickupOnly(t){
+  return t.manual_service_type==='hourly'&&t.pickup_address===t.destination_address;
+}
+function dispatchTripRoute(t){
+  return t.pickup_address+(hourlyPickupOnly(t)?'':' → '+t.destination_address);
+}
 function manualTripLabel(t){
   if(t.manual_service_type==='hourly'){
     const minutes=Number(t.manual_duration_minutes), hours=Math.floor(minutes/60), remainder=minutes%60;
@@ -266,14 +273,40 @@ driverNameForm.onsubmit = async event => {
     saveDriverName.disabled = cancelDriverName.disabled = false;
   }
 };
-async function loadAdmin(){loadPromotion();if(!el('passengerScreens').childElementCount)loadScreens();const [trips,drivers,notifications,smsResult]=await Promise.all([api('/dispatch/admin/trips'),api('/dispatch/admin/drivers'),api('/dispatch/admin/notifications'),api('/dispatch/admin/arrival-sms').then(data=>({data})).catch(()=>({data:[],unavailable:true}))]);manualTripGroups.clear();for(const t of trips){if(t.manual_group){if(!manualTripGroups.has(t.manual_group))manualTripGroups.set(t.manual_group,[]);manualTripGroups.get(t.manual_group).push(t);}}
-const smsStatuses=smsResult.data;const inbox=el('adminNotifications');inbox.replaceChildren();const smsByTrip=new Map(smsStatuses.map(s=>[String(s.trip_id),s]));const smsLabels={sending:'En proceso',accepted:'Aceptado por Brevo (entrega no confirmada)',failed:'Falló el envío'};const hiddenNotificationTrips=new Set(trips.filter(t=>isCompleted(t)&&getHiddenTrips().has(String(t.id))).map(t=>String(t.id)));const visibleNotifications=notifications.filter(n=>!hiddenNotificationTrips.has(String(n.trip_id)));if(smsResult.unavailable)inbox.append(node('p','Estado SMS temporalmente no disponible. Los avisos de viajes siguen funcionando.'));if(!visibleNotifications.length)inbox.append(node('p','Sin avisos de conductores.'));for(const n of visibleNotifications){const label=({on_my_way:'En camino',arrived_at_pickup:'Llegué',trip_completed:'Viaje completado',trip_started:'Viaje iniciado',no_show:'NO-SHOW · pasajero ausente'})[n.event_type]||n.event_type;const sms=n.event_type==='arrived_at_pickup'?' · SMS: '+(smsResult.unavailable?'No disponible':(smsByTrip.has(String(n.trip_id))?(smsLabels[smsByTrip.get(String(n.trip_id)).status]||'Estado desconocido'):'Sin envío registrado')):'';inbox.append(node('p',label+' · Viaje '+n.trip_id+' · '+n.driver_name+' · '+(n.event_type==='no_show'?n.passenger_surname+' · ':'')+new Date(n.created_at).toLocaleString('es-US')+sms));}el('driversList').replaceChildren();for(const d of drivers){const row=node('p',d.display_name+' — ID '+d.id+' — '+(d.active?'Activo':'Inactivo'));row.append(button('Editar nombre',()=>editDriverName(d)));if(d.active)row.append(button('Desactivar',()=>act(async()=>{if(!confirm('¿Desactivar a '+d.display_name+'?'))return;await api('/dispatch/admin/drivers/'+d.id+'/deactivate','POST');msg('Conductor desactivado');await loadAdmin()})));else row.append(button('Activar',()=>act(async()=>{if(!confirm('¿Activar nuevamente a '+d.display_name+' (ID '+d.id+')?'))return;await api('/dispatch/admin/drivers/'+d.id+'/activate','POST');msg('Conductor activado');await loadAdmin()})));el('driversList').append(row)};el('trips').replaceChildren();const hidden=getHiddenTrips();const history=el('history');history.replaceChildren();for(const t of trips){if(isCompleted(t)&&hidden.has(String(t.id))){const p=node('p','Viaje #'+t.id+' — '+t.passenger_surname+' — completado');p.append(button('Mostrar en pantalla',()=>{const ids=getHiddenTrips();ids.delete(String(t.id));saveHiddenTrips(ids);loadAdmin()}));history.append(p);continue}const box=node('section','Viaje #'+t.id+' — '+t.passenger_surname+' — '+t.pickup_address+' → '+t.destination_address+' — '+textoEstado(t.status));if(manualTripLabel(t))box.append(node('p',manualTripLabel(t)));
+let adminTripsForInbox=[];
+let adminInboxRequest=0;
+async function refreshAdminInbox(){
+  const request=++adminInboxRequest;
+  const [notifications,smsResult]=await Promise.all([
+    api('/dispatch/admin/notifications'),
+    api('/dispatch/admin/arrival-sms').then(data=>({data})).catch(()=>({data:[],unavailable:true}))
+  ]);
+  if(request!==adminInboxRequest||el('admin').hidden)return;
+  const trips=adminTripsForInbox;
+  const smsStatuses=smsResult.data;const inbox=el('adminNotifications');inbox.replaceChildren();const smsByTrip=new Map(smsStatuses.map(s=>[String(s.trip_id),s]));const smsLabels={sending:'En proceso',accepted:'Aceptado por Brevo (entrega no confirmada)',failed:'Falló el envío'};const hiddenNotificationTrips=new Set(trips.filter(t=>isCompleted(t)&&getHiddenTrips().has(String(t.id))).map(t=>String(t.id)));const visibleNotifications=notifications.filter(n=>!hiddenNotificationTrips.has(String(n.trip_id)));if(smsResult.unavailable)inbox.append(node('p','Estado SMS temporalmente no disponible. Los avisos de viajes siguen funcionando.'));if(!visibleNotifications.length)inbox.append(node('p','Sin avisos de despacho.'));for(const n of visibleNotifications){const label=({new_booking:'Nueva reserva',driver_accepted:'Conductor aceptó',driver_rejected:'Conductor rechazó',on_my_way:'En camino',arrived_at_pickup:'Llegué',trip_completed:'Viaje completado',trip_started:'Viaje iniciado',no_show:'NO-SHOW · pasajero ausente'})[n.event_type]||n.event_type;if(n.event_type==='new_booking'){inbox.append(node('p',label+' · '+n.reference+' · '+new Date(n.created_at).toLocaleString('es-US')));continue;}const sms=n.event_type==='arrived_at_pickup'?' · SMS: '+(smsResult.unavailable?'No disponible':(smsByTrip.has(String(n.trip_id))?(smsLabels[smsByTrip.get(String(n.trip_id)).status]||'Estado desconocido'):'Sin envío registrado')):'';inbox.append(node('p',label+' · Viaje '+n.trip_id+' · '+n.driver_name+' · '+(n.event_type==='no_show'?n.passenger_surname+' · ':'')+new Date(n.created_at).toLocaleString('es-US')+sms));}
+}
+setInterval(()=>{if(document.visibilityState==='visible'&&el('login').hidden&&!el('admin').hidden)refreshAdminInbox().catch(()=>{});},15000);
+async function loadAdmin(){loadPromotion();if(!el('passengerScreens').childElementCount)loadScreens();const [trips,drivers]=await Promise.all([api('/dispatch/admin/trips'),api('/dispatch/admin/drivers')]);
+adminTripsForInbox=trips;
+await refreshAdminInbox().catch(()=>{if(!el('adminNotifications').childElementCount)el('adminNotifications').append(node('p','Avisos temporalmente no disponibles.'));});
+manualTripGroups.clear();for(const t of trips){if(t.manual_group){if(!manualTripGroups.has(t.manual_group))manualTripGroups.set(t.manual_group,[]);manualTripGroups.get(t.manual_group).push(t);}}
+el('driversList').replaceChildren();for(const d of drivers){const row=node('p',d.display_name+' — ID '+d.id+' — '+(d.active?'Activo':'Inactivo'));row.append(button('Editar nombre',()=>editDriverName(d)));if(d.active)row.append(button('Desactivar',()=>act(async()=>{if(!confirm('¿Desactivar a '+d.display_name+'?'))return;await api('/dispatch/admin/drivers/'+d.id+'/deactivate','POST');msg('Conductor desactivado');await loadAdmin()})));else row.append(button('Activar',()=>act(async()=>{if(!confirm('¿Activar nuevamente a '+d.display_name+' (ID '+d.id+')?'))return;await api('/dispatch/admin/drivers/'+d.id+'/activate','POST');msg('Conductor activado');await loadAdmin()})));el('driversList').append(row)};el('trips').replaceChildren();const hidden=getHiddenTrips();const history=el('history');history.replaceChildren();for(const t of trips){if(isCompleted(t)&&hidden.has(String(t.id))){const p=node('p','Viaje #'+t.id+' — '+t.passenger_surname+' — completado');p.append(button('Mostrar en pantalla',()=>{const ids=getHiddenTrips();ids.delete(String(t.id));saveHiddenTrips(ids);loadAdmin()}));history.append(p);continue}const box=node('section','Viaje #'+t.id+' — '+t.passenger_surname+' — '+dispatchTripRoute(t)+' — '+textoEstado(t.status));if(manualTripLabel(t))box.append(node('p',manualTripLabel(t)));
 if(t.pickup_at)box.append(node('p','Recogida: '+new Date(t.pickup_at).toLocaleString('es-US',{timeZone:'America/New_York'})+' (Boston)'));
-if(['pending','approved','assigned','accepted'].includes(t.status)&&!t.arrived_at)box.append(button('Editar viaje',()=>openTripEditor(t)));box.append(node('p','Teléfono del pasajero: '+(t.passenger_phone||'No registrado')));const assigned=drivers.find(d=>String(d.id)===String(t.driver_id));box.append(node('p','Conductor asignado: '+(assigned?assigned.display_name+' (ID '+assigned.id+')':t.driver_id?'ID '+t.driver_id:'Sin asignar')));if(['assigned','accepted'].includes(t.status)&&!t.arrived_at)appendDriverChange(box,t,drivers);if(t.on_my_way_at)box.append(node('p','En camino desde: '+new Date(t.on_my_way_at).toLocaleString('es-US')));if(t.arrived_at)box.append(node('p','Llegada registrada: '+new Date(t.arrived_at).toLocaleString('es-US')));if(t.status==='pending')box.append(button('Aprobar',()=>act(async()=>{await api('/dispatch/admin/trips/'+t.id+'/approve','POST');await loadAdmin()})));if(t.status==='pending')box.append(button('Rechazar',()=>act(async()=>{if(!confirm('¿Rechazar este viaje pendiente?'))return;await api('/dispatch/admin/trips/'+t.id+'/reject','POST');await loadAdmin()})));if(t.status==='approved'){const sel=document.createElement('select');for(const d of drivers.filter(d=>d.active)){const o=document.createElement('option');o.value=d.id;o.textContent=d.display_name;sel.append(o)}if(!sel.options.length){box.append(node('p','No hay conductores activos. Registra o activa un conductor antes de asignar este viaje.'))}else{box.append(sel,button('Asignar',()=>act(async()=>{await api('/dispatch/admin/trips/'+t.id+'/assign','POST',{driverId:Number(sel.value)});await loadAdmin()})))}}if(['pending','approved','assigned','accepted'].includes(t.status))box.append(button('Cancelar viaje',()=>act(async()=>{if(!confirm('¿Cancelar este viaje?'))return;await api('/dispatch/admin/trips/'+t.id+'/cancel','POST');await loadAdmin()})));el('trips').append(box)}}let driverTripsRequest = 0;
-async function loadDriver() {
+if(['pending','approved','assigned','accepted'].includes(t.status)&&!t.arrived_at)box.append(button('Editar viaje',()=>openTripEditor(t)));box.append(node('p','Teléfono del pasajero: '+(t.passenger_phone||'No registrado')));const assigned=drivers.find(d=>String(d.id)===String(t.driver_id));box.append(node('p','Conductor asignado: '+(assigned?assigned.display_name+' (ID '+assigned.id+')':t.driver_id?'ID '+t.driver_id:'Sin asignar')));if(t.driver_id&&['assigned','accepted'].includes(t.status)&&!t.on_my_way_at&&!t.arrived_at)appendDriverChange(box,t,drivers);appendTripHistory(box,t,drivers);if(t.on_my_way_at)box.append(node('p','En camino desde: '+new Date(t.on_my_way_at).toLocaleString('es-US')));if(t.arrived_at)box.append(node('p','Llegada registrada: '+new Date(t.arrived_at).toLocaleString('es-US')));if(t.status==='pending')box.append(button('Aprobar',()=>act(async()=>{await api('/dispatch/admin/trips/'+t.id+'/approve','POST');await loadAdmin()})));if(t.status==='pending')box.append(button('Rechazar',()=>act(async()=>{if(!confirm('¿Rechazar este viaje pendiente?'))return;await api('/dispatch/admin/trips/'+t.id+'/reject','POST');await loadAdmin()})));if(t.status==='approved'){const sel=document.createElement('select');for(const d of drivers.filter(d=>d.active)){const o=document.createElement('option');o.value=d.id;o.textContent=d.display_name;sel.append(o)}if(!sel.options.length){box.append(node('p','No hay conductores activos. Registra o activa un conductor antes de asignar este viaje.'))}else{box.append(sel,button('Asignar',()=>act(async()=>{await api('/dispatch/admin/trips/'+t.id+'/assign','POST',{driverId:Number(sel.value)});await loadAdmin()})))}}if(['pending','approved','assigned','accepted'].includes(t.status))box.append(button('Cancelar viaje',()=>act(async()=>{if(!confirm('¿Cancelar este viaje?'))return;await api('/dispatch/admin/trips/'+t.id+'/cancel','POST');await loadAdmin()})));el('trips').append(box)}}let driverTripsRequest = 0;
+let renderedDriverTrips = null;
+let welcomeTripId = null;
+async function loadDriver(quiet = false) {
   const request = ++driverTripsRequest;
   const trips = await api('/dispatch/driver/trips');
   if (request !== driverTripsRequest) return;
+  const snapshot = JSON.stringify(trips);
+  if (welcomeTripId !== null && !trips.some(trip => String(trip.id) === welcomeTripId)) {
+    if (el('welcomeSign').open) el('welcomeSign').close();
+    el('welcomeSurname').textContent = '';
+    welcomeTripId = null;
+  }
+  if (quiet === true && snapshot === renderedDriverTrips) return;
+  renderedDriverTrips = snapshot;
 
   const activeTrip = trips.find(trip => trip.status === 'started')
     || trips.find(trip => trip.status === 'accepted' && (trip.on_my_way_at || trip.arrived_at));
@@ -281,7 +314,7 @@ async function loadDriver() {
   tripList.replaceChildren();
   if (activeTrip) tripList.append(node('h3', 'Viaje activo'));
 
-  for (const t of activeTrip ? [activeTrip] : trips) {const box=node('section',t.passenger_surname+' — '+t.pickup_address+' → '+t.destination_address+' — '+textoEstado(t.status));if(manualTripLabel(t))box.append(node('p',manualTripLabel(t)));const pickupDate=new Date(t.pickup_at);const pickupLabel=Number.isFinite(pickupDate.getTime())?new Intl.DateTimeFormat('es-US',{timeZone:'America/New_York',weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true}).format(pickupDate):'Fecha y hora no disponibles; consultar al administrador';const pickupInfo=node('p','Pickup / Recogida: '+pickupLabel+' (hora de Boston)');pickupInfo.style.cssText='background:#171717;border:2px solid #edc652;border-radius:10px;padding:14px;color:#edc652;font-size:clamp(18px,4vw,24px);font-weight:800;line-height:1.4';box.append(pickupInfo);if(t.passenger_phone){const phone=t.passenger_phone;const contacts=node('div','Contactar al pasajero: ');const link=(label,url)=>{const a=document.createElement('a');a.textContent=label;a.href=url;a.rel='noopener noreferrer';a.style.cssText='display:inline-block;color:#edc652;margin:6px 14px 6px 0';contacts.append(a)};link('Llamar','tel:'+phone);link('SMS','sms:'+phone);link('WhatsApp','https://wa.me/'+phone.slice(1));box.append(contacts);}if(['assigned','accepted','started'].includes(t.status)){const navigation=document.createElement('div');const goingToDestination=t.status==='started';navigation.append(node('p',goingToDestination?'GPS · Ir al destino':'GPS · Ir a recogida'));
+  for (const t of activeTrip ? [activeTrip] : trips) {const box=node('section',t.passenger_surname+' — '+dispatchTripRoute(t)+' — '+textoEstado(t.status));if(manualTripLabel(t))box.append(node('p',manualTripLabel(t)));const pickupDate=new Date(t.pickup_at);const pickupLabel=Number.isFinite(pickupDate.getTime())?new Intl.DateTimeFormat('es-US',{timeZone:'America/New_York',weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true}).format(pickupDate):'Fecha y hora no disponibles; consultar al administrador';const pickupInfo=node('p','Pickup / Recogida: '+pickupLabel+' (hora de Boston)');pickupInfo.style.cssText='background:#171717;border:2px solid #edc652;border-radius:10px;padding:14px;color:#edc652;font-size:clamp(18px,4vw,24px);font-weight:800;line-height:1.4';box.append(pickupInfo);if(t.passenger_phone){const phone=t.passenger_phone;const contacts=node('div','Contactar al pasajero: ');const link=(label,url)=>{const a=document.createElement('a');a.textContent=label;a.href=url;a.rel='noopener noreferrer';a.style.cssText='display:inline-block;color:#edc652;margin:6px 14px 6px 0';contacts.append(a)};link('Llamar','tel:'+phone);link('SMS','sms:'+phone);link('WhatsApp','https://wa.me/'+phone.slice(1));box.append(contacts);}if(['assigned','accepted','started'].includes(t.status)&&!(t.status==='started'&&hourlyPickupOnly(t))){const navigation=document.createElement('div');const goingToDestination=t.status==='started';navigation.append(node('p',goingToDestination?'GPS · Ir al destino':'GPS · Ir a recogida'));
 const mapLinks = document.createElement('div');
 mapLinks.className = 'driver-map-links';
 navigation.append(mapLinks);
@@ -295,12 +328,39 @@ const navLink = (label, url) => {
   mapLinks.append(a);
 };
 const target=encodeURIComponent(goingToDestination?t.destination_address:t.pickup_address);navLink('Google Maps','https://www.google.com/maps/dir/?api=1&destination='+target+'&travelmode=driving');navLink('Apple Maps','https://maps.apple.com/?daddr='+target+'&dirflg=d');navLink('Waze','https://waze.com/ul?q='+target+'&navigate=yes');box.append(navigation);}const sign=button('Cartel de bienvenida',()=>{
+ welcomeTripId=String(t.id);
  el('welcomeSurname').textContent=t.passenger_surname.toUpperCase();
  el('welcomeSign').showModal();
 });box.append(sign);if(t.status==='accepted'&&!t.on_my_way_at)box.append(button('En camino',()=>act(async()=>{await api('/dispatch/driver/trips/'+t.id+'/on-my-way','POST');msg('Salida registrada; administrador notificado');await loadDriver()})));if(t.status==='accepted'&&t.on_my_way_at&&!t.arrived_at)box.append(button('Llegué al punto de recogida',()=>act(async()=>{if(!confirm('¿Confirmas que estás en el punto de recogida? Comenzará la espera de 15 minutos.'))return;await api('/dispatch/driver/trips/'+t.id+'/arrive','POST');await loadDriver()})));if(t.status==='accepted'&&t.arrived_at){const countdown=node('div','');countdown.setAttribute('role','timer');countdown.setAttribute('aria-live','polite');countdown.style.cssText='display:block!important;visibility:visible!important;background:#151515;border:2px solid #edc652;border-radius:12px;padding:18px;margin:14px 0;color:#edc652;font-size:22px;font-weight:800;text-align:center';let wasWaiting=false;const updateCountdown=()=>{if(!countdown.isConnected){clearInterval(interval);return}const remaining=Math.max(0,900000-(Date.now()-Date.parse(t.arrived_at)));if(remaining)wasWaiting=true;const minutes=Math.floor(remaining/60000),seconds=Math.floor((remaining%60000)/1000);countdown.textContent=remaining?'Espera NO-SHOW: '+String(minutes).padStart(2,'0')+':'+String(seconds).padStart(2,'0')+' restantes.':'Ya se cumplieron los 15 minutos de espera. Pulsa Actualizar para revisar.';if(!remaining){clearInterval(interval);if(wasWaiting)loadDriver().catch(e=>msg(e.message))}};box.append(countdown);const interval=setInterval(updateCountdown,1000);setTimeout(updateCountdown,0);}const transitions={assigned:['accepted','rejected'],accepted:(t.on_my_way_at&&t.arrived_at?['started','no_show']:[]),started:['completed']};for(const s of transitions[t.status]||[]){if(s==='no_show'&&(!t.arrived_at||Date.now()-Date.parse(t.arrived_at)<900000))continue;box.append(button(({accepted:'Aceptar viaje',rejected:'Rechazar viaje',started:'Iniciar viaje',completed:'Finalizar viaje',no_show:'NO-SHOW · pasajero ausente'})[s],()=>act(async()=>{if(s==='no_show'&&!confirm('¿Confirmas que llegaste al punto de recogida y el pasajero no se presentó? Esta acción quedará registrada y se notificará en el panel del administrador al actualizarlo.'))return;if(['rejected','completed'].includes(s)&&!confirm(s==='rejected'?'¿Rechazar este viaje?':'¿Confirmar que finalizó el viaje?'))return;await api('/dispatch/driver/trips/'+t.id+'/status','POST',{status:s,confirmAtPickup:s==='no_show'});await loadDriver()})))}tripList.append(box);
   }
 }
 async function restoreSession(){try{const session=await api('/auth/session');if(!session.authenticated||!['admin','driver'].includes(session.role))return;el('role').value=session.role;el('role').onchange();el('login').hidden=true;el('session').hidden=false;el(session.role).hidden=false;await(session.role==='admin'?loadAdmin():loadDriver())}catch(e){if(!/\(401\)/.test(e.message))msg('No se pudo recuperar la sesión: '+e.message)}}
+function appendTripHistory(box, trip, drivers) {
+  const details = node('details', '');
+  const history = node('div', '');
+  details.append(node('summary', 'Historial del viaje'), history);
+  box.append(details);
+  const driverName = id => drivers.find(driver => String(driver.id) === id)?.display_name || 'ID ' + id;
+  details.addEventListener('toggle', () => {
+    if (!details.open) return;
+    history.textContent = 'Cargando historial…';
+    api('/dispatch/admin/trips/' + encodeURIComponent(trip.id) + '/history').then(entries => {
+      history.replaceChildren();
+      if (!entries.length) history.append(node('p', 'Todavía no hay movimientos.'));
+      for (const entry of entries) {
+        const change = /^reassigned:([0-9]+):([0-9]+)$/.exec(entry.action);
+        const labels = {reassigned:'Conductor reasignado', assigned:'Conductor asignado', edited:'Viaje editado',
+          approved:'Viaje aprobado', rejected:'Viaje rechazado', cancelled:'Viaje cancelado',
+          'driver:accepted':'Viaje aceptado', 'driver:rejected':'Viaje rechazado', on_my_way:'En camino',
+          arrived_at_pickup:'Llegó a la recogida', 'driver:started':'Viaje iniciado',
+          'driver:completed':'Viaje finalizado', 'driver:no_show':'NO-SHOW registrado'};
+        const label = change ? 'Conductor reasignado: ' + driverName(change[1]) + ' → ' + driverName(change[2])
+          : (labels[entry.action] || entry.action);
+        history.append(node('p', label + ' · ' + new Date(entry.created_at).toLocaleString('es-US', {timeZone:'America/New_York'})));
+      }
+    }).catch(() => { history.textContent = 'No se pudo cargar el historial. Cierra y vuelve a abrir.'; });
+  });
+}
 function appendDriverChange(box, trip, drivers) {
   const replacements = drivers.filter(driver => driver.active && String(driver.id) !== String(trip.driver_id));
   const editor = node('div');
@@ -330,12 +390,12 @@ function appendDriverChange(box, trip, drivers) {
     save.disabled = true;
     try {
       await api('/dispatch/admin/trips/' + encodeURIComponent(trip.id) + '/reassign', 'POST', {
-        driverId: Number(select.value), version: trip.edit_version
+        driverId: Number(select.value), previousDriverId: Number(trip.driver_id), version: trip.edit_version
       });
     } catch (error) {
       save.disabled = false;
       msg(error.message.includes('(409)')
-        ? 'El viaje cambió o el conductor ya no está disponible. Pulsa Actualizar.'
+        ? 'El viaje cambió, el conductor ya salió o el reemplazo no está disponible. Pulsa Actualizar.'
         : 'No se pudo cambiar el conductor. Pulsa Actualizar antes de intentar de nuevo.');
       return;
     }
@@ -494,5 +554,12 @@ promotionButton.onclick=async()=>{
   showPromotion(await api('/dispatch/admin/website-promotion','POST',{enabled}));
  }catch{await loadPromotion();el('promotionStatus').textContent='No se pudo guardar la promoción. Actualiza el panel para verificar el estado.'}
 };
+let driverPollPending = false;
+setInterval(async () => {
+  if (driverPollPending || el('driver').hidden || document.visibilityState !== 'visible') return;
+  driverPollPending = true;
+  try { await loadDriver(true); } catch { /* keep the last successful view while offline */ }
+  finally { driverPollPending = false; }
+}, 10000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||!el('login').hidden)return;act(el('admin').hidden?loadDriver:loadAdmin)});window.addEventListener('online',()=>{if(el('login').hidden)act(el('admin').hidden?loadDriver:loadAdmin)});restoreSession();el('refreshAdmin').onclick=()=>act(loadAdmin);el('refreshDriver').onclick=()=>act(loadDriver);
 </script></body></html>

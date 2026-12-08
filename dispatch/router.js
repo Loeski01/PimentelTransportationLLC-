@@ -27,10 +27,11 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
     } catch(e){next(e)}
   });
   // A trip update and its audit record must commit together.
-  async function updateAndAudit(sql,params,actorRole,actorId,action){
+  async function updateAndAudit(sql,params,actorRole,actorId,action,beforeUpdate){
     const client=await db.connect();
     try {
       await client.query('BEGIN');
+      if(beforeUpdate)await beforeUpdate(client);
       const q=await client.query(sql,params);
       if(q.rowCount)await client.query('INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,$2,$3,$4)',[q.rows[0].id,actorRole,String(actorId),action]);
       await client.query('COMMIT');
@@ -153,8 +154,12 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
     const bad=message=>res.status(400).json({error:message});
     if(!['transfer','round_trip','hourly'].includes(serviceType))return bad('Elige un tipo de servicio válido.');
     if(!validTripPhone(phone))return bad('Escribe el teléfono en formato internacional, por ejemplo +16175550123.');
-    if(![passengerSurname,pickupAddress,destinationAddress].every(validTripText))
-      return bad('Completa el nombre del pasajero y ambas direcciones.');
+    if(![passengerSurname,pickupAddress].every(validTripText))
+      return bad('Completa el nombre del pasajero y la dirección de recogida.');
+    const noDestination=destinationAddress==null||
+      (typeof destinationAddress==='string'&&!destinationAddress.trim());
+    if(!(serviceType==='hourly'&&noDestination)&&!validTripText(destinationAddress))
+      return bad(serviceType==='hourly'?'Revisa la dirección final prevista.':'Completa la dirección de destino.');
     const boston=value=>{
       if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))throw RangeError();
       return bostonPickupTime(...value.split('T')).toISOString();
@@ -166,7 +171,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
         ?new Date(typeof body.pickupAt==='string'?body.pickupAt:NaN).toISOString()
         :boston(body.pickupLocal);
     }catch{return bad('Indica una fecha y hora de recogida válida en Boston.');}
-    const legs=[{from:pickupAddress.trim(),to:destinationAddress.trim(),at:pickup,type:null,minutes:null}];
+    const legs=[{from:pickupAddress.trim(),to:noDestination?pickupAddress.trim():destinationAddress.trim(),at:pickup,type:null,minutes:null}];
     let group=null;
     if(serviceType==='round_trip'){
       let returned;
@@ -236,11 +241,30 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
          RETURNING id`,
         [passengerSurname.trim(), passengerPhone.trim() || null, pickupAddress.trim(),
          destinationAddress.trim(), pickupAt, id, editableTripStatuses, version],
-        'admin', req.session?.userId || 'admin', 'edited'
+        'admin', req.session?.userId || 'admin', 'edited',
+        pickupAt ? async client => {
+          // Both edits lock the pair in the same order; validate against the current sibling.
+          const {rows}=await client.query(
+            `SELECT id,manual_service_type,pickup_at FROM dispatch_trips
+             WHERE manual_group=(SELECT manual_group FROM dispatch_trips WHERE id=$1)
+             ORDER BY id FOR UPDATE`,[id]);
+          const current=rows.find(trip=>String(trip.id)===id);
+          if(!current)return;
+          const sibling=rows.find(trip=>String(trip.id)!==id);
+          if(!sibling)return;
+          const delta=Date.parse(pickupAt)-new Date(sibling.pickup_at).getTime();
+          if((current.manual_service_type==='round_outbound'&&delta>=0)||
+             (current.manual_service_type==='round_return'&&delta<=0)){
+            const error=Error('La vuelta debe programarse después de la ida.');
+            error.code='ROUND_TRIP_ORDER';
+            throw error;
+          }
+        } : undefined
       );
       if (!q.rowCount) return res.status(409).json({error:'Trip changed or can no longer be edited'});
       res.json(q.rows[0]);
     } catch (error) {
+      if(error.code==='ROUND_TRIP_ORDER')return res.status(409).json({error:error.message});
       next(error);
     }
   });
@@ -281,9 +305,10 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
     } catch(e){next(e)}
   });
   router.post('/admin/trips/:id/reassign',requireAdmin,async(req,res,next)=>{
-    const {driverId,version}=req.body||{};
+    const {driverId,previousDriverId,version}=req.body||{};
     const id=req.params.id;
     if(!Number.isSafeInteger(driverId)||driverId<1||
+       !Number.isSafeInteger(previousDriverId)||previousDriverId<1||driverId===previousDriverId||
        !/^[1-9]\d{0,18}$/.test(id)||BigInt(id)>9223372036854775807n||
        typeof version!=='string'||!version||version.length>64){
       return res.status(400).json({error:'Invalid trip, driver or version'});
@@ -294,13 +319,14 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
            SELECT id FROM dispatch_drivers WHERE id=$1 AND active=TRUE FOR SHARE
          )
          UPDATE dispatch_trips AS trip
-         SET driver_id=replacement.id,status='assigned',on_my_way_at=NULL,arrived_at=NULL,updated_at=NOW()
+         SET driver_id=replacement.id,status='assigned',updated_at=NOW()
          FROM replacement
-         WHERE trip.id=$2 AND trip.driver_id<>replacement.id
-           AND trip.status IN ('assigned','accepted') AND trip.arrived_at IS NULL
+         WHERE trip.id=$2 AND trip.driver_id=$4
+           AND trip.status IN ('assigned','accepted') AND trip.on_my_way_at IS NULL AND trip.arrived_at IS NULL
            AND trip.updated_at::text=$3
          RETURNING trip.id,trip.status,trip.driver_id`,
-        [driverId,id,version], 'admin', req.session?.userId||'admin', 'reassigned'
+        [driverId,id,version,previousDriverId], 'admin', req.session?.userId||'admin',
+        `reassigned:${previousDriverId}:${driverId}`
       );
       if(!q.rowCount)return res.status(409).json({error:'Trip changed or replacement driver is unavailable'});
       res.json(q.rows[0]);
@@ -309,7 +335,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
   router.get('/driver/trips',requireDriver,async(req,res,next)=>{
     try {
       const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,status,manual_service_type,manual_duration_minutes FROM dispatch_trips WHERE driver_id=$1 AND status IN ('assigned','accepted','started','no_show') AND EXISTS (SELECT 1 FROM dispatch_drivers WHERE id=$1 AND active=TRUE) ORDER BY pickup_at",[req.driver.id]);
-      res.json(q.rows); // Intentionally NEVER return fare or payment data.
+      res.set('Cache-Control','no-store').json(q.rows); // Intentionally NEVER return fare or payment data.
     } catch(e){next(e)}
   });
   // Record departure for pickup exactly once; transaction includes the administrator inbox.
@@ -376,7 +402,42 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
   // Administrator-only inbox. Never exposed through driver endpoints.
   router.get('/admin/notifications',requireAdmin,async(req,res,next)=>{
     try {
-      const q=await db.query("SELECT notices.id,notices.trip_id,notices.driver_id,notices.event_type,notices.created_at,notices.read_at,t.passenger_surname,d.display_name AS driver_name FROM (SELECT n.id,n.trip_id,n.driver_id::text AS driver_id,n.event_type,n.created_at,n.read_at FROM dispatch_admin_notifications n UNION ALL SELECT -a.id AS id,a.trip_id,a.actor_id AS driver_id,CASE WHEN a.action='driver:started' THEN 'trip_started' ELSE 'no_show' END AS event_type,a.created_at,NULL::timestamptz AS read_at FROM dispatch_trip_audit a WHERE a.actor_role='driver' AND a.action IN ('driver:no_show','driver:started')) notices JOIN dispatch_trips t ON t.id=notices.trip_id JOIN dispatch_drivers d ON d.id::text=notices.driver_id ORDER BY notices.created_at DESC,notices.id DESC LIMIT 100");
+      const bookingSources=[];
+      if(process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'||process.env.BOOKING_INTAKE_STAGING_ENABLED==='true'){
+        bookingSources.push('(SELECT reference,created_at FROM booking_requests ORDER BY id DESC LIMIT 100)');
+      }
+      if(process.env.ROUND_TRIP_PRODUCTION_ENABLED==='true'||process.env.BOOKING_INTAKE_STAGING_ENABLED==='true'){
+        bookingSources.push('(SELECT reference,created_at FROM pt_customer_bookings ORDER BY id DESC LIMIT 100)');
+      }
+      const bookings=bookingSources.length?`
+        UNION ALL
+        SELECT 'booking:'||b.reference,NULL::bigint,NULL::text,'new_booking',MIN(b.created_at),
+               NULL::timestamptz,NULL::text,NULL::text,b.reference
+        FROM (${bookingSources.join(' UNION ALL ')}) b GROUP BY b.reference
+      `:'';
+      const q=await db.query(`
+        SELECT notices.* FROM (
+          SELECT notices.id::text,notices.trip_id,notices.driver_id,notices.event_type,
+                 notices.created_at,notices.read_at,t.passenger_surname,d.display_name AS driver_name,
+                 NULL::text AS reference
+          FROM (
+            SELECT n.id,n.trip_id,n.driver_id::text AS driver_id,n.event_type,n.created_at,n.read_at
+            FROM dispatch_admin_notifications n
+            UNION ALL
+            SELECT -a.id,a.trip_id,a.actor_id,
+                   CASE a.action WHEN 'driver:accepted' THEN 'driver_accepted'
+                                 WHEN 'driver:rejected' THEN 'driver_rejected'
+                                 WHEN 'driver:started' THEN 'trip_started'
+                                 WHEN 'driver:no_show' THEN 'no_show' END,
+                   a.created_at,NULL::timestamptz
+            FROM dispatch_trip_audit a
+            WHERE a.actor_role='driver'
+              AND a.action IN ('driver:accepted','driver:rejected','driver:started','driver:no_show')
+          ) notices
+          JOIN dispatch_trips t ON t.id=notices.trip_id
+          JOIN dispatch_drivers d ON d.id::text=notices.driver_id
+          ${bookings}
+        ) notices ORDER BY notices.created_at DESC,notices.id DESC LIMIT 100`);
       res.set('Cache-Control','no-store').json(q.rows);
     }catch(e){next(e)}
   });

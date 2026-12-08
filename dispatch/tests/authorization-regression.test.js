@@ -10,7 +10,7 @@ test('admin approval and assignment require admin middleware', () => {
   assert.match(router, /router\.post\('\/admin\/trips\/:id\/assign',\s*requireAdmin/);
 });
 test('driver list is scoped to authenticated driver and omits fare', () => {
-  const match = router.match(/router\.get\('\/driver\/trips',requireDriver,[\s\S]*?res\.json\(q\.rows\)/);
+  const match = router.match(/router\.get\('\/driver\/trips',requireDriver,[\s\S]*?\.json\(q\.rows\)/);
   assert.ok(match, 'driver list route must exist and require driver');
   assert.match(match[0], /WHERE driver_id=\$1/);
   assert.match(match[0], /\[req\.driver\.id\]/);

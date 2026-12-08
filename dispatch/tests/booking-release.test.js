@@ -32,7 +32,9 @@ test('intake authenticates, persists exact reference, rejects failures and isola
 
 test('driver view displays pickup date and time in Boston without displaying fare',()=>{
  const panel=fs.readFileSync(path.join(__dirname,'../private-panel.html'),'utf8');
- const driverView=panel.slice(panel.indexOf('async function loadDriver()'));
+ const start=panel.indexOf('async function loadDriver(');
+ assert.ok(start>=0);
+ const driverView=panel.slice(start,panel.indexOf('async function restoreSession',start));
  assert.match(driverView,/t\.pickup_at/);
  assert.match(driverView,/timeZone:'America\/New_York'/);
  assert.match(driverView,/Pickup \/ Recogida:/);

@@ -49,6 +49,10 @@ test('admin creation saves one-way, paired round trips, and hourly trips without
 
   assert.equal((await send(base, 'driver')).status, 403);
   assert.equal((await send({ ...base, serviceType: 'bad' })).status, 400);
+  assert.equal((await send({ ...base, destinationAddress: '' })).status, 400);
+  assert.equal((await send({ ...base, serviceType: 'round_trip', returnLocal: base.pickupLocal })).status, 400);
+  assert.equal((await send({ ...base, serviceType: 'round_trip', returnLocal: '2026-11-01T01:30' })).status, 400);
+  assert.equal((await send({ ...base, serviceType: 'hourly', destinationAddress: {}, durationMinutes: 120 })).status, 400);
   assert.equal((await send({ ...base, serviceType: 'round_trip', returnLocal: '2026-12-20T09:15' })).status, 400);
   assert.equal((await send({ ...base, serviceType: 'hourly', durationMinutes: 0 })).status, 400);
   assert.equal((await send({ ...base, pickupLocal: '2026-03-08T02:30' })).status, 400);
@@ -72,11 +76,16 @@ test('admin creation saves one-way, paired round trips, and hourly trips without
   assert.deepEqual(rows[4].slice(1, 3), ['Terminal E', 'Cambridge']);
   assert.equal((await send({ ...base, serviceType: 'hourly', durationMinutes: 150 })).status, 201);
   assert.deepEqual(rows[5].slice(5), ['hourly', null, 150]);
-  assert.equal(audit.length, 6);
+  const { destinationAddress, ...pickupOnly } = base;
+  assert.equal((await send({ ...pickupOnly, serviceType: 'hourly', durationMinutes: 120 })).status, 201);
+  assert.deepEqual(rows[6].slice(1, 3), ['Boston', 'Boston']);
+  assert.equal((await send({ ...pickupOnly, serviceType: 'hourly', destinationAddress: ' ', durationMinutes: 60 })).status, 201);
+  assert.deepEqual(rows[7].slice(1, 3), ['Boston', 'Boston']);
+  assert.equal(audit.length, 8);
 
   breakSecondLeg = true;
   assert.equal((await send(rd)).status, 500);
   assert.equal(rollsBack, 1);
-  assert.equal(rows.length, 6);
-  assert.equal(audit.length, 6);
+  assert.equal(rows.length, 8);
+  assert.equal(audit.length, 8);
 });

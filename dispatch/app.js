@@ -6,6 +6,7 @@ const {rateLimit}=require('express-rate-limit');
 const {createLoginRouter}=require('./login');
 const {createDispatchRouter}=require('./router');
 const {createArrivalSmsSender}=require('./arrival-sms');
+const adminAlerts=require('./admin-alerts');
 const sendArrivalSms=process.env.DISPATCH_ARRIVAL_SMS_ENABLED==='true'?createArrivalSmsSender({apiKey:process.env.BREVO_API_KEY,sender:process.env.BREVO_SMS_SENDER||'Pimentel'}):null;
 const sendAcceptance=require('./booking-acceptance').createAcceptanceMailer({apiKey:process.env.BREVO_API_KEY,senderEmail:process.env.BREVO_SENDER_EMAIL,replyTo:process.env.BOOKING_NOTIFY_EMAIL});
 for(const k of ['DISPATCH_DATABASE_URL','DISPATCH_SESSION_SECRET']) if(!process.env[k]) throw Error('Missing '+k);
@@ -80,6 +81,15 @@ async function startDispatch(){
  const fs=require('node:fs');
  const path=require('node:path');
  const schema=fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8');
+ let alertsOptions;
+ try{
+  const cfg=adminAlerts.readAlertConfig(process.env);
+  if(cfg)alertsOptions={
+   db,transport:adminAlerts.makeTransport(cfg),
+   oneWay:process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'||process.env.BOOKING_INTAKE_STAGING_ENABLED==='true',
+   roundTrip:roundTripProduction||process.env.BOOKING_INTAKE_STAGING_ENABLED==='true'
+  };
+ }catch(error){console.error('Dispatch admin alerts disabled: invalid transport configuration');}
  console.info('Dispatch startup: connecting to PostgreSQL');
  const client=await db.connect();
  console.info('Dispatch startup: PostgreSQL connected; initializing schema');
@@ -181,6 +191,13 @@ async function startDispatch(){
  }catch(err){await client.query('ROLLBACK');throw err}
  finally{client.release()}
  app.listen(Number(process.env.PORT)||3100,()=>console.info('Dispatch startup: HTTP listener ready'));
+ if(alertsOptions){
+  try{
+   await db.query(adminAlerts.SCHEMA);
+   adminAlerts.startAdminAlerts(alertsOptions);
+   console.info('Dispatch administrator alerts enabled');
+  }catch(error){console.error('Dispatch administrator alerts unavailable:',error.code||error.name);}
+ }
 }
 if(require.main===module)startDispatch().catch(err=>{console.error('Dispatch database initialization failed:',err.code||err.name);process.exit(1)});
 module.exports={app};
