@@ -58,7 +58,11 @@ function registerStripeBooking({app,express,stripe,secret,site,prepare,forward,n
     }
     stage='email';
     if(session.metadata.email_recorded!=='yes'){
-     await notify(booking.reference,booking,session.amount_total);
+     const emailMarker=recipient=>({customer:'customer_email_recorded',admin:'admin_email_recorded'})[recipient];
+     await notify(booking.reference,booking,session.amount_total,{
+      isRecorded: recipient=>session.metadata[emailMarker(recipient)]==='yes',
+      markRecorded: recipient=>stripe.checkout.sessions.update(session.id,{metadata:{[emailMarker(recipient)]:'yes'}})
+     });
      stage='stripe_email_marker';
      await stripe.checkout.sessions.update(session.id,{metadata:{email_recorded:'yes'}});
     }

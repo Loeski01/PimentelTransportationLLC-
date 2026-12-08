@@ -20,6 +20,27 @@ const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripeSandbox = process.env.STRIPE_BOOKING_SANDBOX === 'true';
 if(stripeSandbox && (!stripeKey?.startsWith('sk_test_') || process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED === 'true' || process.env.ROUND_TRIP_PRODUCTION_ENABLED === 'true' || process.env.BREVO_API_KEY || process.env.SMTP_APP_PASSWORD)) throw Error('Unsafe sandbox configuration');
 const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRetries: 0 }) : null;
+// The preflight host never accepts other routes that could create or send a commercial booking.
+if(stripeSandbox){
+ const testApi=new Set(['/api/quote','/api/round-trip-quote','/api/stripe-booking-checkout',
+   '/api/stripe-booking-webhook','/api/stripe-booking-cancel','/api/stripe-booking-reconcile']);
+ app.use((req,res,next)=>{
+  if(!['GET','HEAD'].includes(req.method)&&!(req.method==='POST'&&testApi.has(req.path)))return res.sendStatus(404);
+  next();
+ });
+ const path=require('node:path');
+ app.use('/assets',express.static(path.join(__dirname,'assets'),{index:false,redirect:false}));
+ app.get('/booking/hourly-form-integration.js',(_req,res)=>res.sendFile(path.join(__dirname,'booking/hourly-form-integration.js')));
+ app.get('/',(_req,res)=>{
+  const source=require('node:fs').readFileSync(path.join(__dirname,'index.html'),'utf8');
+  const marker='data-stripe-preflight="false"';
+  if(!source.includes(marker))return res.sendStatus(503);
+  res.set('Cache-Control','no-store').set('X-Robots-Tag','noindex, nofollow')
+   .set('Content-Security-Policy',"connect-src 'self' https://photon.komoot.io; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+   .type('html').send(source.replace(marker,'data-stripe-preflight="true"'));
+ });
+}
+
 
 const CANCELLATION_POLICY_VERSION="2026-12-05-v1";
 const policyReceipt=value=>value===CANCELLATION_POLICY_VERSION
@@ -372,7 +393,7 @@ app.post("/api/round-trip-quote", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
     const quote = await calculateRoundTrip(req.body || {});
-    let bookingAvailable=roundTripTest;
+    let bookingAvailable=roundTripTest||(stripeSandbox&&Boolean(stripeBookingSecret)&&process.env.STRIPE_BOOKING_CHECKOUT_ENABLED==='true');
     if (roundTripForward) {
       bookingAvailable=await roundTripForward.verifyReady().then(()=>true,()=>false);
     }
@@ -555,7 +576,7 @@ const brevoApiKey = process.env.BREVO_API_KEY;
 const senderEmail = process.env.BREVO_SENDER_EMAIL;
 const senderName = "Pimentel Transportation LLC";
 const mailReady = Boolean(brevoApiKey && senderEmail);
-async function sendBookingEmail({to, subject, text, replyTo, idempotencyKey}) {
+async function sendBookingEmail({to, subject, text, replyTo, idempotencyKey, paidRetry=false}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
@@ -574,6 +595,10 @@ async function sendBookingEmail({to, subject, text, replyTo, idempotencyKey}) {
       signal: controller.signal
     });
     if (!response.ok) {
+      if(paidRetry&&idempotencyKey&&[400,409].includes(response.status)){
+        const error=await response.json().catch(()=>null);
+        if(require('./booking/paid-email').isBrevoIdempotencyReplay(error))return {alreadyAccepted:true};
+      }
       console.error("Brevo email request rejected; HTTP status:", response.status);
       throw new Error("Email provider rejected the request");
     }
@@ -719,18 +744,18 @@ async function forwardPaidBooking(service,booking){
   details:"PAYMENT RECEIVED THROUGH STRIPE / PAGO RECIBIDO POR STRIPE\n"+booking.details});
 }
 
-async function notifyPaidBooking(reference,booking,total){
+async function notifyPaidBooking(reference,booking,total,checkpoints){
  if(stripeSandbox) return; // Never send real email from sandbox.
  const subject="Paid booking / Reserva pagada — "+reference;
  const text=["Payment received and your ride request is on file. / Recibimos el pago y registramos tu solicitud de viaje.",reference,
   booking.name,booking.from+" → "+booking.to,booking.date+" "+booking.time,
   ...(booking.returnDate?["Return / Regreso: "+booking.returnDate+" "+booking.returnTime]:[]),
   "Total paid / Total pagado: $"+(total/100).toFixed(2),booking.details].join("\n");
- const results=await Promise.allSettled([
-  sendBookingEmail({to:booking.email,subject,text,replyTo:notificationEmail,idempotencyKey:reference+"-customer"}),
-  sendBookingEmail({to:notificationEmail,subject,text,replyTo:booking.email,idempotencyKey:reference+"-admin"})
- ]);
- if(results.some(result=>result.status==="rejected"))throw Error("Paid booking email delivery failed");
+ await require('./booking/paid-email').sendPaidEmailRecipients({reference,checkpoints,send:(recipient,idempotencyKey)=>{
+  const customer=recipient==='customer';
+  return sendBookingEmail({to:customer?booking.email:notificationEmail,subject,text,
+   replyTo:customer?notificationEmail:booking.email,idempotencyKey,paidRetry:true});
+ }});
 }
 
 app.post("/api/booking-request", async (req, res) => {
