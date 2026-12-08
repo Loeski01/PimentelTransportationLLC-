@@ -1,7 +1,7 @@
 name: Booking regression
 on:
   push:
-    branches: [fix/website-booking-stability-20261205]
+    branches: [fix/website-booking-stability-20261205, test/stripe-sandbox-preflight-20261208]
   pull_request:
   workflow_dispatch:
 permissions:
