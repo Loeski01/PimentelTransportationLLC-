@@ -96,7 +96,13 @@ async function getJSON(url, signal, options = {}) {
     throw error;
   }
 }
+// Amtrak/MBTA's public street address for the Westwood station.
+const WESTWOOD_STATION = "50 University Ave, Westwood, MA 02090";
+const WESTWOOD_STATION_ALIAS = /^route 128(?: (?:train )?station)?(?: university (?:ave|avenue))? westwood (?:ma|massachusetts)(?: 02090)?(?: (?:usa|us|united states))?$/i;
 async function locate(address, signal) {
+  // Match only this station in Westwood, not arbitrary Route 128 addresses.
+  const alias = address.trim().replace(/[,.]/g, " ").replace(/\s+/g, " ").trim();
+  if (WESTWOOD_STATION_ALIAS.test(alias)) address = WESTWOOD_STATION;
   const key = address.trim().replace(/\s+/g, " ").toLowerCase();
   const cached = addressCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.place;

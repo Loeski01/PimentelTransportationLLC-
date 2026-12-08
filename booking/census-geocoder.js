@@ -17,6 +17,23 @@ function structuredAddress(address) {
   const clean = address.trim().replace(/,?\s+(?:united states(?: of america)?|usa|us)\s*$/i,"");
   const parts = clean.split(",").map(s=>s.trim()).filter(Boolean);
   if (parts.length === 4 && /^\d{5}(?:-\d{4})?$/.test(parts[3])) parts[2] += " " + parts.pop();
+  if (parts.length === 1) {
+    // Accept a common comma-free address only if exactly one street/city split fits.
+    // Use an explicit state abbreviation and do not accept unit data in this form.
+    const singleLine = clean.match(/^(.+?)\s+(ma|nh|ri|ct|me|vt|ny|nj)(?:\s+\d{5}(?:-\d{4})?)?$/i);
+    if (!singleLine || /\b(?:apt|suite|unit|ste|at)\b|#/i.test(singleLine[1])) return null;
+    const tokens = singleLine[1].trim().split(/\s+/);
+    const candidates = [];
+    for (let i=3; i<tokens.length; i++) {
+      const street = tokens.slice(0,i).join(" ");
+      const city = tokens.slice(i).join(" ");
+      if (streetEnd.test(normalizeStreet(street)) && /^[\p{L}][\p{L} .'-]{0,49}$/u.test(city)) {
+        candidates.push([street,city]);
+      }
+    }
+    if (candidates.length !== 1) return null;
+    parts.splice(0,1,...candidates[0],clean.slice(singleLine[1].length).trim());
+  }
   if (parts.length !== 3) return null;
   const [streetWithUnit,city,region] = parts;
   const street = streetWithUnit.replace(/\s+(?:(?:apt\.?|unit|suite|ste\.?)\s+#?|#)\s*[a-z0-9-]+$/i,"");
