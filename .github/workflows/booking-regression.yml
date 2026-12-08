@@ -15,4 +15,5 @@ jobs:
         with:
           node-version: '22'
       - run: node --check server.js
+      - run: npm install --no-audit --no-fund
       - run: npm test
