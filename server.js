@@ -553,7 +553,7 @@ const brevoApiKey = process.env.BREVO_API_KEY;
 const senderEmail = process.env.BREVO_SENDER_EMAIL;
 const senderName = "Pimentel Transportation LLC";
 const mailReady = Boolean(brevoApiKey && senderEmail);
-async function sendBookingEmail({to, subject, text, replyTo, idempotencyKey}) {
+async function sendBookingEmail({to, subject, text, replyTo, idempotencyKey, paidRetry=false}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
@@ -572,6 +572,10 @@ async function sendBookingEmail({to, subject, text, replyTo, idempotencyKey}) {
       signal: controller.signal
     });
     if (!response.ok) {
+      if(paidRetry&&idempotencyKey&&[400,409].includes(response.status)){
+        const error=await response.json().catch(()=>null);
+        if(require('./booking/paid-email').isBrevoIdempotencyReplay(error))return {alreadyAccepted:true};
+      }
       console.error("Brevo email request rejected; HTTP status:", response.status);
       throw new Error("Email provider rejected the request");
     }
@@ -716,17 +720,17 @@ async function forwardPaidBooking(service,booking){
   details:"PAYMENT RECEIVED THROUGH STRIPE / PAGO RECIBIDO POR STRIPE\n"+booking.details});
 }
 
-async function notifyPaidBooking(reference,booking,total){
+async function notifyPaidBooking(reference,booking,total,checkpoints){
  const subject="Paid booking / Reserva pagada — "+reference;
  const text=["Payment received and your ride request is on file. / Recibimos el pago y registramos tu solicitud de viaje.",reference,
   booking.name,booking.from+" → "+booking.to,booking.date+" "+booking.time,
   ...(booking.returnDate?["Return / Regreso: "+booking.returnDate+" "+booking.returnTime]:[]),
   "Total paid / Total pagado: $"+(total/100).toFixed(2),booking.details].join("\n");
- const results=await Promise.allSettled([
-  sendBookingEmail({to:booking.email,subject,text,replyTo:notificationEmail,idempotencyKey:reference+"-customer"}),
-  sendBookingEmail({to:notificationEmail,subject,text,replyTo:booking.email,idempotencyKey:reference+"-admin"})
- ]);
- if(results.some(result=>result.status==="rejected"))throw Error("Paid booking email delivery failed");
+ await require('./booking/paid-email').sendPaidEmailRecipients({reference,checkpoints,send:(recipient,idempotencyKey)=>{
+  const customer=recipient==='customer';
+  return sendBookingEmail({to:customer?booking.email:notificationEmail,subject,text,
+   replyTo:customer?notificationEmail:booking.email,idempotencyKey,paidRetry:true});
+ }});
 }
 
 app.post("/api/booking-request", async (req, res) => {

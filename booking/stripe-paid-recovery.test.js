@@ -3,20 +3,20 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {registerStripeBooking}=require('./stripe-booking');
 const {randomUUID}=require('node:crypto');
 const sessionId='cs_test_exampleSession123456';
-function setup({ignored,enabled=true}={}){
- const routes=new Map(),events=[],sessions=new Map();
+function setup({ignored,enabled=true,events=[],sessions=new Map(),failMarker=false,failNotify=false}={}){
+ const routes=new Map();
  let serial=0;
  const app={post(p,...f){routes.set('POST '+p,f.at(-1))},get(p,...f){routes.set('GET '+p,f.at(-1))}};
  const stripe={webhooks:{constructEvent(body,sig){if(sig!=='valid')throw Error('bad signature');return body;}},checkout:{sessions:{
   create:async body=>{const amount=body.line_items.reduce((sum,l)=>sum+l.price_data.unit_amount,0), id=serial++?sessionId+serial:sessionId;
     const x={id,metadata:body.metadata,status:'open',payment_status:'unpaid',currency:'usd',amount_total:amount,url:'https://checkout.stripe.com/mock'};sessions.set(id,x);return x;},
   retrieve:async id=>{const x=sessions.get(id);if(!x)throw Error('missing');return x;},
-  update:async(id,body)=>{Object.assign(sessions.get(id).metadata,body.metadata);},
+  update:async(id,body)=>{if(failMarker&&body.metadata.recorded==='yes')throw Error('simulated marker failure');Object.assign(sessions.get(id).metadata,body.metadata);},
   expire:async id=>{sessions.get(id).status='expired';}
  }}};
  const init=registerStripeBooking({app,express:{raw:()=>()=>{}},stripe,secret:'test-only-secret',site:'https://example.com/',
   checkoutEnabled:enabled,ignoredSessionId:ignored,prepare:async()=>({service:'transfer',booking:{fareCents:7592,tipCents:0,email:'test@example.test'}}),
-  forward:async()=>{events.push('dispatch');},notify:async()=>{events.push('email');}});
+  forward:async()=>{events.push('dispatch');},notify:async()=>{if(failNotify)throw Error('simulated email failure');events.push('email');}});
  init();
  async function call(url,body,headers={},ip='same'){
   const u=new URL(url,'https://example.com');let status=200,data;
@@ -60,4 +60,34 @@ test('checkout pause preserves status checking',async()=>{
  const t=setup({enabled:false});
  const a=await t.call('/api/stripe-booking-availability');assert.equal(a.data.available,false);assert.equal(a.data.bookingPaymentPreferences,true);
  assert.equal((await t.call('/api/stripe-booking-checkout',{attempt:randomUUID()})).status,503);
+});
+
+test('recorded payment remains recorded after a server restart',async()=>{
+ const first=setup(),id=await first.create();first.pay(id);
+ assert.equal((await first.event(id)).status,200);
+ const restarted=setup({events:first.events,sessions:first.sessions});
+ assert.equal((await restarted.event(id)).status,200);
+ assert.equal((await restarted.reconcile(id)).data.status,'recorded');
+ assert.deepEqual(first.events,['dispatch','email']);
+});
+
+test('failed final marker leaves paid session recoverable after restart',async()=>{
+ const first=setup({failMarker:true}),id=await first.create();first.pay(id);
+ assert.equal((await first.event(id)).status,503);
+ assert.equal((await first.call('/api/stripe-booking-status?session_id='+id)).data.status,'pending');
+ const restarted=setup({events:first.events,sessions:first.sessions});
+ assert.equal((await restarted.event(id)).status,200);
+ assert.equal((await restarted.call('/api/stripe-booking-status?session_id='+id)).data.status,'recorded');
+ // Completed checkpoints survive a restart even if the final marker failed.
+ assert.deepEqual(first.events,['dispatch','email']);
+});
+
+test('email failure retries notification without repeating recorded dispatch',async()=>{
+ const first=setup({failNotify:true}),id=await first.create();first.pay(id);
+ assert.equal((await first.event(id)).status,503);
+ assert.deepEqual(first.events,['dispatch']);
+ const restarted=setup({events:first.events,sessions:first.sessions});
+ assert.equal((await restarted.event(id)).status,200);
+ assert.deepEqual(first.events,['dispatch','email']);
+ assert.equal((await restarted.call('/api/stripe-booking-status?session_id='+id)).data.status,'recorded');
 });

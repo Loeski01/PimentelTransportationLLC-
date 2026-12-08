@@ -5,7 +5,7 @@ const {validReturnSchedule}=require('./pricing');
 
 async function persistRoundTripRequest({db, booking}) {
   const {reference, name, email, phone, passengers, from, to, date, time,
-    returnDate, returnTime, tier, fareCents, extrasCents, tipCents, sourceVehicle}=booking;
+    returnDate, returnTime, tier, fareCents, extrasCents, tipCents, sourceVehicle, stripePaid}=booking;
   const validText=(value,max)=>typeof value==='string' && value.trim().length>0 && value.length<=max;
   if ((sourceVehicle != null && !vehicleLabel(sourceVehicle)) || typeof reference!=='string' || !/^PT-[A-Z0-9-]{4,64}$/.test(reference) ||
       !validText(name,100) || !validText(phone,40) || !validText(email,254) ||
@@ -18,13 +18,21 @@ async function persistRoundTripRequest({db, booking}) {
       extrasCents>fareCents) {
     throw new RangeError('Invalid round-trip request');
   }
-  const outbound=JSON.stringify({from,to,date,time});
+  const outbound=JSON.stringify({from,to,date,time,...(stripePaid===true?{payment:'stripe_paid'}:{})});
   const inbound=JSON.stringify({date:returnDate,time:returnTime});
   const result=await db.query(`INSERT INTO pt_customer_bookings
     (reference,customer_name,customer_email,customer_phone,passengers,trip_type,tier,
      outbound,return_leg,fare_cents,extras_cents,tip_cents,source_vehicle)
     VALUES ($1,$2,$3,$4,$5,'round_trip',$6,$7::jsonb,$8::jsonb,$9,$10,$11,$12)
-    ON CONFLICT (reference) DO NOTHING RETURNING reference,status`,
+    ON CONFLICT (reference) DO UPDATE SET reference=EXCLUDED.reference
+    WHERE EXCLUDED.outbound->>'payment'='stripe_paid'
+      AND pt_customer_bookings.outbound=EXCLUDED.outbound
+      AND pt_customer_bookings.return_leg=EXCLUDED.return_leg
+      AND pt_customer_bookings.customer_email=EXCLUDED.customer_email
+      AND pt_customer_bookings.fare_cents=EXCLUDED.fare_cents
+      AND pt_customer_bookings.tip_cents=EXCLUDED.tip_cents
+      AND pt_customer_bookings.extras_cents=EXCLUDED.extras_cents
+    RETURNING reference,status`,
   [reference,name,email,phone,passengers??null,tier,outbound,inbound,fareCents,extrasCents,tipCents,sourceVehicle??null]);
   return result.rows[0] ?? null;
 }

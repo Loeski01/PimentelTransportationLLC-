@@ -51,9 +51,21 @@ function registerStripeBooking({app,express,stripe,secret,site,prepare,forward,n
      throw Error('Payment total or session mismatch');
     booking.reference=referenceFor(session.id);
     stage='dispatch';
-    await forward(service,booking);
+    if(session.metadata.dispatch_recorded!=='yes'){
+     await forward(service,booking);
+     stage='stripe_dispatch_marker';
+     await stripe.checkout.sessions.update(session.id,{metadata:{dispatch_recorded:'yes'}});
+    }
     stage='email';
-    await notify(booking.reference,booking,session.amount_total);
+    if(session.metadata.email_recorded!=='yes'){
+     const emailMarker=recipient=>({customer:'customer_email_recorded',admin:'admin_email_recorded'})[recipient];
+     await notify(booking.reference,booking,session.amount_total,{
+      isRecorded: recipient=>session.metadata[emailMarker(recipient)]==='yes',
+      markRecorded: recipient=>stripe.checkout.sessions.update(session.id,{metadata:{[emailMarker(recipient)]:'yes'}})
+     });
+     stage='stripe_email_marker';
+     await stripe.checkout.sessions.update(session.id,{metadata:{email_recorded:'yes'}});
+    }
     stage='stripe_recorded_marker';
     await stripe.checkout.sessions.update(session.id,{metadata:{recorded:'yes'}});
     return {status:'recorded',paid:true,reference:booking.reference};
