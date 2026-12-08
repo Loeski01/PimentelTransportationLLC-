@@ -54,11 +54,44 @@ function createPassengerRouter({ db, requireAdmin }) {
     } catch (error) { next(error); }
   });
 
-  router.get('/admin/ratings', requireAdmin, async (req, res, next) => {
+  const ratingPageSize = 30;
+  const ratingIdPattern = /^[a-f0-9-]{36}$/;
+  const publicRatingFields = row => ({ label: vehicleLabel(row.vehicle_id), score: row.score, date: row.created_at });
+
+  router.get('/admin/ratings', requireAdmin, async (_req, res, next) => {
     try {
       const { rows } = await db.query(`SELECT vehicle_id, score, created_at FROM passenger_ratings
-        ORDER BY created_at DESC LIMIT 30`);
-      res.json(rows.map(row => ({ label: vehicleLabel(row.vehicle_id), score: row.score, date: row.created_at })));
+        WHERE archived_at IS NULL ORDER BY created_at DESC, submission_id DESC LIMIT $1`, [ratingPageSize]);
+      res.json(rows.map(publicRatingFields));
+    } catch (error) { next(error); }
+  });
+
+  router.post('/admin/ratings/archive', requireAdmin, async (_req, res, next) => {
+    try {
+      const { rowCount } = await db.query(`UPDATE passenger_ratings
+        SET archived_at = statement_timestamp() WHERE archived_at IS NULL`);
+      res.json({ archived: rowCount });
+    } catch (error) { next(error); }
+  });
+
+  router.get('/admin/ratings/history', requireAdmin, async (req, res, next) => {
+    const before = req.query.before;
+    if (before !== undefined && (typeof before !== 'string' || !ratingIdPattern.test(before))) {
+      return res.sendStatus(400);
+    }
+    try {
+      const { rows } = await db.query(`SELECT submission_id, vehicle_id, score, created_at, archived_at
+        FROM passenger_ratings WHERE archived_at IS NOT NULL AND (
+          $1::text IS NULL OR (archived_at, submission_id) < (
+            SELECT archived_at, submission_id FROM passenger_ratings
+            WHERE submission_id = $1 AND archived_at IS NOT NULL
+          )
+        ) ORDER BY archived_at DESC, submission_id DESC LIMIT $2`, [before ?? null, ratingPageSize + 1]);
+      const page = rows.slice(0, ratingPageSize);
+      res.json({
+        ratings: page.map(row => ({ ...publicRatingFields(row), archivedAt: row.archived_at })),
+        nextCursor: rows.length > ratingPageSize ? page.at(-1).submission_id : null
+      });
     } catch (error) { next(error); }
   });
 
@@ -77,7 +110,7 @@ function createPassengerRouter({ db, requireAdmin }) {
     const { vehicle } = req.params;
     const { score, submissionId } = req.body ?? {};
     if (!vehicleLabel(vehicle) || !Number.isInteger(score) || score < 1 || score > 5 ||
-        typeof submissionId !== 'string' || !/^[a-f0-9-]{36}$/.test(submissionId)) {
+        typeof submissionId !== 'string' || !ratingIdPattern.test(submissionId)) {
       return res.sendStatus(400);
     }
     try {

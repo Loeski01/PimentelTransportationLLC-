@@ -69,6 +69,12 @@ CREATE TABLE IF NOT EXISTS passenger_ratings (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE passenger_ratings ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS passenger_ratings_active_idx
+  ON passenger_ratings (created_at DESC, submission_id DESC) WHERE archived_at IS NULL;
+CREATE INDEX IF NOT EXISTS passenger_ratings_archive_idx
+  ON passenger_ratings (archived_at DESC, submission_id DESC) WHERE archived_at IS NOT NULL;
+
 DO $$
 BEGIN
   IF NOT EXISTS (
