@@ -1,7 +1,7 @@
 name: Production preflight code checks
 on:
   push:
-    branches: [feature/production-booking-dispatch-rollout-20261113]
+    branches: [feature/production-booking-dispatch-rollout-20261113, test/stripe-sandbox-preflight-20261208]
   pull_request:
     branches: [main]
   workflow_dispatch:
