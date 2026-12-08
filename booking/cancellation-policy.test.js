@@ -15,7 +15,7 @@ function fixture(method){
   unifiedForm:{requestSubmit(){if(!invalid)this.submit({preventDefault(){}});}}
  };
  for(const node of Object.values(e))node.addEventListener=function(type,cb){this[type]=cb;};
- vm.runInNewContext(code,{el:id=>e[id],siteText:(en)=>en,advance(){continued++;}});
+ vm.runInNewContext(code,{el:id=>e[id],siteText:(en)=>en,stripePreflight:false,advance(){continued++;}});
  return {e,attempt:()=>e.unifiedForm.requestSubmit(),advance:()=>continued,focused:()=>focused,setInvalid:v=>{invalid=v;}};
 }
 for(const method of ['now','coordinate','later'])test('explicit acceptance before continuing for '+method,()=>{
