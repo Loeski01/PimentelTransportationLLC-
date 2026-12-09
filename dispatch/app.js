@@ -202,17 +202,6 @@ async function startDispatch(){
   }catch(error){console.error('Dispatch administrator alerts unavailable:',error.code||error.name);}
  }
 }
-const transientDatabaseCodes=new Set(['57P01','57P02','57P03','08000','08001','08003','08006','ECONNREFUSED','ECONNRESET','ETIMEDOUT','EPIPE','EAI_AGAIN','53300']);
-async function startWithRetry(){
- for(let attempt=1;;attempt++){
-  try{await startDispatch();return}
-  catch(err){
-   if(attempt>=8||!transientDatabaseCodes.has(err.code))throw err;
-   const delay=Math.min(30000,1000*2**(attempt-1));
-   console.warn('Dispatch database temporarily unavailable; retrying:',err.code,attempt,delay);
-   await new Promise(resolve=>setTimeout(resolve,delay));
-  }
- }
-}
-if(require.main===module)startWithRetry().catch(err=>{console.error('Dispatch database initialization failed:',err.code||err.name);process.exit(1)});
+const {startWithRetry}=require('./db-recovery');
+if(require.main===module)startWithRetry(startDispatch).catch(err=>{console.error('Dispatch database initialization failed:',err.code||err.name);process.exit(1)});
 module.exports={app};
