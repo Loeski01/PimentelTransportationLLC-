@@ -20,6 +20,8 @@ const adminPasswordHash=process.env.DISPATCH_ADMIN_PASSWORD_HASH || (()=>{
 })();
 if(process.env.DISPATCH_SESSION_SECRET.length<32) throw Error('Session secret too short');
 const db=new Pool({connectionString:process.env.DISPATCH_DATABASE_URL,connectionTimeoutMillis:15000});
+// Idle PostgreSQL clients can disconnect during maintenance; the pool replaces them.
+db.on('error',err=>console.error('Dispatch idle database connection lost:',err.code||err.name));
 const app=express();
 const roundTripProduction=process.env.ROUND_TRIP_PRODUCTION_ENABLED==='true';
 if(roundTripProduction && process.env.BOOKING_INTAKE_PRODUCTION_ENABLED!=='true')throw Error('Production booking intake required');
@@ -189,7 +191,7 @@ async function startDispatch(){
   }
   await client.query('COMMIT');
   console.info('Dispatch startup: schema initialization complete');
- }catch(err){await client.query('ROLLBACK');throw err}
+ }catch(err){try{await client.query('ROLLBACK')}catch(rollbackError){console.error('Dispatch rollback unavailable:',rollbackError.code||rollbackError.name)}throw err}
  finally{client.release()}
  app.listen(Number(process.env.PORT)||3100,()=>console.info('Dispatch startup: HTTP listener ready'));
  if(alertsOptions){
@@ -200,5 +202,6 @@ async function startDispatch(){
   }catch(error){console.error('Dispatch administrator alerts unavailable:',error.code||error.name);}
  }
 }
-if(require.main===module)startDispatch().catch(err=>{console.error('Dispatch database initialization failed:',err.code||err.name);process.exit(1)});
+const {startWithRetry}=require('./db-recovery');
+if(require.main===module)startWithRetry(startDispatch).catch(err=>{console.error('Dispatch database initialization failed:',err.code||err.name);process.exit(1)});
 module.exports={app};
