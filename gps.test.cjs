@@ -293,3 +293,43 @@ test('website offers exactly three independent vehicle choices including the exi
  assert.match(index,/<label class="vehicle-option"><img src="assets\/escalade-2.webp"[^>]*>.*value="cadillac"/);
  assert.match(index,/\$110 per hour/);
 });
+
+test('concurrent vehicle quotes and reverse legs reuse lookups without changing fares', async()=>{
+ const addresses=new Map();let routes=0;
+ const quote=backend(async url=>{
+  const u=new URL(url);
+  if(u.hostname==='nominatim.openstreetmap.org'){
+   const address=u.searchParams.get('q');
+   addresses.set(address,(addresses.get(address)||0)+1);
+   await new Promise(resolve=>setImmediate(resolve));
+   return {ok:true,json:async()=>[{lat:'42.4',lon:address==='Boston'?'-71.06':'-71.10',display_name:address}]};
+  }
+  assert.equal(u.hostname,'router.project-osrm.org');routes++;
+  return {ok:true,json:async()=>({code:'Ok',routes:[{distance:16093.44,duration:1200}]})};
+ });
+ const from='Boston',to='Woburn';
+ const results=await Promise.all([
+  ...['luxury','cadillac','comfort'].map(tier=>quote({from,to,tier})),
+  quote({from:to,to:from,tier:'luxury'})
+ ]);
+ assert.deepEqual(results.map(r=>[r.status,r.data.amount]),[[200,8000],[200,8500],[200,6450],[200,8000]]);
+ assert.deepEqual([...addresses],[['Boston',1],['Woburn',1]]);
+ assert.equal(routes,2);
+ assert.equal((await quote({from,to,tier:'cadillac'})).data.amount,8500);
+ assert.equal(routes,2);
+});
+
+test('failed shared routing is not cached and a subsequent quote can recover',async()=>{
+ let routes=0;
+ const quote=backend(async url=>{
+  if(new URL(url).hostname==='nominatim.openstreetmap.org')return {ok:true,json:async()=>[place]};
+  if(++routes===1)return {ok:false,status:503};
+  return {ok:true,json:async()=>({code:'Ok',routes:[{distance:16093.44,duration:1200}]})};
+ });
+ const args={from:'Boston',to:'Woburn'};
+ const results=await Promise.all([quote({...args,tier:'luxury'}),quote({...args,tier:'cadillac'})]);
+ assert.deepEqual(results.map(r=>r.status),[503,503]);
+ assert.equal(routes,1);
+ assert.equal((await quote({...args,tier:'luxury'})).status,200);
+ assert.equal(routes,2);
+});

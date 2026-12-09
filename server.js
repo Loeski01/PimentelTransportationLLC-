@@ -75,6 +75,18 @@ class QuoteError extends Error {
 const quoteCache = new Map();
 let nextGeocode = 0;
 const addressCache = new Map();
+const addressInFlight = new Map();
+const routeCache = new Map();
+const routeInFlight = new Map();
+
+async function shareMapRequest(pending, key, load) {
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const promise = load();
+  pending.set(key, promise);
+  try { return await promise; }
+  finally { if (pending.get(key) === promise) pending.delete(key); }
+}
 let geocodeBlockedUntil = 0;
 let geocodePrimaryUnavailableUntil = 0;
 let photonUnavailableUntil = 0;
@@ -129,6 +141,10 @@ async function locate(address, signal) {
   const key = address.trim().replace(/\s+/g, " ").toLowerCase();
   const cached = addressCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.place;
+  if (signal.aborted) throw signal.reason;
+  return shareMapRequest(addressInFlight, key, () => locateUncached(address, signal, key));
+}
+async function locateUncached(address, signal, key) {
   let place;
   const backupEnabled = process.env.CENSUS_BACKUP_GEOCODING === "true";
   if (!backupEnabled) checkGeocoderCooldown();
@@ -318,25 +334,39 @@ const SERVICE_RATES = Object.freeze({
 });
 const serviceTierName = tier => ({comfort:'Comfort Private Ride',luxury:'Executive Black SUV',cadillac:'Cadillac Premium'})[tier];
 const validTier = tier => Object.prototype.hasOwnProperty.call(SERVICE_RATES, tier);
+async function getRoute(from, to) {
+  // Route distance and duration don't depend on the selected vehicle.
+  const key = JSON.stringify([from, to]);
+  const cached = routeCache.get(key);
+  if (cached && cached.expires > Date.now()) return cached.value;
+  return shareMapRequest(routeInFlight, key, async () => {
+    const signal = AbortSignal.timeout(10000); // One deadline for the complete map operation.
+    const canParallelize = process.env.CENSUS_BACKUP_GEOCODING === "true" &&
+      !LOGAN_QUOTE_ALIASES.test(from) && !LOGAN_QUOTE_ALIASES.test(to);
+    // Each fallback may need a network round trip. Keep both within the shared deadline.
+    const [a, b] = canParallelize ? await Promise.all([locate(from, signal),locate(to, signal)]) :
+      [await locate(from, signal),await locate(to, signal)];
+    const coordinates = `${a.lon},${a.lat};${b.lon},${b.lat}`;
+    const data = await getJSON(`https://router.project-osrm.org/route/v1/driving/${coordinates}?overview=false&steps=false`, signal);
+    if (data.code === "NoRoute" || (data.code === "Ok" && !data.routes?.length)) {
+      throw new QuoteError(422, "NO_ROUTE", "No se encontró una ruta en automóvil entre esas direcciones.");
+    }
+    const route = data.routes?.[0];
+    if (data.code !== "Ok" || !route || !Number.isFinite(route.distance) || !Number.isFinite(route.duration) || route.distance < 0 || route.duration < 0) throw new Error("Invalid route response");
+    const value = {a, b, route};
+    if (routeCache.size >= 500) routeCache.delete(routeCache.keys().next().value);
+    routeCache.set(key, {value, expires:Date.now()+300000});
+    return value;
+  });
+}
+
 async function calculateFare(from, to, tier = 'luxury') {
   if (!validTier(tier)) throw new QuoteError(400, 'INVALID_TIER', 'Selecciona una categoría de servicio válida.');
   const rates = SERVICE_RATES[tier];
   const key = JSON.stringify([from, to, tier]);
   const cached = quoteCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.value;
-  const signal = AbortSignal.timeout(10000); // One deadline for the complete map operation.
-  const canParallelize = process.env.CENSUS_BACKUP_GEOCODING === "true" &&
-    !LOGAN_QUOTE_ALIASES.test(from) && !LOGAN_QUOTE_ALIASES.test(to);
-  // Each fallback may need a network round trip. Keep both within the shared deadline.
-  const [a, b] = canParallelize ? await Promise.all([locate(from, signal),locate(to, signal)]) :
-    [await locate(from, signal),await locate(to, signal)];
-  const coordinates = `${a.lon},${a.lat};${b.lon},${b.lat}`;
-  const data = await getJSON(`https://router.project-osrm.org/route/v1/driving/${coordinates}?overview=false&steps=false`, signal);
-  if (data.code === "NoRoute" || (data.code === "Ok" && !data.routes?.length)) {
-    throw new QuoteError(422, "NO_ROUTE", "No se encontró una ruta en automóvil entre esas direcciones.");
-  }
-  const route = data.routes?.[0];
-  if (data.code !== "Ok" || !route || !Number.isFinite(route.distance) || !Number.isFinite(route.duration) || route.distance < 0 || route.duration < 0) throw new Error("Invalid route response");
+  const {a,b,route} = await getRoute(from, to);
   const miles = route.distance / 1609.344;
   const minutes = route.duration / 60;
   const suv = tier !== 'comfort';
