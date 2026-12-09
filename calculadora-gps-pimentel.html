@@ -110,7 +110,7 @@ document.documentElement.lang = siteLanguage;
 <div class="detail"><span><span data-es="Distancia">Distance</span></span><span id="distance"></span></div>
 <div class="detail"><span><span data-es="Tiempo estimado">Estimated duration</span></span><span id="duration"></span></div>
 <div class="detail"><span><span data-es="Tarifa base">Base fare</span></span><span id="base"></span></div>
-<div class="detail"><span><span data-es="Millas ($3.50/milla)">Mileage ($3.50/mile)</span></span><span id="milesCost"></span></div>
+<div class="detail"><span><span data-es="Millas (primeras 30 a $3.50; adicionales a $3)">Mileage (first 30 at $3.50; additional miles at $3)</span></span><span id="milesCost"></span></div>
 <div class="detail"><span><span data-es="Tiempo ($0.50/min)">Time ($0.50/min)</span></span><span id="timeCost"></span></div>
 <div class="detail"><span><span data-es="Recogida en aeropuerto">Airport pickup</span></span><span id="airportCost"></span></div>
 <div id="oneWayTipAndPaymentOptions"><label for="tipChoice"><span data-es="Propina opcional para el conductor">Optional driver tip</span></label>
@@ -355,7 +355,8 @@ $('calculate').addEventListener('click',async()=>{
 
     $('distance').textContent=fmt(miles)+siteText(" miles", " millas");
     $('duration').textContent=Math.round(minutes)+siteText(" minutes", " minutos");
-    $('base').textContent=usd(base);
+    $('base').textContent=quote.pricingRule==='logan_suv_flat'
+      ? usd(base)+siteText(" · Boston Logan flat fare", " · Tarifa fija de Boston Logan") : usd(base);
     $('milesCost').textContent=usd(mileage);
     $('timeCost').textContent=usd(time);
     $('airportCost').textContent=usd(roundTrip?quote.roundTripData.extrasCents/100:airport);

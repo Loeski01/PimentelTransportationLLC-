@@ -259,9 +259,13 @@ function airportPickup(address, location) {
   return /\b(airport|aeropuerto|bos international|manchester.boston regional|boston airport|tf green|t\. ?f\. ?green|bradley international|pvd airport)\b/i.test(value);
 }
 
-// FAA Logan airport reference point, used for the promotion's straight-line radius.
+// FAA Logan airport reference point, used for the straight-line fare and promotion radii.
 const LOGAN_REFERENCE = {lat: 42.36294444, lon: -71.00638889};
 const LOGAN_PROMOTION_RADIUS_MILES = 6;
+const LOGAN_SUV_RADIUS_MILES = 10;
+const LOGAN_SUV_FLAT_FARE = 80;
+const SUV_FIRST_TIER_MILES = 30;
+const SUV_ADDITIONAL_MILE_RATE = 3;
 
 const {ring: loganAirportBoundary} = require("./booking/logan-airport-boundary.json");
 
@@ -290,7 +294,12 @@ function loganAirportEndpoint(address, location) {
     airportName.test(address) || airportName.test(location.display_name) || insideLoganAirport(location);
 }
 
-function insideLoganPromotionRadius(location) {
+function isLoganLodging(address, location) {
+  return [address, location.display_name || ''].some(value =>
+    /\blogan\b/i.test(value) && /\b(?:hotel|hilton|hyatt|marriott|inn|suites|lodging)\b/i.test(value));
+}
+
+function insideLoganRadius(location, radiusMiles) {
   const radians = degrees => degrees * Math.PI / 180;
   const latitude = radians(Number(location.lat));
   const referenceLatitude = radians(LOGAN_REFERENCE.lat);
@@ -298,7 +307,7 @@ function insideLoganPromotionRadius(location) {
   const halfChord = Math.sin((latitude - referenceLatitude) / 2) ** 2 +
     Math.cos(latitude) * Math.cos(referenceLatitude) * Math.sin(longitudeDelta / 2) ** 2;
   const distanceMiles = 3958.7613 * 2 * Math.asin(Math.min(1, Math.sqrt(halfChord)));
-  return distanceMiles <= LOGAN_PROMOTION_RADIUS_MILES;
+  return distanceMiles <= radiusMiles + 1e-9;
 }
 
 const SERVICE_RATES = Object.freeze({
@@ -327,19 +336,30 @@ async function calculateFare(from, to, tier = 'luxury') {
   if (data.code !== "Ok" || !route || !Number.isFinite(route.distance) || !Number.isFinite(route.duration) || route.distance < 0 || route.duration < 0) throw new Error("Invalid route response");
   const miles = route.distance / 1609.344;
   const minutes = route.duration / 60;
-  const loganPickup = loganAirportEndpoint(from, a);
-  const airportFee = (loganPickup || airportPickup(from, a)) ? 10 : 0;
-  const transportFare = rates.base + miles * rates.mile + minutes * rates.minute;
-  const quote = { tier, miles, minutes, base: rates.base, mileage: miles * rates.mile, time: minutes * rates.minute, airportFee,
-    amount: Math.round(Math.max(rates.minimum, transportFare + airportFee) * 100), currency: "usd" };
+  const suv = tier === 'luxury';
+  const pickupLodging = suv && isLoganLodging(from, a);
+  const loganPickup = !pickupLodging && loganAirportEndpoint(from, a);
+  const loganDropoff = !(suv && isLoganLodging(to, b)) && loganAirportEndpoint(to, b);
+  const radius = suv ? LOGAN_SUV_RADIUS_MILES : LOGAN_PROMOTION_RADIUS_MILES;
+  const loganLocalTransfer = (loganPickup && insideLoganRadius(b, radius)) ||
+    (loganDropoff && insideLoganRadius(a, radius));
+  const flatLogan = suv && loganLocalTransfer;
+  const airportFee = loganPickup ? (suv ? 0 : 10) : (!pickupLodging && airportPickup(from, a) ? 10 : 0);
+  const mileage = suv
+    ? Math.min(miles, SUV_FIRST_TIER_MILES) * rates.mile +
+      Math.max(0, miles - SUV_FIRST_TIER_MILES) * SUV_ADDITIONAL_MILE_RATE
+    : miles * rates.mile;
+  const time = minutes * rates.minute;
+  const transportFare = rates.base + mileage + time;
+  const quote = { tier, miles, minutes, base: flatLogan ? LOGAN_SUV_FLAT_FARE : rates.base,
+    mileage: flatLogan ? 0 : mileage, time: flatLogan ? 0 : time, airportFee: flatLogan ? 0 : airportFee,
+    amount: Math.round((flatLogan ? LOGAN_SUV_FLAT_FARE : Math.max(rates.minimum, transportFare + airportFee)) * 100),
+    currency: "usd", ...(flatLogan ? {pricingRule: 'logan_suv_flat'} : {}) };
   if (quoteCache.size >= 500) quoteCache.delete(quoteCache.keys().next().value);
-  const transportOnlyCents = Math.round(Math.max(rates.minimum, transportFare) * 100);
+  const transportOnlyCents = Math.round((flatLogan ? LOGAN_SUV_FLAT_FARE : Math.max(rates.minimum, transportFare)) * 100);
   Object.defineProperties(quote, {
     transportOnlyCents: {value: transportOnlyCents},
-    loganLocalTransfer: {value:
-      (loganPickup && insideLoganPromotionRadius(b)) ||
-      (loganAirportEndpoint(to, b) && insideLoganPromotionRadius(a))
-    }
+    loganLocalTransfer: {value: loganLocalTransfer}
   });
   quoteCache.set(key, { value: quote, expires: Date.now() + 300000 });
   return quote;

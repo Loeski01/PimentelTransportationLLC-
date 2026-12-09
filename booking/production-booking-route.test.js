@@ -37,22 +37,22 @@ test('regular booking applies the current promotion and rejects stale prices',as
  assert.equal(stale.forwarded,undefined);
 });
 
-test('Logan radius excludes local one-way bookings in both directions',async()=>{
+test('Logan SUV fixed fare is accepted in both directions and stale quotes are rejected',async()=>{
  const airport={lat:'42.3656',lon:'-71.0096',display_name:'Boston Logan International Airport'};
  const near={lat:'42.35',lon:'-71.07',display_name:'Boston'};
  const far={lat:'42.49',lon:'-71.15',display_name:'Woburn'};
  const street='1 Harborside Dr, Boston, MA, 02128';
  const streetLocation={...airport,display_name:street};
  const cases=[
-  ['Boston Logan International Airport','Boston',[airport,near],9000],
+  ['Boston Logan International Airport','Boston',[airport,near],8000],
   ['Boston','Boston Logan International Airport',[near,airport],8000],
-  ['Boston Logan International Airport','Woburn',[airport,far],8100],
+  ['Boston Logan International Airport','Woburn',[airport,far],7200],
   ['Woburn','Boston Logan International Airport',[far,airport],7200],
-  [street,'Boston',[streetLocation,near],9000],
-  ['Terminal access road','Boston',[{...airport,display_name:'Terminal access road'},near],9000],
+  [street,'Boston',[streetLocation,near],8000],
+  ['Terminal access road','Boston',[{...airport,display_name:'Terminal access road'},near],8000],
   ['Boston','Terminal access road',[near,{...airport,display_name:'Terminal access road'}],8000],
   ['Boston',street,[near,streetLocation],8000],
-  [street,'Woburn',[streetLocation,far],8100],
+  [street,'Woburn',[streetLocation,far],7200],
   ['11 Harborside Dr, Boston, MA, 02128','Boston',[near,near],7200],
   ['Logan Street, Boston','Boston',[near,near],7200]
  ];
@@ -62,6 +62,9 @@ test('Logan radius excludes local one-way bookings in both directions',async()=>
   assert.equal(r.status,200,from+' to '+to);
   assert.equal(h.forwarded.fareCents,expectedFareCents);
  }
+ const stale=route({promotion:true,locations:[airport,near]});
+ const rejected=await stale.call({from:'Boston Logan International Airport',to:'Boston',expectedFareCents:9000});
+ assert.equal(rejected.status,409);assert.equal(stale.forwarded,undefined);
 });
 
 test('priced one-way requests are never acknowledged when dispatch is disabled',async()=>{
