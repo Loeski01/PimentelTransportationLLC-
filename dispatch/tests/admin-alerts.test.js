@@ -42,8 +42,9 @@ test('an unconfigured template or definite rejection falls back to SMS without c
     assert.deepEqual(await send({...sample,passenger_name:'private',fare_cents:5000}),{channel:'sms',status:'accepted',id:'example-id'});
     assert.equal(calls.length,expectedAttempts);
     const [url,payload]=calls.at(-1);
-    assert.equal(url,'https://api.brevo.com/v3/transactionalSMS/sms');
-    assert.equal(payload.recipient,fixture.recipient);
+    assert.equal(url,'https://api.brevo.com/v3/transactionalSMS/send');
+    assert.equal(payload.recipient,fixture.recipient.slice(1));
+    assert.equal(payload.type,'transactional');
     assert.match(payload.content,/Conductor acepto #142/);
     assert.doesNotMatch(JSON.stringify(payload),/private|5000/);
   }
@@ -93,4 +94,10 @@ test('failure collecting one source does not prevent another source or queued se
   await assert.rejects(runOnce({db,oneWay:true,roundTrip:true,transport:async()=>assert.fail('no event')}),/transient collection failure/);
   assert.ok(called.some(sql=>sql.includes('FROM pt_customer_bookings')));
   assert.ok(called.some(sql=>sql.includes('FOR UPDATE SKIP LOCKED')));
+});
+
+test('registered numeric SMS sender uses country code without the plus prefix',async()=>{
+  const {send,calls}=mockTransport([201],{smsSender:'+18775550125'});
+  await send(sample);
+  assert.equal(calls[0][1].sender,'18775550125');
 });
