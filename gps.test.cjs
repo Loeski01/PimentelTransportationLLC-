@@ -190,7 +190,7 @@ test('geocoder falls back on an upstream outage, avoids revisiting the failed ho
   return {ok:true,json:async()=>({code:'Ok',routes:[{distance:16093.44,duration:1200}]})};
  });
  const result=await request({from:'Boston Logan International Airport',to:'1 Newbury Street, Boston, MA'});
- assert.equal(result.status,200);assert.equal(result.data.airportFee,10);
+ assert.equal(result.status,200);assert.equal(result.data.airportFee,0);assert.equal(result.data.amount,8000);assert.equal(result.data.pricingRule,'logan_suv_flat');
  assert.deepEqual(seen.map(x=>x[0]),['nominatim.openstreetmap.org','photon.komoot.io','photon.komoot.io','router.project-osrm.org']);
  assert.ok(seen.every(([,signal])=>signal===seen[0][1]));
 });
@@ -215,9 +215,9 @@ test('tertiary backup independently quotes both directions, without forwarding c
  },undefined,{CENSUS_BACKUP_GEOCODING:'true',ROUND_TRIP_TEST:'true'});
  const trip={from:'Boston Logan International Airport',to:'1 Newbury Street Apt 5, Boston, MA 02116',tier:'luxury',customerName:'Do Not Share',phone:'6175550100'};
  const one=await request(trip);
- assert.equal(one.status,200);assert.equal(one.data.amount,9000);
+ assert.equal(one.status,200);assert.equal(one.data.amount,8000);
  const both=await request({...trip,...roundSchedule},'/api/round-trip-quote');
- assert.equal(both.status,200);assert.equal(both.data.totalCents,17000);assert.equal(both.data.discountCents,0);assert.equal(both.data.discountPercent,0);
+ assert.equal(both.status,200);assert.equal(both.data.totalCents,16000);assert.equal(both.data.discountCents,0);assert.equal(both.data.discountPercent,0);
  assert.deepEqual(calls,['nominatim.openstreetmap.org','photon.komoot.io','geocoding.geo.census.gov','router.project-osrm.org','router.project-osrm.org']);
 });
 test('Census rejects incomplete, non-street, wrong-city, wrong-street, wrong-house, ZIP and ambiguous addresses',async()=>{
