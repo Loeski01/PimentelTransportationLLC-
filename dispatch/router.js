@@ -121,6 +121,8 @@ function createDispatchRouter({db, requireAdmin, requireDriver}) {
   router.post('/admin/trips',requireAdmin,async(req,res,next)=>{
     try {
       const {passengerSurname,pickupAddress,destinationAddress,pickupAt,passengerPhone}=req.body||{};
+      const fareCents=req.body?.fareCents??null;
+      if(fareCents!==null&&(!Number.isSafeInteger(fareCents)||fareCents<0||fareCents>2147483647))return res.status(400).json({error:'Invalid fare cents'});
       const phone=typeof passengerPhone==='string'?passengerPhone.trim():'';
       if(phone&&!/^\+[1-9][0-9]{7,14}$/.test(phone))return res.status(400).json({error:'Use international passenger phone format, e.g. +16175550123'});
       const valid=s=>typeof s==='string'&&s.trim().length>0&&s.trim().length<=250;
@@ -131,8 +133,8 @@ function createDispatchRouter({db, requireAdmin, requireDriver}) {
       let q;
       try {
         await client.query('BEGIN');
-        q=await client.query("INSERT INTO dispatch_trips(passenger_surname,pickup_address,destination_address,pickup_at,passenger_phone,status) VALUES ($1,$2,$3,$4,$5,'pending') RETURNING id,status",
-          [passengerSurname.trim(),pickupAddress.trim(),destinationAddress.trim(),date.toISOString(),phone||null]);
+        q=await client.query("INSERT INTO dispatch_trips(passenger_surname,pickup_address,destination_address,pickup_at,passenger_phone,fare_cents,status) VALUES ($1,$2,$3,$4,$5,$6,'pending') RETURNING id,status",
+          [passengerSurname.trim(),pickupAddress.trim(),destinationAddress.trim(),date.toISOString(),phone||null,fareCents]);
         await client.query('INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,$2,$3,$4)',[q.rows[0].id,'admin',String(req.session?.userId||'admin'),'created']);
         await client.query('COMMIT');
       }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
