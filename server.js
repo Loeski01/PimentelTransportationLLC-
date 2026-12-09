@@ -265,7 +265,8 @@ const LOGAN_PROMOTION_RADIUS_MILES = 6;
 const LOGAN_SUV_RADIUS_MILES = 10;
 const LOGAN_SUV_FLAT_FARE = 80;
 const SUV_FIRST_TIER_MILES = 30;
-const SUV_ADDITIONAL_MILE_RATE = 3;
+const SUV_MID_TIER_LIMIT_MILES = 100;
+const SUV_MID_TIER_MILE_RATE = 3;
 
 const {ring: loganAirportBoundary} = require("./booking/logan-airport-boundary.json");
 
@@ -345,16 +346,19 @@ async function calculateFare(from, to, tier = 'luxury') {
     (loganDropoff && insideLoganRadius(a, radius));
   const flatLogan = suv && loganLocalTransfer;
   const airportFee = loganPickup ? (suv ? 0 : 10) : (!pickupLodging && airportPickup(from, a) ? 10 : 0);
+  const longSuvTrip = suv && !flatLogan && miles > SUV_MID_TIER_LIMIT_MILES + 1e-9;
   const mileage = suv
     ? Math.min(miles, SUV_FIRST_TIER_MILES) * rates.mile +
-      Math.max(0, miles - SUV_FIRST_TIER_MILES) * SUV_ADDITIONAL_MILE_RATE
+      Math.max(0, Math.min(miles, SUV_MID_TIER_LIMIT_MILES) - SUV_FIRST_TIER_MILES) * SUV_MID_TIER_MILE_RATE +
+      Math.max(0, miles - SUV_MID_TIER_LIMIT_MILES) * rates.mile
     : miles * rates.mile;
   const time = minutes * rates.minute;
   const transportFare = rates.base + mileage + time;
   const quote = { tier, miles, minutes, base: flatLogan ? LOGAN_SUV_FLAT_FARE : rates.base,
     mileage: flatLogan ? 0 : mileage, time: flatLogan ? 0 : time, airportFee: flatLogan ? 0 : airportFee,
     amount: Math.round((flatLogan ? LOGAN_SUV_FLAT_FARE : Math.max(rates.minimum, transportFare + airportFee)) * 100),
-    currency: "usd", ...(flatLogan ? {pricingRule: 'logan_suv_flat'} : {}) };
+    currency: "usd", ...(flatLogan ? {pricingRule: 'logan_suv_flat'} : {}),
+    ...(longSuvTrip ? {promotionExclusion: 'suv_over_100_miles'} : {}) };
   if (quoteCache.size >= 500) quoteCache.delete(quoteCache.keys().next().value);
   const transportOnlyCents = Math.round((flatLogan ? LOGAN_SUV_FLAT_FARE : Math.max(rates.minimum, transportFare)) * 100);
   Object.defineProperties(quote, {
@@ -386,7 +390,7 @@ function regularSavings(cents, enabled) {
 
 async function calculateRegularFare(from, to, tier) {
   const [fare, enabled] = await Promise.all([calculateFare(from, to, tier), regularDiscountEnabled()]);
-  const discountCents = regularSavings(fare.amount, enabled && !fare.loganLocalTransfer);
+  const discountCents = regularSavings(fare.amount, enabled && !fare.loganLocalTransfer && !fare.promotionExclusion);
   return {...fare, originalFareCents:fare.amount, discountCents, amount:fare.amount - discountCents};
 }
 
@@ -407,11 +411,12 @@ async function calculateRoundTrip(body) {
   const outbound = await calculateFare(from.trim(), to.trim(), tier);
   const inbound = await calculateFare(to.trim(), from.trim(), tier);
   const airportExtrasCents = outbound.amount - outbound.transportOnlyCents + inbound.amount - inbound.transportOnlyCents;
-  const discountPercent = outbound.loganLocalTransfer || inbound.loganLocalTransfer ? 0 : 10;
+  const promotionExclusion = outbound.promotionExclusion || inbound.promotionExclusion;
+  const discountPercent = outbound.loganLocalTransfer || inbound.loganLocalTransfer || promotionExclusion ? 0 : 10;
   const totals = roundTripTotals(outbound.transportOnlyCents, inbound.transportOnlyCents, airportExtrasCents, discountPercent);
   return { tripType: "round_trip", tier, from: from.trim(), to: to.trim(),
     date, time, returnDate, returnTime, outbound, inbound, ...totals,
-    discountPercent, currency: "usd" };
+    discountPercent, ...(promotionExclusion ? {promotionExclusion} : {}), currency: "usd" };
 }
 
 // Round-trip preview only: does not create bookings, dispatch trips or charge cards.
