@@ -54,10 +54,24 @@ for(const [from,to,tier,miles,minutes,fee,total] of [
 });
 for(const [miles,mileageCents,total,tier='luxury'] of [
  [29.98,10493,14993],[30,10500,15000],[30.01,10503,15003],[40,13500,18000],
- [103,32400,36900],[40,11000,14700,'comfort']
+ [99,31200,35700],[100,31500,36000],[100.02,31507,36007],
+ [103,32550,37050],[40,11000,14700,'comfort']
 ])test('mileage '+tier+' at '+miles+' road miles',async()=>{
  const q=await server({miles,minutes:20}).calculateFare(city,street,tier);
  assert.equal(Math.round(q.mileage*100),mileageCents);assert.equal(q.amount,total);
+});
+for(const [miles,tier,expectedDiscount,expectedTotal,excluded] of [
+ [100,'luxury',3600,32400,false],[100.02,'luxury',0,36007,true],[110,'comfort',3395,30555,false],
+ [211.6553701383918,'luxury',0,87641,true]
+])test('long-distance promotion '+tier+' at '+miles+' road miles',async()=>{
+ const minutes=miles>200?271.2316666666667:20;
+ const q=await server({miles,minutes,promotion:true}).calculateRegularFare(city,street,tier);
+ assert.equal(q.discountCents,expectedDiscount);assert.equal(q.amount,expectedTotal);
+ assert.equal(Boolean(q.promotionExclusion),excluded);
+});
+for(const [miles,expectedDiscount,expectedTotal] of [[100,7200,64800],[110,0,79000]])test('round trip promotion at '+miles+' road miles per leg',async()=>{
+ const q=await server({miles}).calculateRoundTrip({from:city,to:street,...timing});
+ assert.equal(q.discountCents,expectedDiscount);assert.equal(q.totalCents,expectedTotal);
 });
 test('SUV outside Logan retains current regular discount when enabled',async()=>{
  const q=await server({miles:15,minutes:30,promotion:true}).calculateRegularFare(logan,pastTen,'luxury');

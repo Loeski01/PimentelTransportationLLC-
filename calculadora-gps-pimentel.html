@@ -91,7 +91,7 @@ document.documentElement.lang = siteLanguage;
 <label for="returnTime"><span data-es="Hora de regreso">Return time</span></label>
 <input id="returnTime" type="time">
 </div>
-<p class="hint"><span data-es="El 10% aplica a las tarifas de transporte elegibles, excepto viajes de Logan dentro de 6 millas. No incluye propinas ni cargos adicionales.">Save 10% on eligible transportation fares, excluding Logan trips within 6 miles. Tips and additional charges are not discounted.</span></p>
+<p class="hint"><span data-es="El 10% aplica a las tarifas de transporte elegibles, excepto la tarifa fija de Logan y los viajes en SUV con algún trayecto de más de 100 millas por carretera. No incluye propinas ni cargos adicionales.">Save 10% on eligible transportation fares, excluding the Logan flat fare and SUV trips with any leg over 100 road miles. Tips and additional charges are not discounted.</span></p>
 </div>
 <label for="from"><span data-es="Dirección de recogida">Pickup</span></label>
 <input id="from" placeholder="e.g., Boston Logan Airport, MA" autocomplete="street-address" data-es-placeholder="Ej.: Boston Logan Airport, MA">
@@ -106,11 +106,11 @@ document.documentElement.lang = siteLanguage;
 <section id="result" class="result" aria-live="polite">
 <h2><span data-es="Tarifa estimada">Estimated fare</span></h2>
 <div id="total" class="total"></div>
-<p id="regularSavings" hidden></p><div id="roundTripBreakdown" hidden><div class="detail"><span><span data-es="Tarifa de ida">Outbound fare</span></span><span id="outboundFare"></span></div><div class="detail"><span><span data-es="Tarifa de regreso">Return fare</span></span><span id="returnFare"></span></div><div class="detail"><span><span data-es="Ahorro de ida y vuelta (10%)">Round-trip savings (10%)</span></span><span id="roundTripSavings"></span></div></div>
+<p id="regularSavings" hidden></p><div id="roundTripBreakdown" hidden><div class="detail"><span><span data-es="Tarifa de ida">Outbound fare</span></span><span id="outboundFare"></span></div><div class="detail"><span><span data-es="Tarifa de regreso">Return fare</span></span><span id="returnFare"></span></div><div class="detail"><span><span data-es="Ahorro de ida y vuelta (10%)">Round-trip savings</span></span><span id="roundTripSavings"></span></div></div>
 <div class="detail"><span><span data-es="Distancia">Distance</span></span><span id="distance"></span></div>
 <div class="detail"><span><span data-es="Tiempo estimado">Estimated duration</span></span><span id="duration"></span></div>
 <div class="detail"><span><span data-es="Tarifa base">Base fare</span></span><span id="base"></span></div>
-<div class="detail"><span><span data-es="Millas (primeras 30 a $3.50; adicionales a $3)">Mileage (first 30 at $3.50; additional miles at $3)</span></span><span id="milesCost"></span></div>
+<div class="detail"><span><span data-es="Millas (primeras 30 a $3.50; de 31 a 100 a $3; más de 100 a $3.50)">Mileage (first 30 at $3.50; 31–100 at $3; over 100 at $3.50)</span></span><span id="milesCost"></span></div>
 <div class="detail"><span><span data-es="Tiempo ($0.50/min)">Time ($0.50/min)</span></span><span id="timeCost"></span></div>
 <div class="detail"><span><span data-es="Recogida en aeropuerto">Airport pickup</span></span><span id="airportCost"></span></div>
 <div id="oneWayTipAndPaymentOptions"><label for="tipChoice"><span data-es="Propina opcional para el conductor">Optional driver tip</span></label>
@@ -362,8 +362,9 @@ $('calculate').addEventListener('click',async()=>{
     $('airportCost').textContent=usd(roundTrip?quote.roundTripData.extrasCents/100:airport);
     $('total').textContent=usd(total);
     $('roundTripBreakdown').hidden=!roundTrip;
-    $('regularSavings').hidden=roundTrip||!(quote.discountCents>0);
-    $('regularSavings').textContent=$('regularSavings').hidden?'':siteText("Original fare: ","Tarifa original: ")+usd(quote.originalFareCents/100)+
+    const longSuvTrip=(roundTrip?quote.roundTripData:quote).promotionExclusion==='suv_over_100_miles';
+    $('regularSavings').hidden=!longSuvTrip&&(roundTrip||!(quote.discountCents>0));
+    $('regularSavings').textContent=longSuvTrip?siteText("The 10% promotion does not apply when an SUV ride exceeds 100 road miles.", "El 10% no aplica si un trayecto en SUV supera 100 millas por carretera."):$('regularSavings').hidden?'':siteText("Original fare: ","Tarifa original: ")+usd(quote.originalFareCents/100)+
       siteText(" · 10% savings: "," · Ahorro del 10%: ")+usd(quote.discountCents/100);
     if(roundTrip){$('outboundFare').textContent=usd(quote.roundTripData.outboundFareCents/100);$('returnFare').textContent=usd(quote.roundTripData.returnFareCents/100);$('roundTripSavings').textContent='−'+usd(quote.roundTripData.discountCents/100);}
     if($('from').value.trim()!==from||$('to').value.trim()!==to||tripTypeSelect.value!==(roundTrip?'round_trip':'one_way')||(roundTrip&&Object.entries(schedule).some(([key,value])=>$(key==='date'?'outboundDate':key==='time'?'outboundTime':key).value!==value))){

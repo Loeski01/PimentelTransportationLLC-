@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
-function route({mailFails=false,intakeFails=false,promotion=false,locations=[],dispatchEnabled=true}={}){
+function route({mailFails=false,intakeFails=false,promotion=false,locations=[],dispatchEnabled=true,roadMiles=10}={}){
  const routes={};const app={use(){},get(){},post(path,fn){routes[path]=fn},listen(){}};const express=()=>app;express.json=()=>()=>{};
  let forwarded,mailCalls=0,mapCalls=0;
  const context=vm.createContext({console:{log(){},error(){}},process:{env:{BREVO_API_KEY:'test',BREVO_SENDER_EMAIL:'sender@example.com',BOOKING_DISPATCH_PRODUCTION_ENABLED:String(dispatchEnabled),BOOKING_SERVICE_SECRET:'x'.repeat(40),BOOKING_DISPATCH_URL:'https://dispatch.onrender.com/booking/intake'}},URL,AbortSignal,AbortController,setTimeout,clearTimeout,Buffer,
@@ -8,7 +8,7 @@ function route({mailFails=false,intakeFails=false,promotion=false,locations=[],d
   fetch:async url=>{
    if(String(url).endsWith('/dispatch/website-promotion'))return {ok:true,json:async()=>({enabled:promotion})};
    if(String(url).includes('brevo.com')){mailCalls++;return {ok:!mailFails,status:503,json:async()=>({messageId:'test'})}}
-   mapCalls++;return {ok:true,json:async()=>mapCalls<=2?[locations[mapCalls-1]??{lat:'42',lon:'-71',display_name:'Boston'}]:{code:'Ok',routes:[{distance:16093.44,duration:1200}]}};
+   mapCalls++;return {ok:true,json:async()=>mapCalls<=2?[locations[mapCalls-1]??{lat:'42',lon:'-71',display_name:'Boston'}]:{code:'Ok',routes:[{distance:roadMiles*1609.344,duration:1200}]}};
   }
  });
  vm.runInContext(fs.readFileSync('server.js','utf8'),context);
@@ -70,4 +70,14 @@ test('Logan SUV fixed fare is accepted in both directions and stale quotes are r
 test('priced one-way requests are never acknowledged when dispatch is disabled',async()=>{
  const h=route({dispatchEnabled:false});const r=await h.call();
  assert.equal(r.status,503);assert.equal(h.mailCalls,0);assert.equal(h.mapCalls,0);assert.equal(h.forwarded,undefined);
+});
+
+test('long SUV booking accepts the new total and rejects the earlier discounted total',async()=>{
+ const applied=route({promotion:true,roadMiles:110});
+ assert.equal((await applied.call({expectedFareCents:39500})).status,200);
+ assert.equal(applied.forwarded.fareCents,39500);
+ const stale=route({promotion:true,roadMiles:110});
+ assert.equal((await stale.call({expectedFareCents:35100})).status,409);
+ assert.equal(stale.forwarded,undefined);
+ assert.equal(stale.mailCalls,0);
 });
