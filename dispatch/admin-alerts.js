@@ -91,8 +91,8 @@ function makeTransport({apiKey,smsSender,whatsappSender,templates={},recipient,f
       });
       if(result.status!=='failed')return result;
     }
-    return send('sms','transactionalSMS/sms',{
-      type:'transactional',sender:smsSender,recipient,unicodeEnabled:false,
+    return send('sms','transactionalSMS/send',{
+      type:'transactional',sender:smsSender.replace(/^\+(?=\d+$)/,''),recipient:recipient.slice(1),unicodeEnabled:false,
       content:'Pimentel: '+LABELS[event_type]+' #'+reference+'. Revisa despacho.'
     });
   };
