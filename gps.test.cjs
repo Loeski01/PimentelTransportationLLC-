@@ -285,3 +285,11 @@ test('Westwood station alias and comma-free street work during the geocoder outa
  assert.notEqual(other.status,200);
  assert.equal(queries.length,2);
 });
+
+test('website offers exactly three independent vehicle choices including the existing Escalade image',()=>{
+ const index=require('node:fs').readFileSync('index.html','utf8');
+ const choices=[...index.matchAll(/name="tier" value="([^"]+)"/g)].map(m=>m[1]);
+ assert.deepEqual(choices,['luxury','cadillac','comfort']);
+ assert.match(index,/<label class="vehicle-option"><img src="assets\/escalade-2.webp"[^>]*>.*value="cadillac"/);
+ assert.match(index,/\$110 per hour/);
+});
