@@ -1,0 +1,21 @@
+name: Dispatch administrator fare checks
+on:
+  pull_request:
+    branches: [fix/hourly-dispatch-intake-20261120]
+    paths:
+      - 'dispatch/**'
+      - 'booking/hourly-pricing.js'
+      - '.github/workflows/dispatch-admin-fare-check.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm --prefix dispatch ci --no-audit --no-fund
+      - run: npm --prefix dispatch run check
