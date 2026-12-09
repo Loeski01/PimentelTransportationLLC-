@@ -96,6 +96,16 @@ test('real local PostgreSQL: creation, authorization, reassignment, trip states 
  await state(d2,hourly.id,'no_show',404,{confirmAtPickup:true});
  await db.query("UPDATE dispatch_trips SET arrived_at=NOW()-INTERVAL '15 minutes' WHERE id=$1",[hourly.id]);
  await state(d2,hourly.id,'no_show',200,{confirmAtPickup:true});
+ // Each round-trip leg uses its own pickup address, not its destination.
+ await state(d2,part[1].id,'accepted');
+ await db.query("UPDATE dispatch_trips SET pickup_address='BOS Terminal E', destination_address='Boston, MA', on_my_way_at=NOW()-INTERVAL '61 minutes', arrived_at=NOW()-INTERVAL '59 minutes 55 seconds' WHERE id=$1",[part[1].id]);
+ const airport=(await req(dri,'GET',null,d2)).find(x=>x.id===part[1].id);
+ assert.equal(airport.no_show_wait_minutes,60);
+ assert(airport.no_show_remaining_ms>0 && airport.no_show_remaining_ms<=5000);
+ await state(d2,part[1].id,'no_show',404,{confirmAtPickup:true});
+ await db.query("UPDATE dispatch_trips SET arrived_at=NOW()-INTERVAL '60 minutes' WHERE id=$1",[part[1].id]);
+ await state(d2,part[1].id,'no_show',200,{confirmAtPickup:true});
+ assert.equal((await req(dri,'GET',null,d2)).find(x=>x.id===part[1].id).no_show_remaining_ms,0);
  const web={reference:'PT-ISOLATED01',name:'Fixture',phone:'+16175550123',email:'fixture@example.invalid',from:'Boston',to:'Cambridge',date:'2026-12-20',time:'14:30',tier:'luxury',payment:'later',fareCents:8000,tipCents:0};
  const booking=await raw('/booking/intake','POST',web,null,{'x-booking-service-key':intakeKey});
  assert.equal(booking.status,201,await booking.text());

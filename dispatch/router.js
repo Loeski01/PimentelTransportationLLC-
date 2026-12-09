@@ -5,6 +5,7 @@
 const express = require('express');
 const { randomUUID } = require('node:crypto');
 const { bostonPickupTime } = require('./boston-pickup-time');
+const { pickupWaitMinutesSql } = require('./no-show-policy');
 const editableTripStatuses = ['pending', 'approved', 'assigned', 'accepted'];
 const validTripText = text => typeof text === 'string' && text.trim().length > 0 && text.trim().length <= 250;
 const validTripPhone = phone => !phone || /^\+[1-9][0-9]{7,14}$/.test(phone);
@@ -334,7 +335,11 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
   });
   router.get('/driver/trips',requireDriver,async(req,res,next)=>{
     try {
-      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,status,manual_service_type,manual_duration_minutes FROM dispatch_trips WHERE driver_id=$1 AND status IN ('assigned','accepted','started','no_show') AND EXISTS (SELECT 1 FROM dispatch_drivers WHERE id=$1 AND active=TRUE) ORDER BY pickup_at",[req.driver.id]);
+      const q=await db.query(`SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,status,manual_service_type,manual_duration_minutes,
+        (${pickupWaitMinutesSql}) AS no_show_wait_minutes,
+        CASE WHEN arrived_at IS NULL THEN NULL ELSE LEAST((${pickupWaitMinutesSql})*60000,
+          GREATEST(0, CEIL(EXTRACT(EPOCH FROM (arrived_at+(${pickupWaitMinutesSql})*INTERVAL '1 minute'-NOW()))*1000)))::int END AS no_show_remaining_ms
+        FROM dispatch_trips WHERE driver_id=$1 AND status IN ('assigned','accepted','started','no_show') AND EXISTS (SELECT 1 FROM dispatch_drivers WHERE id=$1 AND active=TRUE) ORDER BY pickup_at`,[req.driver.id]);
       res.set('Cache-Control','no-store').json(q.rows); // Intentionally NEVER return fare or payment data.
     } catch(e){next(e)}
   });
@@ -462,7 +467,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
           await client.query('COMMIT');
         }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
       }else{
-        q=await updateAndAudit("UPDATE dispatch_trips SET status=$1,updated_at=NOW() WHERE id=$2 AND driver_id=$3 AND status=ANY($4::text[]) AND ($1 <> 'no_show' OR (arrived_at IS NOT NULL AND arrived_at <= NOW() - INTERVAL '15 minutes')) AND ($1 <> 'started' OR (on_my_way_at IS NOT NULL AND arrived_at IS NOT NULL)) AND ($1 <> 'no_show' OR on_my_way_at IS NOT NULL) AND ($1 <> 'started' OR on_my_way_at <= arrived_at) AND EXISTS (SELECT 1 FROM dispatch_drivers WHERE id=$3 AND active=TRUE) RETURNING id,status",[status,req.params.id,req.driver.id,allowedFrom], 'driver', req.driver.id, 'driver:'+status);
+        q=await updateAndAudit(`UPDATE dispatch_trips SET status=$1,updated_at=NOW() WHERE id=$2 AND driver_id=$3 AND status=ANY($4::text[]) AND ($1 <> 'no_show' OR (arrived_at IS NOT NULL AND arrived_at <= NOW() - (${pickupWaitMinutesSql})*INTERVAL '1 minute')) AND ($1 <> 'started' OR (on_my_way_at IS NOT NULL AND arrived_at IS NOT NULL)) AND ($1 <> 'no_show' OR on_my_way_at IS NOT NULL) AND ($1 <> 'started' OR on_my_way_at <= arrived_at) AND EXISTS (SELECT 1 FROM dispatch_drivers WHERE id=$3 AND active=TRUE) RETURNING id,status`,[status,req.params.id,req.driver.id,allowedFrom], 'driver', req.driver.id, 'driver:'+status);
       }
       if(!q.rowCount) return res.status(404).json({error:'Trip not found or transition invalid'});
       res.json(q.rows[0]);

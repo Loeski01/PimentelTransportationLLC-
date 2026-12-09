@@ -11,3 +11,19 @@ test('no-show allowed after fifteen minutes',()=>assert.equal(canMarkNoShow({sta
 test('no-show denied without arrival',()=>assert.equal(canMarkNoShow({status:'accepted',now}),false));
 test('no-show denied for completed trip',()=>assert.equal(canMarkNoShow({status:'completed',arrivedAt:arrival(WAIT_MS),now}),false));
 test('no-show denied for invalid arrival',()=>assert.equal(canMarkNoShow({status:'accepted',arrivedAt:'bad-date',now}),false));
+
+const {pickupWaitMinutes}=require('../no-show-policy');
+test('airport pickup policy recognizes airport names, codes and Logan terminal aliases',()=>{
+ for(const address of ['Boston Logan International Airport','BOS Terminal E','Terminal C, Boston','1 Harborside Dr, East Boston, MA 02128','PVD','T.F. Green','Aeropuerto de Boston Logan','Manchester-Boston Regional Airport','JFK, Terminal 4','Worcester Regional Airport, 375 Airport Drive','Hampton Airfield']){
+  assert.equal(pickupWaitMinutes(address),60,address);
+ }
+ for(const address of ['10 Airport Road, Boston','Hilton Boston Logan Airport','Airport Hotel','Hotel en el aeropuerto de Boston','Boston, MA','12 Boswell St','']){
+  assert.equal(pickupWaitMinutes(address),15,address);
+ }
+});
+test('airport no-show remains locked until exactly sixty minutes',()=>{
+ const pickupAddress='Boston Logan Airport';
+ for(const [elapsed,allowed] of [[900000,false],[3599999,false],[3600000,true],[3600001,true]]){
+  assert.equal(canMarkNoShow({status:'accepted',arrivedAt:arrival(elapsed),pickupAddress,now}),allowed);
+ }
+});
