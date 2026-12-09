@@ -140,6 +140,17 @@
     <label>Destino del regreso (opcional)<input id="manualReturnDestination" maxlength="250" disabled></label>
   </div>
   <label id="manualHoursField" hidden>Duración en horas (ejemplo: 2.5)<input id="manualHours" type="number" inputmode="decimal" min="0.5" max="24" step="0.25" disabled></label>
+  <fieldset>
+    <legend>Tarifa (solo administradores)</legend>
+    <label>Categoría para cotizar<select id="manualFareTier">
+      <option value="luxury">SUV ejecutiva</option>
+      <option value="comfort">Comfort</option>
+    </select></label>
+    <button id="calculateManualFare" type="button">Calcular tarifa web</button>
+    <label>Total (USD, editable y opcional)<input id="manualFareAmount" type="text" inputmode="decimal" maxlength="10" placeholder="Ej.: 80.00"></label>
+    <small>El total es para el viaje completo. No se cobra ni se comparte con el conductor.</small>
+    <p id="manualFareStatus" role="status" aria-live="polite"></p>
+  </fieldset>
   <button id="create" type="submit">Crear viaje pendiente</button>
   <p id="createTripStatus" role="status" aria-live="polite"></p>
 </form>
@@ -189,6 +200,57 @@ function renderCreateTripFields(){
   el('manualDestinationLabel').textContent=hourly?'Dirección final prevista (opcional)':'Dirección de destino';
   el('create').textContent=round?'Crear ida y regreso pendientes':'Crear viaje pendiente';
 }
+const fareAmount=el('manualFareAmount'),fareStatus=el('manualFareStatus'),quoteButton=el('calculateManualFare');
+const fareFormat=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+const fareInputs=['manualServiceType','manualFareTier','pickup','destination','pickupAt','manualReturnAt','manualReturnPickup','manualReturnDestination','manualHours'];
+let fareSequence=0, fareAutoValue=null, fareEditSequence=0;
+const fareValue=id=>el(id).value.trim();
+function fareQuoteInput(){
+  const serviceType=manualServiceType.value;
+  return {serviceType,tier:fareValue('manualFareTier'),
+    ...(serviceType==='hourly'?{durationMinutes:Number(fareValue('manualHours'))*60}:
+      {pickupAddress:fareValue('pickup'),destinationAddress:fareValue('destination')}),
+    ...(serviceType==='round_trip'?{pickupLocal:fareValue('pickupAt'),returnLocal:fareValue('manualReturnAt'),
+      returnPickupAddress:fareValue('manualReturnPickup'),returnDestinationAddress:fareValue('manualReturnDestination')}:{})};
+}
+function invalidateFare(){
+  fareSequence++;
+  quoteButton.disabled=false;
+  if(fareAutoValue!==null&&fareAmount.value===fareAutoValue){fareAmount.value='';fareStatus.textContent='Cambió el viaje. Vuelve a calcular la tarifa.';}
+  else fareStatus.textContent=fareAmount.value.trim()?'Se conserva el total manual.':'';
+  fareAutoValue=null;
+}
+for(const id of fareInputs)el(id).addEventListener('input',invalidateFare);
+fareAmount.addEventListener('input',()=>{fareEditSequence++;fareAutoValue=null;fareStatus.textContent=fareAmount.value.trim()?'Total manual.':'';});
+quoteButton.onclick=async()=>{
+  const seq=++fareSequence, edit=fareEditSequence, input=fareQuoteInput();
+  const existingManual=fareAmount.value.trim()&&fareAutoValue===null;
+  quoteButton.disabled=true;
+  fareStatus.textContent='Calculando…';
+  try{
+    const r=await fetch('/dispatch/admin/fare-preview',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
+    const q=await r.json();
+    if(seq!==fareSequence||JSON.stringify(input)!==JSON.stringify(fareQuoteInput()))return;
+    if(!r.ok||!Number.isSafeInteger(q.fareCents)||q.fareCents<0)throw Error(q.error||'No se pudo calcular. Puedes escribir la tarifa.');
+    const quoted=fareFormat.format(q.fareCents/100);
+    if(edit!==fareEditSequence||existingManual){
+      fareStatus.textContent='Tarifa web: '+quoted+'. Se conserva tu total manual.';
+      return;
+    }
+    fareAutoValue=(q.fareCents/100).toFixed(2);fareAmount.value=fareAutoValue;
+    fareStatus.textContent='Tarifa web: '+quoted+(q.discountCents>0?' (descuento incluido).':'.')+' Puedes editar el total.';
+  }catch(error){if(seq===fareSequence)fareStatus.textContent=error.message==='Failed to fetch'?'No se pudo calcular. Puedes escribir la tarifa.':error.message;}
+  finally{if(seq===fareSequence)quoteButton.disabled=false;}
+};
+function enteredFareCents(){
+  const value=fareAmount.value.trim().replace(',','.');
+  if(!value)return null;
+  if(!/^\d{1,6}(?:\.\d{1,2})?$/.test(value))throw Error('Escribe una tarifa válida, por ejemplo 80.00.');
+  const [d,c='']=value.split('.');
+  const cents=Number(d)*100+Number(c.padEnd(2,'0'));
+  if(cents>10000000)throw Error('La tarifa máxima es $100,000.00.');
+  return cents;
+}
 manualServiceType.onchange=renderCreateTripFields;
 renderCreateTripFields();
 el('createTripForm').onsubmit=async event=>{
@@ -202,6 +264,8 @@ el('createTripForm').onsubmit=async event=>{
     returnLocal:input('manualReturnAt'),returnPickupAddress:input('manualReturnPickup'),returnDestinationAddress:input('manualReturnDestination')
   });
   if(serviceType==='hourly')body.durationMinutes=Number(input('manualHours'))*60;
+  try{body.fareCents=enteredFareCents();}
+  catch(error){fareStatus.textContent=error.message;fareAmount.focus();return;}
   el('create').disabled=true;
   createTripStatus.textContent='Guardando…';
   try{
@@ -212,6 +276,7 @@ el('createTripForm').onsubmit=async event=>{
       return;
     }
     el('createTripForm').reset();
+    invalidateFare();
     renderCreateTripFields();
     createTripStatus.textContent=serviceType==='round_trip'?'Ida y regreso guardados. Ambos pendientes de aprobación.':'Viaje guardado, pendiente de aprobación.';
     try{await loadAdmin();}catch{createTripStatus.textContent+=' No se pudo actualizar la lista. Pulsa Actualizar.';}
@@ -369,6 +434,7 @@ await refreshAdminInbox().catch(()=>{if(!el('adminNotifications').childElementCo
 manualTripGroups.clear();for(const t of trips){if(t.manual_group){if(!manualTripGroups.has(t.manual_group))manualTripGroups.set(t.manual_group,[]);manualTripGroups.get(t.manual_group).push(t);}}
 el('driversList').replaceChildren();for(const d of drivers){const row=node('p',d.display_name+' — ID '+d.id+' — '+(d.active?'Activo':'Inactivo'));row.append(button('Editar nombre',()=>editDriverName(d)));if(d.active)row.append(button('Desactivar',()=>act(async()=>{if(!confirm('¿Desactivar a '+d.display_name+'?'))return;await api('/dispatch/admin/drivers/'+d.id+'/deactivate','POST');msg('Conductor desactivado');await loadAdmin()})));else row.append(button('Activar',()=>act(async()=>{if(!confirm('¿Activar nuevamente a '+d.display_name+' (ID '+d.id+')?'))return;await api('/dispatch/admin/drivers/'+d.id+'/activate','POST');msg('Conductor activado');await loadAdmin()})));el('driversList').append(row)};el('trips').replaceChildren();const hidden=getHiddenTrips();const history=el('history');history.replaceChildren();for(const t of trips){if((isCompleted(t)||t.status==='cancelled')&&hidden.has(String(t.id))){const p=node('p','Viaje #'+t.id+' — '+t.passenger_surname+' — '+textoEstado(t.status));p.append(button('Mostrar en pantalla',()=>act(async()=>{const ids=getHiddenTrips();ids.delete(String(t.id));saveHiddenTrips(ids);await loadAdmin()})));history.append(p);continue}const box=node('section','Viaje #'+t.id+' — '+t.passenger_surname+' — '+dispatchTripRoute(t)+' — '+textoEstado(t.status));if(manualTripLabel(t))box.append(node('p',manualTripLabel(t)));
 if(t.pickup_at)box.append(node('p','Recogida: '+new Date(t.pickup_at).toLocaleString('es-US',{timeZone:'America/New_York'})+' (Boston)'));
+if(t.admin_total_cents!=null&&Number.isSafeInteger(Number(t.admin_total_cents)))box.append(node('p',(t.manual_service_type==='round_outbound'?'Tarifa total de ida y vuelta: ':'Tarifa: ')+fareFormat.format(Number(t.admin_total_cents)/100)));
 if(['pending','approved','assigned','accepted'].includes(t.status)&&!t.arrived_at)box.append(button('Editar viaje',()=>openTripEditor(t)));box.append(node('p','Teléfono del pasajero: '+(t.passenger_phone||'No registrado')));const assigned=drivers.find(d=>String(d.id)===String(t.driver_id));box.append(node('p','Conductor asignado: '+(assigned?assigned.display_name+' (ID '+assigned.id+')':t.driver_id?'ID '+t.driver_id:'Sin asignar')));if(t.driver_id&&['assigned','accepted'].includes(t.status)&&!t.on_my_way_at&&!t.arrived_at)appendDriverChange(box,t,drivers);appendTripHistory(box,t,drivers);if(t.on_my_way_at)box.append(node('p','En camino desde: '+new Date(t.on_my_way_at).toLocaleString('es-US')));if(t.arrived_at)box.append(node('p','Llegada registrada: '+new Date(t.arrived_at).toLocaleString('es-US')));if(t.status==='pending')box.append(button('Aprobar',()=>act(async()=>{await api('/dispatch/admin/trips/'+t.id+'/approve','POST');await loadAdmin()})));if(t.status==='pending')box.append(button('Rechazar',()=>act(async()=>{if(!confirm('¿Rechazar este viaje pendiente?'))return;await api('/dispatch/admin/trips/'+t.id+'/reject','POST');await loadAdmin()})));if(t.status==='approved'){const sel=document.createElement('select');for(const d of drivers.filter(d=>d.active)){const o=document.createElement('option');o.value=d.id;o.textContent=d.display_name;sel.append(o)}if(!sel.options.length){box.append(node('p','No hay conductores activos. Registra o activa un conductor antes de asignar este viaje.'))}else{box.append(sel,button('Asignar',()=>act(async()=>{await api('/dispatch/admin/trips/'+t.id+'/assign','POST',{driverId:Number(sel.value)});await loadAdmin()})))}}if(['pending','approved','assigned','accepted'].includes(t.status))box.append(button('Cancelar viaje',()=>act(async()=>{if(!confirm('¿Cancelar este viaje?'))return;await api('/dispatch/admin/trips/'+t.id+'/cancel','POST');await loadAdmin()})));if(t.status==='cancelled')box.append(button('Archivar viaje',()=>act(async()=>{const ids=getHiddenTrips();ids.add(String(t.id));saveHiddenTrips(ids);await loadAdmin();msg('Viaje #'+t.id+' archivado. Sigue disponible en el historial.')})));el('trips').append(box)}}let driverTripsRequest = 0;
 let renderedDriverTrips = null;
 let welcomeTripId = null;

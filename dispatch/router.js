@@ -6,10 +6,11 @@ const express = require('express');
 const { randomUUID } = require('node:crypto');
 const { bostonPickupTime } = require('./boston-pickup-time');
 const { pickupWaitMinutesSql } = require('./no-show-policy');
+const { createAdminFarePreview, FareInputError, parseFareCents } = require('./admin-fare-preview');
 const editableTripStatuses = ['pending', 'approved', 'assigned', 'accepted'];
 const validTripText = text => typeof text === 'string' && text.trim().length > 0 && text.trim().length <= 250;
 const validTripPhone = phone => !phone || /^\+[1-9][0-9]{7,14}$/.test(phone);
-function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms}) {
+function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, previewFare=createAdminFarePreview()}) {
   if (!db || !requireAdmin || !requireDriver) throw new Error('Missing dispatch security dependencies');
   const router = express.Router();
   router.get('/website-promotion',async(req,res,next)=>{
@@ -43,7 +44,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
   // Admin-only queue; fare data is deliberately never exposed in driver endpoints.
   router.get('/admin/trips',requireAdmin,async(req,res,next)=>{
     try {
-      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,fare_cents,driver_id,status,manual_service_type,manual_group,manual_duration_minutes,updated_at::text AS edit_version FROM dispatch_trips ORDER BY pickup_at DESC LIMIT 100");
+      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,fare_cents,fare_cents AS admin_total_cents,driver_id,status,manual_service_type,manual_group,manual_duration_minutes,updated_at::text AS edit_version FROM dispatch_trips ORDER BY pickup_at DESC LIMIT 100");
       res.json(q.rows);
     } catch(e){next(e)}
   });
@@ -147,12 +148,22 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
       res.json(q.rows); // Never expose driver PIN hashes.
     } catch(e){next(e)}
   });
+  router.post('/admin/fare-preview',requireAdmin,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    try{return res.json(await previewFare(req.body));}
+    catch(error){
+      if(error instanceof FareInputError)return res.status(422).json({error:error.message});
+      return res.status(503).json({error:'La cotización web no está disponible. Puedes escribir la tarifa manualmente.'});
+    }
+  });
   router.post('/admin/trips',requireAdmin,async(req,res,next)=>{
     const body=req.body||{};
     const {passengerSurname,pickupAddress,destinationAddress,passengerPhone}=body;
     const serviceType=body.serviceType??'transfer';
     const phone=typeof passengerPhone==='string'?passengerPhone.trim():'';
     const bad=message=>res.status(400).json({error:message});
+    const fare=body.fareCents??null;
+    if(fare!==null&&!parseFareCents(fare))return bad('Escribe una tarifa válida en dólares y centavos.');
     if(!['transfer','round_trip','hourly'].includes(serviceType))return bad('Elige un tipo de servicio válido.');
     if(!validTripPhone(phone))return bad('Escribe el teléfono en formato internacional, por ejemplo +16175550123.');
     if(![passengerSurname,pickupAddress].every(validTripText))
@@ -196,11 +207,11 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms})
       client=await db.connect();
       await client.query('BEGIN');
       const trips=[];
-      for(const leg of legs){
+      for(const [index,leg] of legs.entries()){
         const {rows:[trip]}=await client.query(`INSERT INTO dispatch_trips
-          (passenger_surname,pickup_address,destination_address,pickup_at,passenger_phone,manual_service_type,manual_group,manual_duration_minutes,status)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending') RETURNING id,status`,
-          [passengerSurname.trim(),leg.from,leg.to,leg.at,phone||null,leg.type,group,leg.minutes]);
+          (passenger_surname,pickup_address,destination_address,pickup_at,passenger_phone,manual_service_type,manual_group,manual_duration_minutes,fare_cents,status)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending') RETURNING id,status`,
+          [passengerSurname.trim(),leg.from,leg.to,leg.at,phone||null,leg.type,group,leg.minutes,index===0?fare:null]);
         await client.query('INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,$2,$3,$4)',
           [trip.id,'admin',String(req.session?.userId||'admin'),'created']);
         trips.push(trip);

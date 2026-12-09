@@ -1,0 +1,80 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),express=require('express');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {createAdminFarePreview,FareInputError}=require('../admin-fare-preview');
+const {createDispatchRouter}=require('../router');
+const base={serviceType:'transfer',tier:'luxury',pickupAddress:'Boston Logan International Airport',destinationAddress:'Cambridge',pickupLocal:'2026-12-18T10:00',returnLocal:'2026-12-18T12:00'};
+
+test('uses the live one-way and standard round-trip quote contract without sending passenger data',async()=>{
+ const calls=[];
+ const preview=createAdminFarePreview({request:async(url,options)=>{
+  calls.push([url,JSON.parse(options.body)]);
+  return {ok:true,json:async()=>url.endsWith('/api/quote')?{amount:8000,discountCents:0}:{totalCents:16000,discountCents:0}};
+ }});
+ const withName={...base,passengerSurname:'Must not be shared',phone:'000'};
+ assert.deepEqual(await preview(withName),{fareCents:8000,discountCents:0,currency:'usd'});
+ assert.equal((await preview({...withName,serviceType:'round_trip'})).fareCents,16000);
+ assert.equal(calls.length,2);
+ assert.deepEqual(calls[0],['https://pimenteltransportationllc.onrender.com/api/quote',{from:base.pickupAddress,to:'Cambridge',tier:'luxury'}]);
+ assert.deepEqual(calls[1][1],{from:base.pickupAddress,to:'Cambridge',tier:'luxury',date:'2026-12-18',time:'10:00',returnDate:'2026-12-18',returnTime:'12:00'});
+});
+test('independent return addresses use each selected leg, once, and skip discounts for long selected trips',async()=>{
+ const input={...base,serviceType:'round_trip',returnPickupAddress:'Worcester',returnDestinationAddress:'Boston'};
+ let long=false, calls=[];
+ const preview=createAdminFarePreview({request:async(url,options)=>{
+  const {from,to}=JSON.parse(options.body);calls.push([from,to]);
+  const outbound=from===base.pickupAddress;
+  return {ok:true,json:async()=>outbound
+   ?{outboundFareCents:13000,outbound:{amount:14000},discountPercent:10}
+   :{outboundFareCents:20000,outbound:{amount:20000,...(long?{promotionExclusion:'suv_over_100_miles'}:{})},discountPercent:0}};
+ }});
+ assert.deepEqual(await preview(input),{fareCents:30700,discountCents:3300,currency:'usd'});
+ assert.deepEqual(calls,[[base.pickupAddress,'Cambridge'],['Worcester','Boston']]);
+ long=true;
+ assert.equal((await preview(input)).fareCents,34000);
+});
+test('hourly uses website rules and the website promotion status without calling booking',async()=>{
+ let enabled=true;
+ const preview=createAdminFarePreview({request:async(url,options)=>{
+  assert.equal(url,'https://pimenteltransportationllc.onrender.com/api/website-promotion');
+  assert.equal(options.method,'GET'); return {ok:true,json:async()=>({enabled})};
+ }});
+ assert.equal((await preview({serviceType:'hourly',tier:'luxury',durationMinutes:180})).fareCents,25650);
+ assert.equal((await preview({serviceType:'hourly',tier:'comfort',durationMinutes:120})).fareCents,13500);
+ enabled=false;
+ assert.equal((await preview({serviceType:'hourly',tier:'luxury',durationMinutes:180})).fareCents,28500);
+ await assert.rejects(preview({serviceType:'hourly',tier:'luxury',durationMinutes:120}),FareInputError);
+ await assert.rejects(preview({serviceType:'hourly',tier:'comfort',durationMinutes:121}),FareInputError);
+});
+test('HTTP preview denies drivers and performs no database/payment operations',async t=>{
+ const app=express(), touched={quote:0};
+ app.use(express.json());app.use('/dispatch',createDispatchRouter({
+  db:{query(){throw Error('quote should not use DB')},connect(){throw Error('quote should not use DB')}},
+  requireDriver(req,res,next){next();},
+  requireAdmin(req,res,next){if(req.get('x-test-role')!=='admin')return res.sendStatus(403);next();},
+  previewFare:async(body)=>{touched.quote++;if(!body.pickupAddress)throw new FareInputError('Revisa las direcciones.');return {fareCents:87638,discountCents:0,currency:'usd'};}
+ }));
+ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>new Promise(r=>server.close(r)));
+ const quote=(role,body)=>fetch('http://127.0.0.1:'+server.address().port+'/dispatch/admin/fare-preview',{
+  method:'POST',headers:{'content-type':'application/json','x-test-role':role},body:JSON.stringify(body)});
+ assert.equal((await quote('driver',base)).status,403);assert.equal(touched.quote,0);
+ const result=await quote('admin',base);assert.equal(result.headers.get('cache-control'),'no-store');assert.equal((await result.json()).fareCents,87638);
+ const invalid=await quote('admin',{});assert.equal(invalid.status,422);assert.match((await invalid.json()).error,/direcciones/);
+});
+test('admin panel keeps manual edits through re-quote, quote failure or route changes',async()=>{
+ const h=fs.readFileSync(path.join(__dirname,'../private-panel.html'),'utf8');
+ const s=h.slice(h.indexOf('const manualServiceType='),h.indexOf("el('createTripForm').onsubmit="));
+ const els=new Map();
+ const el=id=>{if(!els.has(id))els.set(id,{value:'',handlers:{},addEventListener(k,f){this.handlers[k]=f;}});return els.get(id);};
+ let response;
+ el('manualServiceType').value='transfer';el('manualFareTier').value='luxury';el('pickup').value='Logan';el('destination').value='Cambridge';
+ const api=vm.runInNewContext(s+'\n({enteredFareCents})',{el,Intl,fetch:async()=>{if(response instanceof Error)throw response;return response;}});
+ const value=el('manualFareAmount'),status=el('manualFareStatus'),button=el('calculateManualFare');
+ response={ok:true,json:async()=>({fareCents:8000,discountCents:0})};
+ await button.onclick();assert.equal(value.value,'80.00');
+ el('destination').handlers.input();assert.equal(value.value,'');
+ value.value='92,50';value.handlers.input();assert.equal(api.enteredFareCents(),9250);
+ await button.onclick();assert.equal(value.value,'92,50');assert.match(status.textContent,/conserva/);
+ response=new Error('Failed to fetch');await button.onclick();assert.equal(value.value,'92,50');assert.match(status.textContent,/escribir/);
+ el('destination').handlers.input();assert.equal(value.value,'92,50');
+});

@@ -18,7 +18,8 @@ test('admin creation saves one-way, paired round trips, and hourly trips without
       else if (sql === 'ROLLBACK') { rollsBack++; pending = []; pendingAudit = []; }
       else if (sql.includes('INSERT INTO dispatch_trips')) {
         assert.match(sql, /'pending'/);
-        assert.doesNotMatch(sql, /fare|payment|driver_id/i);
+        assert.doesNotMatch(sql, /payment|driver_id/i);
+        assert.match(sql, /fare_cents/);
         if (breakSecondLeg && args[5] === 'round_return') throw Error('Simulated insert failure');
         pending.push(args);
         return { rows: [{ id: rows.length + pending.length, status: 'pending' }] };
@@ -58,12 +59,16 @@ test('admin creation saves one-way, paired round trips, and hourly trips without
   assert.equal((await send({ ...base, pickupLocal: '2026-03-08T02:30' })).status, 400);
   assert.equal(transactionOpens, 0);
 
-  const one = await send(base);
+  assert.equal((await send({...base,fareCents:'8000'})).status,400);
+  assert.equal((await send({...base,fareCents:-1})).status,400);
+  assert.equal((await send({...base,fareCents:10000001})).status,400);
+  const one = await send({...base,fareCents:8000});
   assert.equal(one.status, 201);
   assert.equal((await one.json()).status, 'pending');
   assert.equal(rows[0][3], '2026-12-20T15:15:00.000Z');
+  assert.equal(rows[0][8],8000);
   const rd = { ...base, serviceType: 'round_trip', returnLocal: '2026-12-21T12:00' };
-  const pair = await send(rd);
+  const pair = await send({...rd,fareCents:17500});
   assert.equal(pair.status, 201);
   assert.equal((await pair.json()).trips.length, 2);
   assert.deepEqual(rows[2].slice(1, 3), ['Logan', 'Boston']);
@@ -71,11 +76,13 @@ test('admin creation saves one-way, paired round trips, and hourly trips without
   assert.equal(rows[2][5], 'round_return');
   assert.ok(rows[1][6]);
   assert.equal(rows[1][6], rows[2][6]);
+  assert.equal(rows[1][8],17500);
+  assert.equal(rows[2][8],null);
 
   assert.equal((await send({ ...rd, returnPickupAddress: 'Terminal E', returnDestinationAddress: 'Cambridge' })).status, 201);
   assert.deepEqual(rows[4].slice(1, 3), ['Terminal E', 'Cambridge']);
   assert.equal((await send({ ...base, serviceType: 'hourly', durationMinutes: 150 })).status, 201);
-  assert.deepEqual(rows[5].slice(5), ['hourly', null, 150]);
+  assert.deepEqual(rows[5].slice(5), ['hourly', null, 150, null]);
   const { destinationAddress, ...pickupOnly } = base;
   assert.equal((await send({ ...pickupOnly, serviceType: 'hourly', durationMinutes: 120 })).status, 201);
   assert.deepEqual(rows[6].slice(1, 3), ['Boston', 'Boston']);
