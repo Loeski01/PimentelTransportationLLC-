@@ -77,3 +77,28 @@ test('SUV outside Logan retains current regular discount when enabled',async()=>
  const q=await server({miles:15,minutes:30,promotion:true}).calculateRegularFare(logan,pastTen,'luxury');
  assert.equal(q.originalFareCents,10250);assert.equal(q.discountCents,1025);assert.equal(q.amount,9225);
 });
+
+test('Cadillac Logan flat fare is $100 each way and stays separate from Suburban',async()=>{
+ const app=server({miles:17,minutes:40,promotion:true});
+ for(const [from,to] of [[logan,atTen],[atTen,logan]]){
+  const q=await app.calculateRegularFare(from,to,'cadillac');
+  assert.equal(q.amount,10000);assert.equal(q.discountCents,0);assert.equal(q.airportFee,0);
+ }
+ assert.equal((await app.calculateRegularFare(logan,city,'luxury')).amount,8000);
+ const round=await app.calculateRoundTrip({from:logan,to:city,tier:'cadillac',...timing});
+ assert.equal(round.totalCents,20000);assert.equal(round.discountPercent,0);
+ const outside=await server({miles:15,minutes:30}).calculateFare(logan,pastTen,'cadillac');
+ assert.equal(outside.amount,11000);assert.equal(outside.airportFee,0);
+});
+test('Cadillac uses $80 base minimum and adds exactly $0.50 per routed mile in all tiers',async()=>{
+ for(const miles of [30,31,99.99,100,100.01,211]){
+  const app=server({miles,minutes:20});
+  const cad=await app.calculateFare(city,street,'cadillac');
+  const sub=await app.calculateFare(city,street,'luxury');
+  assert.ok(Math.abs(cad.mileage-sub.mileage-miles*0.50)<1e-8);
+ }
+ const q=await server({miles:2,minutes:5}).calculateFare(city,street,'cadillac');
+ assert.equal(q.amount,8000);
+ const long=await server({miles:101,minutes:20,promotion:true}).calculateRegularFare(city,street,'cadillac');
+ assert.equal(long.discountCents,0);assert.equal(long.promotionExclusion,'suv_over_100_miles');
+});

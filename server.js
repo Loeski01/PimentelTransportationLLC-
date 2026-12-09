@@ -313,8 +313,10 @@ function insideLoganRadius(location, radiusMiles) {
 
 const SERVICE_RATES = Object.freeze({
   luxury: {base:35, mile:3.5, minute:0.5, minimum:65, hourly:95},
-  comfort: {base:30, mile:2.75, minute:0.35, minimum:55, hourly:75}
+  comfort: {base:30, mile:2.75, minute:0.35, minimum:55, hourly:75},
+  cadillac: {base:35, mile:4, minute:0.5, minimum:80, hourly:110}
 });
+const serviceTierName = tier => ({comfort:'Comfort Private Ride',luxury:'Executive Black SUV',cadillac:'Cadillac Premium'})[tier];
 const validTier = tier => Object.prototype.hasOwnProperty.call(SERVICE_RATES, tier);
 async function calculateFare(from, to, tier = 'luxury') {
   if (!validTier(tier)) throw new QuoteError(400, 'INVALID_TIER', 'Selecciona una categoría de servicio válida.');
@@ -337,7 +339,9 @@ async function calculateFare(from, to, tier = 'luxury') {
   if (data.code !== "Ok" || !route || !Number.isFinite(route.distance) || !Number.isFinite(route.duration) || route.distance < 0 || route.duration < 0) throw new Error("Invalid route response");
   const miles = route.distance / 1609.344;
   const minutes = route.duration / 60;
-  const suv = tier === 'luxury';
+  const suv = tier !== 'comfort';
+  const cadillac = tier === 'cadillac';
+  const loganFlatFare = cadillac ? 100 : LOGAN_SUV_FLAT_FARE;
   const pickupLodging = suv && isLoganLodging(from, a);
   const loganPickup = !pickupLodging && loganAirportEndpoint(from, a);
   const loganDropoff = !(suv && isLoganLodging(to, b)) && loganAirportEndpoint(to, b);
@@ -349,18 +353,18 @@ async function calculateFare(from, to, tier = 'luxury') {
   const longSuvTrip = suv && !flatLogan && miles > SUV_MID_TIER_LIMIT_MILES + 1e-9;
   const mileage = suv
     ? Math.min(miles, SUV_FIRST_TIER_MILES) * rates.mile +
-      Math.max(0, Math.min(miles, SUV_MID_TIER_LIMIT_MILES) - SUV_FIRST_TIER_MILES) * SUV_MID_TIER_MILE_RATE +
+      Math.max(0, Math.min(miles, SUV_MID_TIER_LIMIT_MILES) - SUV_FIRST_TIER_MILES) * (SUV_MID_TIER_MILE_RATE + (cadillac ? 0.50 : 0)) +
       Math.max(0, miles - SUV_MID_TIER_LIMIT_MILES) * rates.mile
     : miles * rates.mile;
   const time = minutes * rates.minute;
   const transportFare = rates.base + mileage + time;
-  const quote = { tier, miles, minutes, base: flatLogan ? LOGAN_SUV_FLAT_FARE : rates.base,
+  const quote = { tier, miles, minutes, base: flatLogan ? loganFlatFare : rates.base,
     mileage: flatLogan ? 0 : mileage, time: flatLogan ? 0 : time, airportFee: flatLogan ? 0 : airportFee,
-    amount: Math.round((flatLogan ? LOGAN_SUV_FLAT_FARE : Math.max(rates.minimum, transportFare + airportFee)) * 100),
+    amount: Math.round((flatLogan ? loganFlatFare : Math.max(rates.minimum, transportFare + airportFee)) * 100),
     currency: "usd", ...(flatLogan ? {pricingRule: 'logan_suv_flat'} : {}),
     ...(longSuvTrip ? {promotionExclusion: 'suv_over_100_miles'} : {}) };
   if (quoteCache.size >= 500) quoteCache.delete(quoteCache.keys().next().value);
-  const transportOnlyCents = Math.round((flatLogan ? LOGAN_SUV_FLAT_FARE : Math.max(rates.minimum, transportFare)) * 100);
+  const transportOnlyCents = Math.round((flatLogan ? loganFlatFare : Math.max(rates.minimum, transportFare)) * 100);
   Object.defineProperties(quote, {
     transportOnlyCents: {value: transportOnlyCents},
     loganLocalTransfer: {value: loganLocalTransfer}
@@ -565,7 +569,7 @@ app.post("/api/create-checkout-session", async (req, res) => {
     const gratuity = tipPercent ? Math.round(amount * tipPercent / 100) : tipCents;
     if (paymentKind === "tip_only" && gratuity < 50) return res.status(400).json({ error: "Para pagar solo la propina, elige al menos $0.50." });
     const lineItems = [];
-    if (paymentKind === "ride") lineItems.push({price_data:{currency:"usd",unit_amount:amount,product_data:{name:"Pimentel Transportation - "+(tier==='comfort'?'Comfort Private Ride':'Executive Black SUV')}},quantity:1});
+    if (paymentKind === "ride") lineItems.push({price_data:{currency:"usd",unit_amount:amount,product_data:{name:"Pimentel Transportation - "+serviceTierName(tier)}},quantity:1});
     if (gratuity > 0) lineItems.push({price_data:{currency:"usd",unit_amount:gratuity,product_data:{name:"Optional driver gratuity / Propina voluntaria"}},quantity:1});
 
     const session = await stripe.checkout.sessions.create({
@@ -848,7 +852,7 @@ app.post("/api/booking-request", async (req, res) => {
     const summary = [
       "Solicitud: " + reference, "Nombre: " + name, "Correo: " + email,
       "Teléfono: " + phone, "Fecha: " + date, "Hora: " + time,
-      "Categoría: " + (tier==='comfort'?'Comfort Private Ride':'Executive Black SUV'),
+      "Categoría: " + serviceTierName(tier),
       "Recogida: " + from, "Destino: " + to, "Pasajeros: " + passengers,
       "Tarifa estimada: " + (quotePending ? "PENDIENTE DE COTIZACIÓN" : dollars(fare.amount)), "Propina opcional: " + dollars(tip),
       "Total estimado: " + (quotePending ? "PENDIENTE DE COTIZACIÓN" : dollars(fare.amount + tip)),
