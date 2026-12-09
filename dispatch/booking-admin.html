@@ -23,6 +23,7 @@ function archiveButton(base, reference, card){
  return button;
 }
 const serviceFilter=document.getElementById('serviceFilter');
+const vehicleNames={luxury:'Suburban Ejecutiva',cadillac:'Cadillac Premium',comfort:'Comfort'};
 const serviceLabels={transfer:'Solo ida',round_trip:'Ida y vuelta',hourly:'Por horas'};
 let entries=[],roundTripWarning='';
 function bookingCard(type){
@@ -49,6 +50,7 @@ function appendPaymentDetails(card,b){
 function roundTripCard(b,editLinksAvailable){
  const base=bookingBase+'/round-trip';
  const card=bookingCard('round_trip');
+ if(Object.hasOwn(vehicleNames,b.tier))card.append(element('strong','Vehículo solicitado: '+vehicleNames[b.tier]));
   const {from,to,date,time}=b.outbound;
   card.append(element('h3',b.reference+' · '+b.customer_name),
    element('p','Outbound / Ida · '+from+' → '+to+' · '+date+' '+time),
@@ -84,6 +86,7 @@ function roundTripCard(b,editLinksAvailable){
 }
 function standardCard(b,type){
  const card=bookingCard(type);
+ if(Object.hasOwn(vehicleNames,b.service_tier))card.append(element('strong','Vehículo solicitado: '+vehicleNames[b.service_tier]));
   card.append(element('h3',b.reference),element('p',b.passenger_name+' · '+b.pickup_local_date+' '+b.pickup_local_time),
    element('p',b.pickup_address+' → '+b.destination_address),
    element('p',b.fare_cents===null?'Tarifa pendiente de cotización':'Tarifa estimada: $'+(b.fare_cents/100).toFixed(2)),

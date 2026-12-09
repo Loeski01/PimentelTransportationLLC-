@@ -73,7 +73,7 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
   r.get('/round-trip/inbox',requireAdmin,async(req,res,next)=>{
    res.set('Cache-Control','no-store');
    try{
-    const result=await db.query(`SELECT reference,customer_name,outbound,return_leg,fare_cents,tip_cents,payment_preference,status,
+    const result=await db.query(`SELECT reference,customer_name,tier,outbound,return_leg,fare_cents,tip_cents,payment_preference,status,
       acceptance_notice_status,source_vehicle,created_at FROM pt_customer_bookings b WHERE trip_type='round_trip'
       AND NOT EXISTS (SELECT 1 FROM booking_inbox_archive a WHERE a.booking_type='round_trip' AND a.reference=b.reference)
       ORDER BY created_at DESC LIMIT 100`);
@@ -108,9 +108,9 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
     for(const leg of legs){
      // The combined fare stays on the booking. Dispatch legs do not carry separate fares.
      const trip=await client.query(`INSERT INTO dispatch_trips
-      (booking_reference,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,status)
-      VALUES ($1,$2,$3,$4,$5,$6,'pending') RETURNING id`,
-     [reference+'-'+leg.key,surname,booking.customer_phone,leg.from,leg.to,leg.pickup]);
+      (booking_reference,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,requested_vehicle_tier,status)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,'pending') RETURNING id`,
+     [reference+'-'+leg.key,surname,booking.customer_phone,leg.from,leg.to,leg.pickup,booking.tier]);
      const id=trip.rows[0].id;
      await client.query(`INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action)
       VALUES ($1,'admin',$2,'created_from_round_trip')`,[id,String(req.session.userId)]);
@@ -175,7 +175,7 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
   const b=req.body||{};
   if((b.sourceVehicle != null && !vehicleLabel(b.sourceVehicle)) ||
    !/^PT-[A-Z0-9-]{4,64}$/.test(b.reference||'')||
-   !['luxury','comfort'].includes(b.tier)||!['later','coordinate'].includes(b.payment)||
+   !['luxury','comfort','cadillac'].includes(b.tier)||!['later','coordinate'].includes(b.payment)||
    !/^\d{4}-\d{2}-\d{2}$/.test(b.date||'')||!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time||'')||
    ![b.name,b.phone,b.email,b.from,b.to].every(x=>typeof x==='string'&&x.trim()&&x.length<=254)||
    (!(b.quotePending===true&&b.fareCents===null)&&(!Number.isSafeInteger(b.fareCents)||b.fareCents<0))||!Number.isSafeInteger(b.tipCents)||b.tipCents<0)
@@ -244,10 +244,10 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
    const dt=bostonPickupTime(localDate,localTime);
    const surname=b.passenger_name.trim().split(/\s+/).slice(-1)[0];
    const inserted=await client.query(`INSERT INTO dispatch_trips
-    (booking_reference,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,fare_cents,status)
-    VALUES($1,$2,$3,$4,$5,$6,$7,'pending')
+    (booking_reference,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,fare_cents,requested_vehicle_tier,status)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending')
     ON CONFLICT(booking_reference) WHERE booking_reference IS NOT NULL DO NOTHING RETURNING id,status`,
-    [ref,surname,b.passenger_phone,b.pickup_address,b.destination_address,dt.toISOString(),b.fare_cents]);
+    [ref,surname,b.passenger_phone,b.pickup_address,b.destination_address,dt.toISOString(),b.fare_cents,b.service_tier]);
    const trip=inserted.rowCount?inserted.rows[0]:(await client.query('SELECT id,status FROM dispatch_trips WHERE booking_reference=$1',[ref])).rows[0];
    if(!trip)throw Error('Transfer unresolved');
    if(inserted.rowCount)await client.query(`INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action)
