@@ -116,7 +116,7 @@ async function startDispatch(){
      passenger_email TEXT NOT NULL, pickup_address TEXT NOT NULL,
      destination_address TEXT NOT NULL, pickup_local_date DATE NOT NULL,
      pickup_local_time TIME NOT NULL, passenger_count TEXT,
-     service_tier TEXT NOT NULL CHECK(service_tier IN ('luxury','comfort')),
+     service_tier TEXT NOT NULL CHECK(service_tier IN ('luxury','comfort','cadillac')),
      fare_cents INTEGER NOT NULL CHECK(fare_cents>=0),
      tip_cents INTEGER NOT NULL DEFAULT 0 CHECK(tip_cents>=0),
      payment_preference TEXT NOT NULL CHECK(payment_preference IN ('later','coordinate')),
@@ -144,7 +144,7 @@ async function startDispatch(){
      passenger_email TEXT NOT NULL, pickup_address TEXT NOT NULL,
      destination_address TEXT NOT NULL, pickup_local_date DATE NOT NULL,
      pickup_local_time TIME NOT NULL, passenger_count TEXT,
-     service_tier TEXT NOT NULL CHECK(service_tier IN ('luxury','comfort')),
+     service_tier TEXT NOT NULL CHECK(service_tier IN ('luxury','comfort','cadillac')),
      fare_cents INTEGER NOT NULL CHECK(fare_cents>=0),
      tip_cents INTEGER NOT NULL DEFAULT 0 CHECK(tip_cents>=0),
      payment_preference TEXT NOT NULL CHECK(payment_preference IN ('later','coordinate')),
@@ -168,6 +168,7 @@ async function startDispatch(){
      archived_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      archived_by TEXT NOT NULL,
      PRIMARY KEY (booking_type, reference))`);
+   await client.query(fs.readFileSync(path.join(__dirname,'migrations','005-cadillac-service-tier.sql'),'utf8'));
    await client.query('ALTER TABLE booking_requests ALTER COLUMN fare_cents DROP NOT NULL');
    await client.query("ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS source_vehicle TEXT CHECK (source_vehicle IN ('vehicle-1','vehicle-2','ipad-backup'))");
    await client.query(`DO $$

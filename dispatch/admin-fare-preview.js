@@ -22,7 +22,7 @@ function createAdminFarePreview({request=globalThis.fetch}={}){
  return async function quote(input){
   if(!input||typeof input!=='object')throw new FareInputError('Completa los datos de la cotización.');
   const {serviceType,tier,durationMinutes}=input;
-  if(!['transfer','round_trip','hourly'].includes(serviceType)||!['luxury','comfort'].includes(tier))
+  if(!['transfer','round_trip','hourly'].includes(serviceType)||!['luxury','comfort','cadillac'].includes(tier))
    throw new FareInputError('Elige el tipo de viaje y la categoría.');
   const signal=AbortSignal.timeout(22000);
   let fareCents,discountCents;
@@ -30,7 +30,7 @@ function createAdminFarePreview({request=globalThis.fetch}={}){
    if(!Number.isSafeInteger(durationMinutes))throw new FareInputError('Indica la duración del servicio.');
    let fare;
    try{fare=calculateHourlyBooking({hours:durationMinutes/60,tier});}
-   catch{throw new FareInputError(tier==='luxury'?'La tarifa web de la SUV requiere al menos 3 horas, en incrementos de 15 minutos.':'La tarifa web de Comfort requiere al menos 2 horas, en incrementos de 15 minutos.');}
+   catch{throw new FareInputError(tier!=='comfort'?'La tarifa web de la SUV requiere al menos 3 horas, en incrementos de 15 minutos.':'La tarifa web de Comfort requiere al menos 2 horas, en incrementos de 15 minutos.');}
    const promotion=await website('/api/website-promotion',undefined,signal);
    if(typeof promotion.enabled!=='boolean')throw Error('Missing promotion status');
    discountCents=promotion.enabled?Math.round(fare.fareCents*0.10):0;
@@ -60,7 +60,7 @@ function createAdminFarePreview({request=globalThis.fetch}={}){
      const sides=[one,other].map(x=>{
       const transport=money(x.outboundFareCents),total=money(x.outbound?.amount);
       if(total<transport||![0,10].includes(x.discountPercent))throw Error('Invalid fare breakdown');
-      const noDiscount=tier==='luxury'?
+      const noDiscount=tier!=='comfort'?
        x.outbound.pricingRule==='logan_suv_flat'||x.outbound.promotionExclusion==='suv_over_100_miles':
        x.discountPercent===0;
       return {transport,total,noDiscount};
