@@ -27,15 +27,12 @@ function createAdminFarePreview({request=globalThis.fetch}={}){
   const signal=AbortSignal.timeout(22000);
   let fareCents,discountCents;
   if(serviceType==='hourly'){
-   if(tier==='sedan')throw new FareInputError('La cotización de sedán está disponible para traslados, no por horas.');
    if(!Number.isSafeInteger(durationMinutes))throw new FareInputError('Indica la duración del servicio.');
    let fare;
    try{fare=calculateHourlyBooking({hours:durationMinutes/60,tier});}
-   catch{throw new FareInputError(tier!=='comfort'?'La tarifa web de la SUV requiere al menos 3 horas, en incrementos de 15 minutos.':'La tarifa web de Comfort requiere al menos 2 horas, en incrementos de 15 minutos.');}
-   const promotion=await website('/api/website-promotion',undefined,signal);
-   if(typeof promotion.enabled!=='boolean')throw Error('Missing promotion status');
-   discountCents=promotion.enabled?Math.round(fare.fareCents*0.10):0;
-   fareCents=money(fare.fareCents-discountCents);
+   catch{throw new FareInputError(tier!=='comfort'?'Esta categoría requiere al menos 3 horas, en incrementos de 15 minutos.':'La tarifa web de Comfort requiere al menos 2 horas, en incrementos de 15 minutos.');}
+   discountCents=0;
+   fareCents=money(fare.fareCents);
   }else{
    const from=clean(input.pickupAddress),to=clean(input.destinationAddress);
    if(!validAddress(from)||!validAddress(to))throw new FareInputError('Escribe las direcciones de recogida y destino (hasta 200 caracteres cada una).');
