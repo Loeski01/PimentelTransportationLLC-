@@ -1,13 +1,18 @@
-const cacheName = 'passenger-shell-v16';
-const shell = ['', 'screen.js?v=20261208goldbuttons', 'screen.css?v=20261208goldbuttons', ...(self.registration.scope.endsWith('/vehicle-1/') ? ['/passenger-assets/suburban1-suburban-boston.webp'] : [])].map(file => new URL(file, self.registration.scope).href);
+const cacheName = 'passenger-shell-v2';
+const shell = ['', 'screen.js', 'screen.css'].map(file => new URL(file, self.registration.scope).href);
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)).then(() => self.skipWaiting()));
 });
-self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('passenger-shell-') && key !== cacheName).map(key => caches.delete(key)))).then(() => self.clients.claim())));
+self.addEventListener('activate', event => event.waitUntil((async () => {
+  for (const key of await caches.keys()) {
+    if (key.startsWith('passenger-shell-') && key !== cacheName) await caches.delete(key);
+  }
+  await self.clients.claim();
+})()));
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || !shell.includes(event.request.url)) return;
-  event.respondWith(fetch(event.request, { cache: 'no-store' }).then(async response => {
+  event.respondWith(fetch(event.request).then(async response => {
     if (response.ok) {
       const cache = await caches.open(cacheName);
       await cache.put(event.request, response.clone()).catch(() => {});
