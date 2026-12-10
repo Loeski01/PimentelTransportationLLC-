@@ -7,16 +7,5 @@ The Boston photographs were resized, encoded as WebP, and may be cropped by the 
 | [Fan Pier and Seaport District from Central Wharf](https://commons.wikimedia.org/wiki/File:2017_Fan_Pier_and_Seaport_District_from_Central_Wharf.jpg) | Beyond My Ken | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | [Boston - Back Bay's Commonwealth Avenue](https://commons.wikimedia.org/wiki/File:Boston_-_Back_Bay%27s_Commonwealth_Avenue_(48718573608).jpg) | Ajay Suresh | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | [Boston Back Bay skyline](https://commons.wikimedia.org/wiki/File:Boston_Back_Bay_skyline.jpg) | Chris Rycroft | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
-| [Faneuil Hall exterior](https://commons.wikimedia.org/wiki/File:Faneuil_Hall,_Boston,_exterior.jpg) | Bestbudbrian | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
-| [Old State House](https://commons.wikimedia.org/wiki/File:Old_State_House_(Boston).jpg) | Bethany Wagner | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
-| [USS Constitution sails into Boston Harbor](https://commons.wikimedia.org/wiki/File:US_Navy_100604-N-9582D-867_USS_Constitution_sails_into_Boston_Harbor.jpg) | James Devine, U.S. Navy | [Public domain in the United States](https://creativecommons.org/publicdomain/mark/1.0/) |
-
-The Beacon Hill and Boston Public Garden images are AI-generated illustrations.
 
 The Suburban image comes from the Pimentel Transportation LLC fleet gallery.
-
-## Suburban 1 (Pimentel screen only)
-
-- Nine individual images supplied by Pimentel Transportation LLC.
-- [Fenway Park exterior](https://commons.wikimedia.org/wiki/File:Outside_Fenway_Park_in_Boston.jpg), Education Prof, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Resized and encoded as WebP.
-- [TD Garden entrance](https://commons.wikimedia.org/wiki/File:TD_Garden_Entrance,_Boston_(50203127996).jpg), ZekeDane, [Public Domain Mark](https://creativecommons.org/publicdomain/mark/1.0/). Resized and encoded as WebP.
