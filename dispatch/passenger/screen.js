@@ -16,6 +16,8 @@ let current = { mode: 'partner', tips: false };
 const text = (en, es) => spanish ? es : en;
 const photos = ['airport.webp', 'executive.webp', 'escalade.webp'];
 let photo = 0;
+let nextPhotoAt = Date.now() + 60000;
+let slideshowActive = false;
 
 function add(tag, value, parent = content) {
   const element = document.createElement(tag);
@@ -32,6 +34,7 @@ function button(label, handler, parent) {
 
 function show(name, title) {
   activity = name;
+  dialog.dataset.activity = name;
   byId('activity-title').textContent = title;
   content.replaceChildren();
   if (!dialog.open) dialog.showModal();
@@ -39,6 +42,7 @@ function show(name, title) {
 
 function close() {
   activity = '';
+  delete dialog.dataset.activity;
   clearTimeout(bookingTimer);
   dialog.close();
   content.replaceChildren();
@@ -59,8 +63,8 @@ function render(state) {
   if ((activity === 'book' && !branded) || (activity === 'tip' && !state.tips)) close();
   current = state;
   document.body.classList.toggle('branded', branded);
-  for (const id of ['logo', 'book', 'booking-code', 'fleet']) byId(id).hidden = !branded;
-  if (branded && !byId('fleet').hasAttribute('src')) byId('fleet').src = '/passenger-assets/' + photos[photo];
+  for (const id of ['logo', 'book', 'booking-code']) byId(id).hidden = !branded;
+  byId('fleet').hidden = !branded || !slideshowActive;
   byId('tip').hidden = !state.tips;
   translate();
 }
@@ -227,9 +231,20 @@ function games() {
 
 byId('games').onclick = games;
 setInterval(() => {
-  if (current.mode !== 'pimentel') return;
-  photo = (photo + 1) % photos.length;
+  if (activity || document.hidden) { nextPhotoAt += 1000; return; }
+  if (current.mode !== 'pimentel') { slideshowActive = false; photo = 0; nextPhotoAt = Date.now() + 60000; return; }
+  if (Date.now() < nextPhotoAt) return;
+  if (slideshowActive && ++photo >= photos.length) {
+    slideshowActive = false;
+    photo = 0;
+    byId('fleet').hidden = true;
+    nextPhotoAt = Date.now() + 60000;
+    return;
+  }
+  slideshowActive = true;
   byId('fleet').src = '/passenger-assets/' + photos[photo];
-}, 8500);
+  byId('fleet').hidden = false;
+  nextPhotoAt = Date.now() + 8500;
+}, 1000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 sync();
