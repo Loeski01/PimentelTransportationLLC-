@@ -33,17 +33,13 @@ test('independent return addresses use each selected leg, once, and skip discoun
  long=true;
  assert.equal((await preview(input)).fareCents,34000);
 });
-test('hourly uses website rules and the website promotion status without calling booking',async()=>{
- let enabled=true;
- const preview=createAdminFarePreview({request:async(url,options)=>{
-  assert.equal(url,'https://pimenteltransportationllc.onrender.com/api/website-promotion');
-  assert.equal(options.method,'GET'); return {ok:true,json:async()=>({enabled})};
- }});
- assert.equal((await preview({serviceType:'hourly',tier:'luxury',durationMinutes:180})).fareCents,25650);
- assert.equal((await preview({serviceType:'hourly',tier:'comfort',durationMinutes:120})).fareCents,13500);
- enabled=false;
- assert.equal((await preview({serviceType:'hourly',tier:'luxury',durationMinutes:180})).fareCents,28500);
+test('hourly uses full rates for every tier including Sedan, without a promotion lookup',async()=>{
+ const preview=createAdminFarePreview({request:async()=>assert.fail('Hourly must not read the transfer promotion')});
+ for(const [tier,durationMinutes,fareCents] of [['luxury',180,28500],['sedan',180,28500],['comfort',120,15000],['cadillac',180,33000]]) {
+  assert.deepEqual(await preview({serviceType:'hourly',tier,durationMinutes}),{fareCents,discountCents:0,currency:'usd'});
+ }
  await assert.rejects(preview({serviceType:'hourly',tier:'luxury',durationMinutes:120}),FareInputError);
+ await assert.rejects(preview({serviceType:'hourly',tier:'sedan',durationMinutes:165}),FareInputError);
  await assert.rejects(preview({serviceType:'hourly',tier:'comfort',durationMinutes:121}),FareInputError);
 });
 test('HTTP preview denies drivers and performs no database/payment operations',async t=>{
