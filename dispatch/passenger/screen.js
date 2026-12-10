@@ -15,7 +15,7 @@ let bookingTimer;
 let current = { mode: 'partner', tips: false };
 const text = (en, es) => spanish ? es : en;
 const tourismPhotos = ['back-bay.webp', 'seaport.webp', 'skyline.webp'];
-const brandedPhotos = ['suburban.webp', 'back-bay.webp', 'executive.webp', 'seaport.webp', 'escalade.webp', 'skyline.webp', 'airport.webp'];
+const brandedPhotos = ['suburban.webp', 'back-bay.webp', 'executive.webp', 'seaport.webp', 'escalade.webp', 'skyline.webp', 'mercedes.webp', 'airport.webp'];
 let photo = 0;
 let nextPhotoAt = Date.now() + 60000;
 let slideshowActive = false;
