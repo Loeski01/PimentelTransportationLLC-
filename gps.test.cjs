@@ -152,9 +152,9 @@ test('round-trip test form sends the quoted schedule once and shows a pending re
   assert.equal(body.returnTime,'11:00');
   if(paths.length===1)return {ok:true,json:async()=>({
    outbound:{miles:10,minutes:20,base:35,mileage:35,time:10,airportFee:0},
-   outboundFareCents:8000,returnFareCents:8000,subtotalCents:16000,discountCents:1600,extrasCents:0,totalCents:14400,bookingAvailable:true
+   outboundFareCents:8000,returnFareCents:8000,subtotalCents:16000,discountCents:1000,extrasCents:0,totalCents:15000,bookingAvailable:true
   })};
-  assert.equal(body.expectedFareCents,14400);
+  assert.equal(body.expectedFareCents,15000);
   assert.equal(body.email,'rider@example.test');
   return {status:201,json:async()=>({status:'pending',reference:'PT-TEST1234'})};
  },{origin,pathname:'/test/round-trip-calculator'});
@@ -190,7 +190,7 @@ test('geocoder falls back on an upstream outage, avoids revisiting the failed ho
   return {ok:true,json:async()=>({code:'Ok',routes:[{distance:16093.44,duration:1200}]})};
  });
  const result=await request({from:'Boston Logan International Airport',to:'1 Newbury Street, Boston, MA'});
- assert.equal(result.status,200);assert.equal(result.data.airportFee,10);
+ assert.equal(result.status,200);assert.equal(result.data.airportFee,0);assert.equal(result.data.amount,8000);assert.equal(result.data.pricingRule,'logan_suv_flat');
  assert.deepEqual(seen.map(x=>x[0]),['nominatim.openstreetmap.org','photon.komoot.io','photon.komoot.io','router.project-osrm.org']);
  assert.ok(seen.every(([,signal])=>signal===seen[0][1]));
 });
@@ -215,9 +215,9 @@ test('tertiary backup independently quotes both directions, without forwarding c
  },undefined,{CENSUS_BACKUP_GEOCODING:'true',ROUND_TRIP_TEST:'true'});
  const trip={from:'Boston Logan International Airport',to:'1 Newbury Street Apt 5, Boston, MA 02116',tier:'luxury',customerName:'Do Not Share',phone:'6175550100'};
  const one=await request(trip);
- assert.equal(one.status,200);assert.equal(one.data.amount,9000);
+ assert.equal(one.status,200);assert.equal(one.data.amount,8000);
  const both=await request({...trip,...roundSchedule},'/api/round-trip-quote');
- assert.equal(both.status,200);assert.equal(both.data.totalCents,17000);assert.equal(both.data.discountCents,0);assert.equal(both.data.discountPercent,0);
+ assert.equal(both.status,200);assert.equal(both.data.totalCents,16000);assert.equal(both.data.discountCents,0);assert.equal(both.data.discountPercent,0);
  assert.deepEqual(calls,['nominatim.openstreetmap.org','photon.komoot.io','geocoding.geo.census.gov','router.project-osrm.org','router.project-osrm.org']);
 });
 test('Census rejects incomplete, non-street, wrong-city, wrong-street, wrong-house, ZIP and ambiguous addresses',async()=>{
@@ -284,4 +284,90 @@ test('Westwood station alias and comma-free street work during the geocoder outa
  const other=await request({from,to:'Route 128 University Avenue Dedham MA'});
  assert.notEqual(other.status,200);
  assert.equal(queries.length,2);
+});
+
+test('website offers exactly four independent vehicle choices including the existing Escalade image',()=>{
+ const index=require('node:fs').readFileSync('index.html','utf8');
+ const choices=[...index.matchAll(/name="tier" value="([^"]+)"/g)].map(m=>m[1]);
+ assert.deepEqual(choices,['luxury','cadillac','sedan','comfort']);
+ assert.match(index,/<label class="vehicle-option"><img src="assets\/escalade-2.webp"[^>]*>.*value="cadillac"/);
+ assert.match(index,/\$110 per hour/);
+});
+
+test('concurrent vehicle quotes and reverse legs reuse lookups without changing fares', async()=>{
+ const addresses=new Map();let routes=0;
+ const quote=backend(async url=>{
+  const u=new URL(url);
+  if(u.hostname==='nominatim.openstreetmap.org'){
+   const address=u.searchParams.get('q');
+   addresses.set(address,(addresses.get(address)||0)+1);
+   await new Promise(resolve=>setImmediate(resolve));
+   return {ok:true,json:async()=>[{lat:'42.4',lon:address==='Boston'?'-71.06':'-71.10',display_name:address}]};
+  }
+  assert.equal(u.hostname,'router.project-osrm.org');routes++;
+  return {ok:true,json:async()=>({code:'Ok',routes:[{distance:16093.44,duration:1200}]})};
+ });
+ const from='Boston',to='Woburn';
+ const results=await Promise.all([
+  ...['luxury','cadillac','sedan','comfort'].map(tier=>quote({from,to,tier})),
+  quote({from:to,to:from,tier:'luxury'})
+ ]);
+ assert.deepEqual(results.map(r=>[r.status,r.data.amount]),[[200,8000],[200,9000],[200,8000],[200,6450],[200,8000]]);
+ assert.deepEqual([...addresses],[['Boston',1],['Woburn',1]]);
+ assert.equal(routes,2);
+ assert.equal((await quote({from,to,tier:'cadillac'})).data.amount,9000);
+ assert.equal(routes,2);
+});
+
+test('failed shared routing is not cached and a subsequent quote can recover',async()=>{
+ let routes=0;
+ const quote=backend(async url=>{
+  if(new URL(url).hostname==='nominatim.openstreetmap.org')return {ok:true,json:async()=>[place]};
+  if(++routes===1)return {ok:false,status:503};
+  return {ok:true,json:async()=>({code:'Ok',routes:[{distance:16093.44,duration:1200}]})};
+ });
+ const args={from:'Boston',to:'Woburn'};
+ const results=await Promise.all([quote({...args,tier:'luxury'}),quote({...args,tier:'cadillac'})]);
+ assert.deepEqual(results.map(r=>r.status),[503,503]);
+ assert.equal(routes,1);
+ assert.equal((await quote({...args,tier:'luxury'})).status,200);
+ assert.equal(routes,2);
+});
+
+test('sedan minimum is enforced after promotion, independently on both legs',async()=>{
+ let miles=10;
+ const makeQuote=()=>backend(async url=>{
+  if(String(url).includes('website-promotion'))return {ok:true,json:async()=>({enabled:true})};
+  if(url.includes('search?'))return {ok:true,json:async()=>[place]};
+  return {ok:true,json:async()=>({code:'Ok',routes:[{distance:miles*1609.344,duration:1200}]})};
+ },undefined,{BOOKING_DISPATCH_PRODUCTION_ENABLED:'true',BOOKING_DISPATCH_URL:'https://dispatch.example.test/booking/intake'});
+ const quote=makeQuote();
+ const schedule={date:'2026-12-18',time:'10:00',returnDate:'2026-12-18',returnTime:'16:00'};
+ const req={from:'Boston',to:'Woburn',tier:'sedan'};
+ const floor=await quote(req);
+ assert.equal(floor.status,200);assert.equal(floor.data.amount,7500);assert.equal(floor.data.discountCents,500);
+ const round=await quote({...req,...schedule},'/api/round-trip-quote');
+ assert.equal(round.status,200);assert.equal(round.data.totalCents,15000);assert.equal(round.data.discountCents,1000);
+ miles=16;
+ const high=await quote({...req,to:'Cambridge'});
+ assert.equal(high.data.originalFareCents,10100);assert.equal(high.data.amount,9090);
+ miles=101;
+ const long=await makeQuote()({...req,to:'New York'});
+ assert.equal(long.status,200);assert.equal(long.data.discountCents,0);assert.equal(long.data.promotionExclusion,'suv_over_100_miles');
+});
+
+test('Luxury Sedan quotes Logan at $85 in each direction with no surcharge or discount',async()=>{
+ const quote=backend(async url=>{
+  if(String(url).includes('website-promotion'))return {ok:true,json:async()=>({enabled:true})};
+  if(url.includes('search?'))return {ok:true,json:async()=>[{lat:'42.365',lon:'-71.023',display_name:'Fixture'}]};
+  return {ok:true,json:async()=>({code:'Ok',routes:[{distance:14484.096,duration:1100}]})};
+ },undefined,{BOOKING_DISPATCH_PRODUCTION_ENABLED:'true',BOOKING_DISPATCH_URL:'https://dispatch.example.test/booking/intake'});
+ const airport='Boston Logan International Airport',city='Cambridge';
+ for(const [from,to] of [[airport,city],[city,airport]]){
+  const result=await quote({from,to,tier:'sedan'});
+  assert.equal(result.status,200);assert.equal(result.data.amount,8500);
+  assert.equal(result.data.airportFee,0);assert.equal(result.data.discountCents,0);
+ }
+ const round=await quote({from:airport,to:city,tier:'sedan',date:'2026-12-18',time:'10:00',returnDate:'2026-12-18',returnTime:'16:00'},'/api/round-trip-quote');
+ assert.equal(round.status,200);assert.equal(round.data.totalCents,17000);
 });

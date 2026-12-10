@@ -12,7 +12,7 @@ test('the localhost sandbox exercises signed webhook, return recovery and dedup 
   create:async(body,{idempotencyKey})=>{
    if(attempts.has(idempotencyKey))return sessions.get(attempts.get(idempotencyKey));
    const id='cs_test_'+randomUUID().replaceAll('-','');
-   const x={id,metadata:body.metadata,status:'open',payment_status:'unpaid',currency:'usd',
+   const x={id,productName:body.line_items[0].price_data.product_data.name,metadata:body.metadata,status:'open',payment_status:'unpaid',currency:'usd',
     amount_total:body.line_items.reduce((sum,item)=>sum+item.price_data.unit_amount,0), url:'https://checkout.stripe.com/mock',
     success_url:body.success_url,cancel_url:body.cancel_url};
    attempts.set(idempotencyKey,id);sessions.set(id,x);return x;
@@ -23,8 +23,8 @@ test('the localhost sandbox exercises signed webhook, return recovery and dedup 
  }}};
  const init=registerStripeBooking({app,express,stripe,secret,site:'https://example.test/',
   checkoutEnabled:true,
-  prepare:async({service})=>({service,booking:{email:'fixture@example.test',fareCents:{transfer:6935,round_trip:13482,hourly:28500}[service],tipCents:0}}),
-  forward:async(service,booking)=>dispatch.set(booking.reference,(dispatch.get(booking.reference)||0)+1),
+  prepare:async({service,tier})=>({service,booking:{tier,email:'fixture@example.test',fareCents:(tier==='sedan'?{transfer:7500,round_trip:17000,hourly:28500}:tier==='cadillac'?{transfer:10000,round_trip:20000,hourly:33000}:{transfer:6935,round_trip:13482,hourly:28500})[service],tipCents:0}}),
+  forward:async(service,booking)=>{const old=dispatch.get(booking.reference);dispatch.set(booking.reference,{count:(old?.count||0)+1,tier:booking.tier});},
   notify:async reference=>{
    if(failure===reference)throw Error('simulated notification outage');
    confirmations.set(reference,(confirmations.get(reference)||0)+1);
@@ -41,11 +41,14 @@ test('the localhost sandbox exercises signed webhook, return recovery and dedup 
   const header=signer.webhooks.generateTestHeaderString({payload,secret});
   return post(prefix+'webhook',payload,{'Stripe-Signature':header});
  }
- for(const [index,service] of ['transfer','round_trip','hourly'].entries()){
-  const booking={service,attempt:randomUUID()};
+ for(const tier of ['luxury','cadillac','sedan'])for(const [index,service] of ['transfer','round_trip','hourly'].entries()){
+  const booking={service,tier,attempt:randomUUID()};
   const first=await (await post(prefix+'checkout',booking)).json(), second=await (await post(prefix+'checkout',booking)).json();
   assert.equal(first.sessionId,second.sessionId);
   const id=first.sessionId, session=sessions.get(id);
+  assert.equal(session.productName.includes('Cadillac Premium'),tier==='cadillac');
+  assert.equal(session.productName.includes('Luxury Sedan'),tier==='sedan');
+  if(tier==='sedan')assert.equal(session.amount_total,({transfer:7500,round_trip:17000,hourly:28500})[service]);
   assert.match(session.success_url,/stripe_booking=return/);
   assert.match(session.cancel_url,/stripe_booking=cancelled/);
   assert.deepEqual(await status(id),{status:'pending',paid:false});
@@ -67,8 +70,8 @@ test('the localhost sandbox exercises signed webhook, return recovery and dedup 
   const final=await status(id);
   assert.equal(final.status,'recorded');assert.equal(final.paid,true);
   assert.equal((await signed(id)).status,200);
-  assert.equal(dispatch.get(final.reference),1);
+  assert.deepEqual(dispatch.get(final.reference),{count:1,tier});
   assert.equal(confirmations.get(final.reference),1);
  }
- assert.equal(attempts.size,3);
+ assert.equal(attempts.size,9);
 });

@@ -75,6 +75,18 @@ class QuoteError extends Error {
 const quoteCache = new Map();
 let nextGeocode = 0;
 const addressCache = new Map();
+const addressInFlight = new Map();
+const routeCache = new Map();
+const routeInFlight = new Map();
+
+async function shareMapRequest(pending, key, load) {
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const promise = load();
+  pending.set(key, promise);
+  try { return await promise; }
+  finally { if (pending.get(key) === promise) pending.delete(key); }
+}
 let geocodeBlockedUntil = 0;
 let geocodePrimaryUnavailableUntil = 0;
 let photonUnavailableUntil = 0;
@@ -129,6 +141,10 @@ async function locate(address, signal) {
   const key = address.trim().replace(/\s+/g, " ").toLowerCase();
   const cached = addressCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.place;
+  if (signal.aborted) throw signal.reason;
+  return shareMapRequest(addressInFlight, key, () => locateUncached(address, signal, key));
+}
+async function locateUncached(address, signal, key) {
   let place;
   const backupEnabled = process.env.CENSUS_BACKUP_GEOCODING === "true";
   if (!backupEnabled) checkGeocoderCooldown();
@@ -259,9 +275,14 @@ function airportPickup(address, location) {
   return /\b(airport|aeropuerto|bos international|manchester.boston regional|boston airport|tf green|t\. ?f\. ?green|bradley international|pvd airport)\b/i.test(value);
 }
 
-// FAA Logan airport reference point, used for the promotion's straight-line radius.
+// FAA Logan airport reference point, used for the straight-line fare and promotion radii.
 const LOGAN_REFERENCE = {lat: 42.36294444, lon: -71.00638889};
 const LOGAN_PROMOTION_RADIUS_MILES = 6;
+const LOGAN_SUV_RADIUS_MILES = 10;
+const LOGAN_SUV_FLAT_FARE = 80;
+const SUV_FIRST_TIER_MILES = 30;
+const SUV_MID_TIER_LIMIT_MILES = 100;
+const SUV_MID_TIER_MILE_RATE = 3;
 
 const {ring: loganAirportBoundary} = require("./booking/logan-airport-boundary.json");
 
@@ -290,7 +311,12 @@ function loganAirportEndpoint(address, location) {
     airportName.test(address) || airportName.test(location.display_name) || insideLoganAirport(location);
 }
 
-function insideLoganPromotionRadius(location) {
+function isLoganLodging(address, location) {
+  return [address, location.display_name || ''].some(value =>
+    /\blogan\b/i.test(value) && /\b(?:hotel|hilton|hyatt|marriott|inn|suites|lodging)\b/i.test(value));
+}
+
+function insideLoganRadius(location, radiusMiles) {
   const radians = degrees => degrees * Math.PI / 180;
   const latitude = radians(Number(location.lat));
   const referenceLatitude = radians(LOGAN_REFERENCE.lat);
@@ -298,48 +324,82 @@ function insideLoganPromotionRadius(location) {
   const halfChord = Math.sin((latitude - referenceLatitude) / 2) ** 2 +
     Math.cos(latitude) * Math.cos(referenceLatitude) * Math.sin(longitudeDelta / 2) ** 2;
   const distanceMiles = 3958.7613 * 2 * Math.asin(Math.min(1, Math.sqrt(halfChord)));
-  return distanceMiles <= LOGAN_PROMOTION_RADIUS_MILES;
+  return distanceMiles <= radiusMiles + 1e-9;
 }
 
 const SERVICE_RATES = Object.freeze({
-  luxury: {base:35, mile:3.5, minute:0.5, minimum:65, hourly:95},
-  comfort: {base:30, mile:2.75, minute:0.35, minimum:55, hourly:75}
+  luxury: {base:35, mile:3.5, minute:0.5, minimum:75, hourly:95},
+  comfort: {base:30, mile:2.75, minute:0.35, minimum:55, hourly:75},
+  cadillac: {base:35, mile:4, minute:0.5, minimum:90, hourly:110},
+  sedan: {base:35, mile:3.5, minute:0.5, minimum:75}
 });
+const serviceTierName = tier => ({comfort:'Comfort Private Ride',luxury:'Executive Black SUV',cadillac:'Cadillac Premium',sedan:'Luxury Sedan'})[tier];
 const validTier = tier => Object.prototype.hasOwnProperty.call(SERVICE_RATES, tier);
+async function getRoute(from, to) {
+  // Route distance and duration don't depend on the selected vehicle.
+  const key = JSON.stringify([from, to]);
+  const cached = routeCache.get(key);
+  if (cached && cached.expires > Date.now()) return cached.value;
+  return shareMapRequest(routeInFlight, key, async () => {
+    const signal = AbortSignal.timeout(10000); // One deadline for the complete map operation.
+    const canParallelize = process.env.CENSUS_BACKUP_GEOCODING === "true" &&
+      !LOGAN_QUOTE_ALIASES.test(from) && !LOGAN_QUOTE_ALIASES.test(to);
+    // Each fallback may need a network round trip. Keep both within the shared deadline.
+    const [a, b] = canParallelize ? await Promise.all([locate(from, signal),locate(to, signal)]) :
+      [await locate(from, signal),await locate(to, signal)];
+    const coordinates = `${a.lon},${a.lat};${b.lon},${b.lat}`;
+    const data = await getJSON(`https://router.project-osrm.org/route/v1/driving/${coordinates}?overview=false&steps=false`, signal);
+    if (data.code === "NoRoute" || (data.code === "Ok" && !data.routes?.length)) {
+      throw new QuoteError(422, "NO_ROUTE", "No se encontró una ruta en automóvil entre esas direcciones.");
+    }
+    const route = data.routes?.[0];
+    if (data.code !== "Ok" || !route || !Number.isFinite(route.distance) || !Number.isFinite(route.duration) || route.distance < 0 || route.duration < 0) throw new Error("Invalid route response");
+    const value = {a, b, route};
+    if (routeCache.size >= 500) routeCache.delete(routeCache.keys().next().value);
+    routeCache.set(key, {value, expires:Date.now()+300000});
+    return value;
+  });
+}
+
 async function calculateFare(from, to, tier = 'luxury') {
   if (!validTier(tier)) throw new QuoteError(400, 'INVALID_TIER', 'Selecciona una categoría de servicio válida.');
   const rates = SERVICE_RATES[tier];
   const key = JSON.stringify([from, to, tier]);
   const cached = quoteCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.value;
-  const signal = AbortSignal.timeout(10000); // One deadline for the complete map operation.
-  const canParallelize = process.env.CENSUS_BACKUP_GEOCODING === "true" &&
-    !LOGAN_QUOTE_ALIASES.test(from) && !LOGAN_QUOTE_ALIASES.test(to);
-  // Each fallback may need a network round trip. Keep both within the shared deadline.
-  const [a, b] = canParallelize ? await Promise.all([locate(from, signal),locate(to, signal)]) :
-    [await locate(from, signal),await locate(to, signal)];
-  const coordinates = `${a.lon},${a.lat};${b.lon},${b.lat}`;
-  const data = await getJSON(`https://router.project-osrm.org/route/v1/driving/${coordinates}?overview=false&steps=false`, signal);
-  if (data.code === "NoRoute" || (data.code === "Ok" && !data.routes?.length)) {
-    throw new QuoteError(422, "NO_ROUTE", "No se encontró una ruta en automóvil entre esas direcciones.");
-  }
-  const route = data.routes?.[0];
-  if (data.code !== "Ok" || !route || !Number.isFinite(route.distance) || !Number.isFinite(route.duration) || route.distance < 0 || route.duration < 0) throw new Error("Invalid route response");
+  const {a,b,route} = await getRoute(from, to);
   const miles = route.distance / 1609.344;
   const minutes = route.duration / 60;
-  const loganPickup = loganAirportEndpoint(from, a);
-  const airportFee = (loganPickup || airportPickup(from, a)) ? 10 : 0;
-  const transportFare = rates.base + miles * rates.mile + minutes * rates.minute;
-  const quote = { tier, miles, minutes, base: rates.base, mileage: miles * rates.mile, time: minutes * rates.minute, airportFee,
-    amount: Math.round(Math.max(rates.minimum, transportFare + airportFee) * 100), currency: "usd" };
+  const suv = tier !== 'comfort';
+  const cadillac = tier === 'cadillac';
+  const loganFlatFare = cadillac ? 100 : tier==='sedan' ? 85 : LOGAN_SUV_FLAT_FARE;
+  const pickupLodging = suv && isLoganLodging(from, a);
+  const loganPickup = !pickupLodging && loganAirportEndpoint(from, a);
+  const loganDropoff = !(suv && isLoganLodging(to, b)) && loganAirportEndpoint(to, b);
+  const radius = suv ? LOGAN_SUV_RADIUS_MILES : LOGAN_PROMOTION_RADIUS_MILES;
+  const loganLocalTransfer = (loganPickup && insideLoganRadius(b, radius)) ||
+    (loganDropoff && insideLoganRadius(a, radius));
+  const flatLogan = suv && loganLocalTransfer;
+  const minimum = cadillac && (loganPickup || loganDropoff) ? loganFlatFare : rates.minimum;
+  const airportFee = loganPickup ? (suv ? 0 : 10) : (!pickupLodging && airportPickup(from, a) ? 10 : 0);
+  const longSuvTrip = suv && !flatLogan && miles > SUV_MID_TIER_LIMIT_MILES + 1e-9;
+  const mileage = suv
+    ? Math.min(miles, SUV_FIRST_TIER_MILES) * rates.mile +
+      Math.max(0, Math.min(miles, SUV_MID_TIER_LIMIT_MILES) - SUV_FIRST_TIER_MILES) * (SUV_MID_TIER_MILE_RATE + (cadillac ? 0.50 : 0)) +
+      Math.max(0, miles - SUV_MID_TIER_LIMIT_MILES) * rates.mile
+    : miles * rates.mile;
+  const time = minutes * rates.minute;
+  const transportFare = rates.base + mileage + time;
+  const quote = { tier, miles, minutes, base: flatLogan ? loganFlatFare : rates.base,
+    mileage: flatLogan ? 0 : mileage, time: flatLogan ? 0 : time, airportFee: flatLogan ? 0 : airportFee,
+    amount: Math.round((flatLogan ? loganFlatFare : Math.max(minimum, transportFare + airportFee)) * 100),
+    currency: "usd", ...(cadillac ? { minimumFareCents: minimum * 100 } : {}), ...(flatLogan ? {pricingRule: 'logan_suv_flat'} : {}),
+    ...(longSuvTrip ? {promotionExclusion: 'suv_over_100_miles'} : {}) };
   if (quoteCache.size >= 500) quoteCache.delete(quoteCache.keys().next().value);
-  const transportOnlyCents = Math.round(Math.max(rates.minimum, transportFare) * 100);
+  const transportOnlyCents = Math.round((flatLogan ? loganFlatFare : Math.max(minimum, transportFare)) * 100);
   Object.defineProperties(quote, {
     transportOnlyCents: {value: transportOnlyCents},
-    loganLocalTransfer: {value:
-      (loganPickup && insideLoganPromotionRadius(b)) ||
-      (loganAirportEndpoint(to, b) && insideLoganPromotionRadius(a))
-    }
+    loganLocalTransfer: {value: loganLocalTransfer}
   });
   quoteCache.set(key, { value: quote, expires: Date.now() + 300000 });
   return quote;
@@ -360,13 +420,16 @@ async function regularDiscountEnabled() {
   throw new QuoteError(503, "PROMOTION_UNAVAILABLE", "No se pudo verificar la tarifa vigente. Inténtalo nuevamente.");
 }
 
-function regularSavings(cents, enabled) {
-  return enabled ? Math.round(cents / 10) : 0;
+const usesFinalMinimum = tier => tier === 'luxury' || tier === 'sedan' || tier === 'cadillac';
+function regularSavings(cents, enabled, tier, minimumFareCents = SERVICE_RATES[tier].minimum * 100) {
+  if (!enabled) return 0;
+  const quoted = Math.round(cents / 10);
+  return usesFinalMinimum(tier) ? Math.min(quoted, Math.max(0, cents - minimumFareCents)) : quoted;
 }
 
 async function calculateRegularFare(from, to, tier) {
   const [fare, enabled] = await Promise.all([calculateFare(from, to, tier), regularDiscountEnabled()]);
-  const discountCents = regularSavings(fare.amount, enabled && !fare.loganLocalTransfer);
+  const discountCents = regularSavings(fare.amount, enabled && !fare.loganLocalTransfer && !fare.promotionExclusion, tier, fare.minimumFareCents);
   return {...fare, originalFareCents:fare.amount, discountCents, amount:fare.amount - discountCents};
 }
 
@@ -387,11 +450,18 @@ async function calculateRoundTrip(body) {
   const outbound = await calculateFare(from.trim(), to.trim(), tier);
   const inbound = await calculateFare(to.trim(), from.trim(), tier);
   const airportExtrasCents = outbound.amount - outbound.transportOnlyCents + inbound.amount - inbound.transportOnlyCents;
-  const discountPercent = outbound.loganLocalTransfer || inbound.loganLocalTransfer ? 0 : 10;
+  const promotionExclusion = outbound.promotionExclusion || inbound.promotionExclusion;
+  const discountPercent = outbound.loganLocalTransfer || inbound.loganLocalTransfer || promotionExclusion ||
+    (tier==='sedan' && !await regularDiscountEnabled()) ? 0 : 10;
   const totals = roundTripTotals(outbound.transportOnlyCents, inbound.transportOnlyCents, airportExtrasCents, discountPercent);
+  if (usesFinalMinimum(tier)) {
+    totals.discountCents = regularSavings(outbound.transportOnlyCents, Boolean(discountPercent), tier, outbound.minimumFareCents) +
+      regularSavings(inbound.transportOnlyCents, Boolean(discountPercent), tier, inbound.minimumFareCents);
+    totals.totalCents = totals.subtotalCents + totals.extrasCents - totals.discountCents;
+  }
   return { tripType: "round_trip", tier, from: from.trim(), to: to.trim(),
     date, time, returnDate, returnTime, outbound, inbound, ...totals,
-    discountPercent, currency: "usd" };
+    discountPercent, ...(promotionExclusion ? {promotionExclusion} : {}), currency: "usd" };
 }
 
 // Round-trip preview only: does not create bookings, dispatch trips or charge cards.
@@ -540,7 +610,7 @@ app.post("/api/create-checkout-session", async (req, res) => {
     const gratuity = tipPercent ? Math.round(amount * tipPercent / 100) : tipCents;
     if (paymentKind === "tip_only" && gratuity < 50) return res.status(400).json({ error: "Para pagar solo la propina, elige al menos $0.50." });
     const lineItems = [];
-    if (paymentKind === "ride") lineItems.push({price_data:{currency:"usd",unit_amount:amount,product_data:{name:"Pimentel Transportation - "+(tier==='comfort'?'Comfort Private Ride':'Executive Black SUV')}},quantity:1});
+    if (paymentKind === "ride") lineItems.push({price_data:{currency:"usd",unit_amount:amount,product_data:{name:"Pimentel Transportation - "+serviceTierName(tier)}},quantity:1});
     if (gratuity > 0) lineItems.push({price_data:{currency:"usd",unit_amount:gratuity,product_data:{name:"Optional driver gratuity / Propina voluntaria"}},quantity:1});
 
     const session = await stripe.checkout.sessions.create({
@@ -613,6 +683,10 @@ async function sendBookingEmail({to, subject, text, replyTo, idempotencyKey, pai
     clearTimeout(timeout);
   }
 }
+app.get("/api/vehicle-options",(_req,res)=>{
+  res.setHeader("Cache-Control","no-store");
+  res.json({sedanTransfers:true,sedanHourly:true,hourlyPromotion:false});
+});
 app.get("/api/website-promotion", async (req,res) => {
   res.setHeader("Cache-Control", "no-store");
   try {res.json({enabled:await regularDiscountEnabled()});}
@@ -639,12 +713,10 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  let pricing;
  try{
   pricing=calculateHourlyBooking({hours:b.hours,tier,tipPercent:b.tipPercent,tipCents:b.tipCents});
-  const discountCents=regularSavings(pricing.fareCents,await regularDiscountEnabled());
-  const fareCents=pricing.fareCents-discountCents;
-  const tipCents=b.tipPercent?Math.round(fareCents*b.tipPercent/100):pricing.tipCents;
-  if((discountCents || b.expectedFareCents !== undefined) && b.expectedFareCents !== fareCents)
+  const {fareCents}=pricing;
+  if(b.expectedFareCents !== undefined && b.expectedFareCents !== fareCents)
    return res.status(409).json({code:"FARE_CHANGED",error:"The hourly fare changed. Review the new total before booking."});
-  pricing={...pricing,originalFareCents:pricing.fareCents,discountCents,fareCents,tipCents,totalCents:fareCents+tipCents};
+  pricing={...pricing,originalFareCents:fareCents,discountCents:0};
  }
  catch(error){
   if(error instanceof QuoteError)return sendError(res,error);
@@ -732,7 +804,7 @@ async function preparePaidBooking(body){
   let fare;
   try{fare=require("./booking/hourly-pricing").calculateHourlyBooking({hours:body.hours,tier,tipPercent,tipCents});}
   catch{throw new QuoteError(400,"HOURS_INVALID","Invalid hourly duration. / Duración por horas inválida.");}
-  fareCents=fare.fareCents-regularSavings(fare.fareCents,await regularDiscountEnabled());
+  fareCents=fare.fareCents;
   booking.to=to||"Hourly chauffeur service — itinerary to be confirmed";
   booking.details="Hourly chauffeur / Servicio por horas: "+fare.hours+" h. "+details;
  }else{
@@ -823,7 +895,7 @@ app.post("/api/booking-request", async (req, res) => {
     const summary = [
       "Solicitud: " + reference, "Nombre: " + name, "Correo: " + email,
       "Teléfono: " + phone, "Fecha: " + date, "Hora: " + time,
-      "Categoría: " + (tier==='comfort'?'Comfort Private Ride':'Executive Black SUV'),
+      "Categoría: " + serviceTierName(tier),
       "Recogida: " + from, "Destino: " + to, "Pasajeros: " + passengers,
       "Tarifa estimada: " + (quotePending ? "PENDIENTE DE COTIZACIÓN" : dollars(fare.amount)), "Propina opcional: " + dollars(tip),
       "Total estimado: " + (quotePending ? "PENDIENTE DE COTIZACIÓN" : dollars(fare.amount + tip)),

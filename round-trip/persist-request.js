@@ -12,7 +12,7 @@ async function persistRoundTripRequest({db, booking}) {
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       !validText(from,200) || !validText(to,200) ||
       (passengers!=null && !validText(passengers,20)) ||
-      !['luxury','comfort'].includes(tier) ||
+      !['luxury','comfort','cadillac','sedan'].includes(tier) ||
       !validReturnSchedule(date,time,returnDate,returnTime) ||
       ![fareCents,extrasCents,tipCents].every(value=>Number.isSafeInteger(value) && value>=0) ||
       extrasCents>fareCents) {

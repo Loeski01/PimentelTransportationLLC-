@@ -110,7 +110,7 @@ function registerStripeBooking({app,express,stripe,secret,site,prepare,forward,n
     const metadata={flow:'website_booking',return_reconcile:'yes'};
     chunks.forEach((chunk,index)=>{metadata['booking_'+index]=chunk;});
     const line=(name,amount)=>({price_data:{currency:'usd',unit_amount:amount,product_data:{name}},quantity:1});
-    const items=[line('Pimentel Transportation – '+{transfer:'One-way ride',round_trip:'Round trip',hourly:'Hourly chauffeur'}[service],booking.fareCents)];
+    const items=[line('Pimentel Transportation – '+{transfer:'One-way ride',round_trip:'Round trip',hourly:'Hourly chauffeur'}[service]+(({cadillac:' · Cadillac Premium',sedan:' · Luxury Sedan'})[booking.tier]||''),booking.fareCents)];
     if(booking.tipCents)items.push(line('Optional driver gratuity',booking.tipCents));
     const session=await stripe.checkout.sessions.create({
      mode:'payment',excluded_payment_method_types:['paypal'],customer_email:booking.email,line_items:items,metadata,
