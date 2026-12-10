@@ -17,6 +17,7 @@ const adminPasswordHash=process.env.DISPATCH_ADMIN_PASSWORD_HASH || (()=>{
 })();
 if(process.env.DISPATCH_SESSION_SECRET.length<32) throw Error('Session secret too short');
 const db=new Pool({connectionString:process.env.DISPATCH_DATABASE_URL,connectionTimeoutMillis:15000});
+db.on('error',err=>console.warn('Dispatch idle PostgreSQL connection lost:',err.code||err.name));
 const app=express();
 const roundTripProduction=process.env.ROUND_TRIP_PRODUCTION_ENABLED==='true';
 if(roundTripProduction && process.env.BOOKING_INTAKE_PRODUCTION_ENABLED!=='true')throw Error('Production booking intake required');
@@ -168,9 +169,20 @@ async function startDispatch(){
   }
   await client.query('COMMIT');
   console.info('Dispatch startup: schema initialization complete');
- }catch(err){await client.query('ROLLBACK');throw err}
+ }catch(err){try{await client.query('ROLLBACK')}catch(rollbackErr){console.warn('Dispatch rollback failed:',rollbackErr.code||rollbackErr.name)}throw err}
  finally{client.release()}
  app.listen(Number(process.env.PORT)||3100,()=>console.info('Dispatch startup: HTTP listener ready'));
 }
-if(require.main===module)startDispatch().catch(err=>{console.error('Dispatch database initialization failed:',err.code||err.name);process.exit(1)});
+const transientDatabaseError=err=>['57P03','57P01','57P02','ECONNREFUSED','ECONNRESET','ETIMEDOUT','EPIPE','EAI_AGAIN','08000','08001','08003','08006','53300'].includes(err.code)||(!err.code&&/^(Connection terminated unexpectedly|timeout exceeded when trying to connect)$/.test(err.message||''));
+async function startWithRetry(){
+ for(let attempt=1;;attempt++){
+  try{await startDispatch();return}catch(err){
+   if(!transientDatabaseError(err))throw err;
+   const delay=Math.min(30000,1000*2**Math.min(attempt-1,5));
+   console.warn('Dispatch PostgreSQL temporarily unavailable:',err.code||err.name,'retry in',delay,'ms');
+   await new Promise(resolve=>setTimeout(resolve,delay));
+  }
+ }
+}
+if(require.main===module)startWithRetry().catch(err=>{console.error('Dispatch database initialization failed:',err.code||err.name);process.exit(1)});
 module.exports={app};
