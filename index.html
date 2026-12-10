@@ -159,7 +159,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 .vehicle-option[hidden]{display:none}
 .vehicle-option:has(input:checked){border-color:#edc777;box-shadow:0 0 0 2px #edc77735}
 .vehicle-option:focus-within{outline:2px solid #fff;outline-offset:3px}
-.vehicle-option>img{width:100%;height:225px;object-fit:cover;display:block}
+.vehicle-option>img{width:100%;height:178px;object-fit:contain;object-position:center;display:block;background:#111113}
 .vehicle-option .vehicle-content{padding:18px 20px}
 .vehicle-option .vehicle-title{color:#f0d18d;font-size:23px;font-family:Georgia,serif;display:block;margin:6px 0}
 .vehicle-option .vehicle-price{font-weight:bold;font-size:17px;color:#fff;display:block;margin:12px 0}
@@ -168,7 +168,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 .vehicle-option p{font-size:14px;color:#d8d2c5;margin:8px 0;min-height:44px}
 .vehicle-notice{max-width:930px;margin:12px auto 30px;color:#c8c0ae;font-size:13px}
 @media(min-width:621px) and (max-width:1020px){.vehicle-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:620px){.vehicle-choices{grid-template-columns:1fr;gap:10px}.vehicle-option>img{height:135px}.vehicle-option .vehicle-content{padding:12px}.vehicle-option .vehicle-title{font-size:17px}.vehicle-option .vehicle-price{font-size:13px}.vehicle-option p{font-size:12px;min-height:68px}.vehicle-option .vehicle-select{font-size:12px}}
+@media(max-width:620px){.vehicle-choices{grid-template-columns:1fr;gap:10px}.vehicle-option>img{height:120px}.vehicle-option .vehicle-content{padding:12px}.vehicle-option .vehicle-title{font-size:17px}.vehicle-option .vehicle-price{font-size:13px}.vehicle-option p{font-size:12px;min-height:68px}.vehicle-option .vehicle-select{font-size:12px}}
 
 /* Premium footer branding — visual-only; booking logic untouched */
 .premium-footer{padding:38px 16px 26px;background:#080808;border-top:2px solid #c8a24b;text-align:center}
