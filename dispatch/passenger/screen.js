@@ -232,7 +232,7 @@ function games() {
 byId('games').onclick = games;
 setInterval(() => {
   if (activity || document.hidden) { nextPhotoAt += 1000; return; }
-  if (current.mode !== 'pimentel') { slideshowActive = false; photo = 0; nextPhotoAt = Date.now() + 60000; return; }
+  if (current.mode !== 'pimentel') { slideshowActive = false; photo = 0; nextPhotoAt = Date.now() + 60000; byId('fleet').hidden = true; return; }
   if (Date.now() < nextPhotoAt) return;
   if (slideshowActive && ++photo >= photos.length) {
     slideshowActive = false;
