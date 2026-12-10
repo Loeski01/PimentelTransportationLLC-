@@ -50,3 +50,7 @@ dialog iframe { display: block; width: 100%; height: 70dvh; border: 0; backgroun
 #activity[data-activity="games"] .answers button { background:#155e75; border-color:#67e8f9; }
 #activity[data-activity="games"] .cards button { background:#5b21b6; border-color:#c4b5fd; }
 #activity[data-activity="games"] button:focus-visible { outline-color:#facc15; }
+
+#google-review { display:flex; align-items:center; gap:12px; padding:10px; margin:12px 0; border:1px solid #f1cc76; border-radius:12px; background:#121212; color:#f1cc76; }
+#google-review img { flex-shrink:0; background:white; }
+@media (min-width:650px) and (orientation:landscape) { #google-review { margin:0; } }
