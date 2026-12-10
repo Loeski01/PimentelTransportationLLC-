@@ -4,7 +4,7 @@
 body { margin:0; color:var(--ink); background:var(--paper) }
 main { height:100vh; height:100dvh; max-width:1600px; margin:auto; padding:clamp(8px,2vw,28px); display:grid; gap:clamp(7px,1.5vw,20px); grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto minmax(0,1fr); grid-template-areas:"heading heading" "welcome codes" }
 header,.dialog-bar { display:flex; align-items:center; justify-content:space-between; gap:8px }
-header { grid-area:heading; color:var(--accent); border-bottom:1px solid #f1cc7660; padding-bottom:6px; font-weight:700 }
+header { grid-area:heading; color:var(--accent); padding-bottom:6px; font-weight:700 }
 header nav { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px }
 header a { color:var(--accent); font-size:.75rem }
 #welcome { grid-area:welcome; align-self:center; min-width:0 }
@@ -165,3 +165,8 @@ body.branded:not(.slideshow) .cover-stars b { margin-left:3px; color:#4285f4; fo
   body.branded:not(.slideshow) #codes img { width:min(100%,16dvh,160px) }
   body.branded:not(.slideshow) header { top:1px; }
 }
+
+
+#activity .photo-credits-control { display:block; margin-top:12px; min-height:44px; background:transparent; color:#f1cc76; border-color:#f1cc7660; }
+.photo-credits-list { display:grid; gap:10px; padding-inline-start:20px; font-size:.82rem; }
+.photo-credits-list a { color:#f1cc76; }
