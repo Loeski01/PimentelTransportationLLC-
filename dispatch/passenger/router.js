@@ -117,6 +117,7 @@ function createPassengerRouter({ db, requireAdmin }) {
   const assets = {
     'logo.png': 'pimentel-approved-logo.png', 'icon-192.png': 'passenger-icon-192.png',
     'icon-512.png': 'passenger-icon-512.png',
+    'mercedes.webp': 'luxury-sedan-mercedes.webp',
     'airport.webp': 'airport-transfer.webp',
     'executive.webp': 'executive-chauffeur.webp', 'escalade.webp': 'escalade-1.webp'
   };
