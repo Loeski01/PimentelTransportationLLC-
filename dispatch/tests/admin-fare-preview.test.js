@@ -74,3 +74,11 @@ test('admin panel keeps manual edits through re-quote, quote failure or route ch
  response=new Error('Failed to fetch');await button.onclick();assert.equal(value.value,'92,50');assert.match(status.textContent,/escribir/);
  el('destination').handlers.input();assert.equal(value.value,'92,50');
 });
+
+test('custom-return Suburban and sedan quotes preserve the $75 final minimum per leg',async()=>{
+ const preview=createAdminFarePreview({request:async()=>({ok:true,json:async()=>({outboundFareCents:8000,outbound:{amount:8000},discountPercent:10})})});
+ for(const tier of ['luxury','sedan']){
+  const q=await preview({...base,tier,serviceType:'round_trip',returnPickupAddress:'Worcester'});
+  assert.deepEqual(q,{fareCents:15000,discountCents:1000,currency:'usd'});
+ }
+});
