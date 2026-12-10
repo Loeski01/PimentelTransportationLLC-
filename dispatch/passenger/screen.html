@@ -11,7 +11,10 @@
 </head>
 <body>
   <main>
-    <header><span id="identity" data-es="Pantalla del pasajero">Passenger Screen</span><button id="language">Español</button></header>
+    <header>
+      <span id="identity" data-es="Pantalla del pasajero">Passenger Screen</span>
+      <nav><!-- Admin preview navigation --><a href="/passenger-photo-credits" target="_blank" rel="noopener" data-es="Créditos">Credits</a><button id="language">Español</button></nav>
+    </header>
     <section id="welcome">
       <div class="copy">
         <img id="logo" src="/passenger-assets/logo.png" alt="Pimentel Transportation LLC" hidden>
@@ -23,16 +26,18 @@
           <button id="games" data-es="Juegos">Games</button>
         </div>
       </div>
-      <aside id="booking-code" hidden>
-        <img id="qr" src="booking-qr.png" alt="">
-        <p data-es="Escanea para reservar desde tu teléfono">Scan to book on your phone</p>
-      </aside>
     </section>
-    <aside id="google-review">
-      <img src="review-qr.png" width="128" height="128" alt="Google review QR code">
-      <div><strong data-es="Comparte tu experiencia en Google">Share your experience on Google</strong><p data-es="Escanea con tu teléfono para dejar una reseña voluntaria.">Scan with your phone to leave an optional review.</p><small>Pimentel Transportation LLC</small></div>
-    </aside>
     <img id="fleet" alt="" hidden>
+    <aside id="codes" aria-label="QR">
+      <div id="booking-code" hidden>
+        <img id="qr" src="booking-qr.png" alt="">
+        <span data-es="Escanea para reservar">Scan to book</span>
+      </div>
+      <a id="google-review" href="https://g.page/r/CX3wBE94TpFqEBI/review" target="_blank" rel="noopener">
+        <img src="review-qr.png" width="128" height="128" alt="">
+        <span data-es="Reseña en Google">Review on Google</span>
+      </a>
+    </aside>
   </main>
   <dialog id="activity" aria-labelledby="activity-title">
     <div class="dialog-bar"><h2 id="activity-title"></h2><button id="close" data-es="Cerrar">Close</button></div>

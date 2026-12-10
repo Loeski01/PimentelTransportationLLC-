@@ -1,4 +1,4 @@
-const cacheName = 'passenger-shell-v2';
+const cacheName = 'passenger-shell-v3:' + new URL(self.registration.scope).pathname;
 const shell = ['', 'screen.js', 'screen.css'].map(file => new URL(file, self.registration.scope).href);
 
 self.addEventListener('install', event => {
@@ -6,7 +6,7 @@ self.addEventListener('install', event => {
 });
 self.addEventListener('activate', event => event.waitUntil((async () => {
   for (const key of await caches.keys()) {
-    if (key.startsWith('passenger-shell-') && key !== cacheName) await caches.delete(key);
+    if (key.startsWith('passenger-shell-') && key !== cacheName && key.endsWith(new URL(self.registration.scope).pathname)) await caches.delete(key);
   }
   await self.clients.claim();
 })()));
