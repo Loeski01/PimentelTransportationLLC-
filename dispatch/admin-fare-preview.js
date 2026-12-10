@@ -64,7 +64,7 @@ function createAdminFarePreview({request=globalThis.fetch}={}){
       return {transport,total,noDiscount,discountEnabled:x.discountPercent===10};
      });
      const subtotal=sides[0].transport+sides[1].transport;
-     discountCents=sides.some(s=>s.noDiscount||(tier==='sedan'&&!s.discountEnabled))?0:tier==='sedan'
+     discountCents=sides.some(s=>s.noDiscount||(tier==='sedan'&&!s.discountEnabled))?0:['luxury','sedan'].includes(tier)
       ?sides.reduce((sum,s)=>sum+Math.min(Math.round(s.transport*0.10),Math.max(0,s.transport-7500)),0)
       :Math.round(subtotal*0.10);
      fareCents=money(sides[0].total+sides[1].total-discountCents);
