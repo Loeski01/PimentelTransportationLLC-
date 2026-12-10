@@ -22,11 +22,12 @@ function createAdminFarePreview({request=globalThis.fetch}={}){
  return async function quote(input){
   if(!input||typeof input!=='object')throw new FareInputError('Completa los datos de la cotización.');
   const {serviceType,tier,durationMinutes}=input;
-  if(!['transfer','round_trip','hourly'].includes(serviceType)||!['luxury','comfort','cadillac'].includes(tier))
+  if(!['transfer','round_trip','hourly'].includes(serviceType)||!['luxury','comfort','cadillac','sedan'].includes(tier))
    throw new FareInputError('Elige el tipo de viaje y la categoría.');
   const signal=AbortSignal.timeout(22000);
   let fareCents,discountCents;
   if(serviceType==='hourly'){
+   if(tier==='sedan')throw new FareInputError('La cotización de sedán está disponible para traslados, no por horas.');
    if(!Number.isSafeInteger(durationMinutes))throw new FareInputError('Indica la duración del servicio.');
    let fare;
    try{fare=calculateHourlyBooking({hours:durationMinutes/60,tier});}
@@ -63,10 +64,12 @@ function createAdminFarePreview({request=globalThis.fetch}={}){
       const noDiscount=tier!=='comfort'?
        x.outbound.pricingRule==='logan_suv_flat'||x.outbound.promotionExclusion==='suv_over_100_miles':
        x.discountPercent===0;
-      return {transport,total,noDiscount};
+      return {transport,total,noDiscount,discountEnabled:x.discountPercent===10};
      });
      const subtotal=sides[0].transport+sides[1].transport;
-     discountCents=sides.some(s=>s.noDiscount)?0:Math.round(subtotal*0.10);
+     discountCents=sides.some(s=>s.noDiscount||(tier==='sedan'&&!s.discountEnabled))?0:tier==='sedan'
+      ?sides.reduce((sum,s)=>sum+Math.min(Math.round(s.transport*0.10),Math.max(0,s.transport-7500)),0)
+      :Math.round(subtotal*0.10);
      fareCents=money(sides[0].total+sides[1].total-discountCents);
     }
    }
