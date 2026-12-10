@@ -62,12 +62,12 @@ function createAdminFarePreview({request=globalThis.fetch}={}){
       const noDiscount=tier!=='comfort'?
        x.outbound.pricingRule==='logan_suv_flat'||x.outbound.promotionExclusion==='suv_over_100_miles':
        x.discountPercent===0;
-      return {transport,total,noDiscount,discountEnabled:x.discountPercent===10};
+      const minimum = tier==='cadillac' && x.outbound.minimumFareCents===10000 ? 10000 : FINAL_MINIMUM_CENTS[tier];
+      return {transport,total,noDiscount,minimum,discountEnabled:x.discountPercent===10};
      });
      const subtotal=sides[0].transport+sides[1].transport;
-     const finalMinimum=FINAL_MINIMUM_CENTS[tier];
-     discountCents=sides.some(s=>s.noDiscount||(tier==='sedan'&&!s.discountEnabled))?0:finalMinimum
-      ?sides.reduce((sum,s)=>sum+Math.min(Math.round(s.transport*0.10),Math.max(0,s.transport-finalMinimum)),0)
+     discountCents=sides.some(s=>s.noDiscount||(tier==='sedan'&&!s.discountEnabled))?0:FINAL_MINIMUM_CENTS[tier]
+      ?sides.reduce((sum,s)=>sum+Math.min(Math.round(s.transport*0.10),Math.max(0,s.transport-s.minimum)),0)
       :Math.round(subtotal*0.10);
      fareCents=money(sides[0].total+sides[1].total-discountCents);
     }
