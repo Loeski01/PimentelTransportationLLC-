@@ -380,6 +380,7 @@ async function calculateFare(from, to, tier = 'luxury') {
   const loganLocalTransfer = (loganPickup && insideLoganRadius(b, radius)) ||
     (loganDropoff && insideLoganRadius(a, radius));
   const flatLogan = suv && loganLocalTransfer;
+  const minimum = cadillac && (loganPickup || loganDropoff) ? loganFlatFare : rates.minimum;
   const airportFee = loganPickup ? (suv ? 0 : 10) : (!pickupLodging && airportPickup(from, a) ? 10 : 0);
   const longSuvTrip = suv && !flatLogan && miles > SUV_MID_TIER_LIMIT_MILES + 1e-9;
   const mileage = suv
@@ -391,11 +392,11 @@ async function calculateFare(from, to, tier = 'luxury') {
   const transportFare = rates.base + mileage + time;
   const quote = { tier, miles, minutes, base: flatLogan ? loganFlatFare : rates.base,
     mileage: flatLogan ? 0 : mileage, time: flatLogan ? 0 : time, airportFee: flatLogan ? 0 : airportFee,
-    amount: Math.round((flatLogan ? loganFlatFare : Math.max(rates.minimum, transportFare + airportFee)) * 100),
-    currency: "usd", ...(flatLogan ? {pricingRule: 'logan_suv_flat'} : {}),
+    amount: Math.round((flatLogan ? loganFlatFare : Math.max(minimum, transportFare + airportFee)) * 100),
+    currency: "usd", ...(cadillac ? { minimumFareCents: minimum * 100 } : {}), ...(flatLogan ? {pricingRule: 'logan_suv_flat'} : {}),
     ...(longSuvTrip ? {promotionExclusion: 'suv_over_100_miles'} : {}) };
   if (quoteCache.size >= 500) quoteCache.delete(quoteCache.keys().next().value);
-  const transportOnlyCents = Math.round((flatLogan ? loganFlatFare : Math.max(rates.minimum, transportFare)) * 100);
+  const transportOnlyCents = Math.round((flatLogan ? loganFlatFare : Math.max(minimum, transportFare)) * 100);
   Object.defineProperties(quote, {
     transportOnlyCents: {value: transportOnlyCents},
     loganLocalTransfer: {value: loganLocalTransfer}
@@ -420,15 +421,15 @@ async function regularDiscountEnabled() {
 }
 
 const usesFinalMinimum = tier => tier === 'luxury' || tier === 'sedan' || tier === 'cadillac';
-function regularSavings(cents, enabled, tier) {
+function regularSavings(cents, enabled, tier, minimumFareCents = SERVICE_RATES[tier].minimum * 100) {
   if (!enabled) return 0;
   const quoted = Math.round(cents / 10);
-  return usesFinalMinimum(tier) ? Math.min(quoted, Math.max(0, cents - SERVICE_RATES[tier].minimum * 100)) : quoted;
+  return usesFinalMinimum(tier) ? Math.min(quoted, Math.max(0, cents - minimumFareCents)) : quoted;
 }
 
 async function calculateRegularFare(from, to, tier) {
   const [fare, enabled] = await Promise.all([calculateFare(from, to, tier), regularDiscountEnabled()]);
-  const discountCents = regularSavings(fare.amount, enabled && !fare.loganLocalTransfer && !fare.promotionExclusion, tier);
+  const discountCents = regularSavings(fare.amount, enabled && !fare.loganLocalTransfer && !fare.promotionExclusion, tier, fare.minimumFareCents);
   return {...fare, originalFareCents:fare.amount, discountCents, amount:fare.amount - discountCents};
 }
 
@@ -454,8 +455,8 @@ async function calculateRoundTrip(body) {
     (tier==='sedan' && !await regularDiscountEnabled()) ? 0 : 10;
   const totals = roundTripTotals(outbound.transportOnlyCents, inbound.transportOnlyCents, airportExtrasCents, discountPercent);
   if (usesFinalMinimum(tier)) {
-    totals.discountCents = regularSavings(outbound.transportOnlyCents, Boolean(discountPercent), tier) +
-      regularSavings(inbound.transportOnlyCents, Boolean(discountPercent), tier);
+    totals.discountCents = regularSavings(outbound.transportOnlyCents, Boolean(discountPercent), tier, outbound.minimumFareCents) +
+      regularSavings(inbound.transportOnlyCents, Boolean(discountPercent), tier, inbound.minimumFareCents);
     totals.totalCents = totals.subtotalCents + totals.extrasCents - totals.discountCents;
   }
   return { tripType: "round_trip", tier, from: from.trim(), to: to.trim(),
