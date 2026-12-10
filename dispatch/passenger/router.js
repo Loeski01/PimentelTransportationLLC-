@@ -184,6 +184,7 @@ function createPassengerRouter({ db, requireAdmin }) {
   };
   router.get('/passenger-assets/:file', (req, res) => {
     const { file } = req.params;
+    if (file === 'pimentel-welcome-cover.jpg') return res.sendFile(path.join(__dirname, 'slides', file));
     if (['cash-app.png', 'venmo.png', 'zelle.png'].includes(file)) {
       return res.sendFile(path.join(__dirname, 'payments', file));
     }

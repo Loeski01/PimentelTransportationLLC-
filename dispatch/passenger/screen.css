@@ -86,3 +86,82 @@ body:not(.slideshow) header button { background:#211c14 }
   body:not(.slideshow) main::before { background-position:center,center,60% center }
   body:not(.slideshow) #welcome { align-self:end; padding-bottom:clamp(8px,4vh,38px) }
 }
+
+/* The owner's original artwork is reused as isolated SVG viewports.
+   The original illustration's QR region is deliberately never rendered. */
+#cover-mast,#cover-vehicle,#cover-footer,.cover-button-art,.cover-stars,
+#cover-book-now,.cover-title-es,.cover-footer-es { display:none }
+#cover-mast svg,#cover-vehicle svg,#cover-footer svg,.cover-button-art { overflow:hidden }
+body.branded:not(.slideshow) main {
+  max-width:1600px; padding:0 clamp(5px,1vw,16px); gap:clamp(3px,.75vw,12px);
+  grid-template-columns:minmax(0, 1.85fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0,.60fr) minmax(0,.28fr) minmax(0,1fr) minmax(0,.19fr);
+  grid-template-areas:"mast mast" "welcome welcome" "hero codes" "footer footer";
+  background:#050505;
+}
+body.branded:not(.slideshow) main::before { display:none }
+body.branded:not(.slideshow) header { position:absolute; top:clamp(3px,1vw,14px); right:clamp(5px,1vw,16px); z-index:1; border:none }
+body.branded:not(.slideshow) #identity { display:none }
+body.branded:not(.slideshow) header nav { gap:7px }
+body.branded:not(.slideshow) header nav button { min-height:34px; font-size:clamp(.57rem,1.1vw,.78rem) }
+body.branded:not(.slideshow) header nav a { font-size:clamp(.57rem,1.1vw,.78rem) }
+body.branded:not(.slideshow) #cover-mast,
+body.branded:not(.slideshow) #cover-vehicle,
+body.branded:not(.slideshow) #cover-footer { display:grid; position:relative; place-items:center; min-width:0; min-height:0 }
+#cover-mast { grid-area:mast }
+#cover-mast svg { width:100%; height:100%; }
+.cover-mast-es { display:none }
+html[lang=es] #cover-mast .cover-mast-en { display:none }
+html[lang=es] #cover-mast .cover-mast-es { display:block; height:65%; align-self:start }
+html[lang=es] #cover-mast .cover-title-es { display:block; position:absolute; inset:auto 0 1%; text-align:center; font:italic 700 clamp(1rem,5.2vw,5rem)/1 Georgia,serif; }
+#cover-vehicle { grid-area:hero; border:clamp(1px,.27vw,4px) solid #dca72b; border-radius:clamp(8px,1.8vw,28px); overflow:hidden; }
+#cover-vehicle svg { width:100%; height:100%; }
+#cover-footer { grid-area:footer }
+#cover-footer svg { width:100%; height:100%; }
+html[lang=es] #cover-footer svg { visibility:hidden }
+html[lang=es] #cover-footer .cover-footer-es { display:block;position:absolute; text-align:center; font:italic 700 clamp(.65rem,2.5vw,2.3rem)/1 Georgia,serif }
+body.branded:not(.slideshow) #welcome { padding:0; align-self:stretch; min-height:0; display:grid; }
+body.branded:not(.slideshow) #welcome .copy { display:grid; min-height:0 }
+body.branded:not(.slideshow) #logo { display:none }
+body.branded:not(.slideshow) #welcome h1,
+body.branded:not(.slideshow) .action-label { position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+body.branded:not(.slideshow) .actions { display:flex; flex-wrap:nowrap; align-items:stretch; gap:clamp(3px,1.4vw,23px); min-height:0; padding:0 2% }
+body.branded:not(.slideshow) .actions button {
+  position:relative; flex:1 1 0; min-width:0; min-height:0; padding:0; border:0; background:transparent;
+  border-radius:clamp(6px,1.5vw,23px);
+}
+body.branded:not(.slideshow) .cover-button-art { display:block; width:100%; height:100%; pointer-events:none; }
+html[lang=es] body.branded:not(.slideshow) .cover-button-art { visibility:hidden }
+html[lang=es] body.branded:not(.slideshow) .action-label { position:absolute; display:grid; place-items:center; inset:0; width:auto;height:auto; margin:0; clip-path:none; white-space:normal; border-radius:inherit; padding:3px; }
+html[lang=es] body.branded:not(.slideshow) .action-label,
+body.branded:not(.slideshow) #cover-book-now {
+  color:#151004; font-weight:900; background:linear-gradient(145deg,#a56406,#ffdd58 33%,#fff1a7 54%,#b6780b 88%);
+  border:1px solid #f6dc6d; box-shadow:inset 0 1px 3px #fff9a9,0 2px 4px #0009;
+}
+body.branded:not(.slideshow) .actions button:active { transform:translateY(1px); filter:brightness(.9) }
+body.branded:not(.slideshow) #codes { min-width:0; flex-direction:row; align-items:stretch; gap:clamp(3px,.75vw,12px); padding:0 }
+body.branded:not(.slideshow) #codes > * {
+  flex:1 1 0; min-width:0; grid-template-rows:auto minmax(0,1fr) auto; align-items:center; align-content:stretch; gap:4px;
+  color:#fce58b; background:#0a0908; padding:clamp(4px,.75vw,11px);
+  border:clamp(1px,.24vw,4px) solid #d9ad47; border-radius:clamp(8px,1.6vw,25px);
+  box-shadow:inset 0 0 0 2px #533c1b,0 2px 7px #000a;
+}
+body.branded:not(.slideshow) #codes img { width:min(100%,23dvh); max-height:100%; object-fit:contain; object-position:center; border-radius:3px }
+body.branded:not(.slideshow) #codes > * > span:first-of-type {
+  grid-row:1; text-transform:uppercase; font-size:clamp(.56rem,1.75vw,1.5rem); font-weight:900; line-height:1.06;
+}
+body.branded:not(.slideshow) #cover-book-now { display:block; width:100%; min-height:clamp(18px,4vh,47px); padding:2px 4px; font-size:clamp(.55rem,1.55vw,1.17rem) }
+body.branded:not(.slideshow) .cover-stars { display:block; color:#f4cc38; font-size:clamp(.53rem,2vw,1.35rem); font-weight:800; white-space:nowrap }
+body.branded:not(.slideshow) .cover-stars b { margin-left:3px; color:#4285f4; font-size:1.3em }
+@media (orientation:portrait) {
+  body.branded:not(.slideshow) main {
+    padding-top:5px; grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(0,.38fr) minmax(0,.23fr) minmax(0,1fr) minmax(0,1.15fr) minmax(0,.19fr);
+    grid-template-areas:"mast" "welcome" "hero" "codes" "footer";
+  }
+  body.branded:not(.slideshow) #cover-vehicle svg,
+  body.branded:not(.slideshow) #cover-mast svg { max-height:100%; }
+  body.branded:not(.slideshow) #codes { padding-inline:clamp(8px,8vw,76px) }
+  body.branded:not(.slideshow) #codes img { width:min(100%,16dvh,160px) }
+  body.branded:not(.slideshow) header { top:1px; }
+}

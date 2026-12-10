@@ -15,29 +15,41 @@
       <span id="identity" data-es="Pantalla del pasajero">Passenger Screen</span>
       <nav><!-- Admin preview navigation --><a href="/passenger-photo-credits" target="_blank" rel="noopener" data-es="Créditos">Credits</a><button id="language">Español</button></nav>
     </header>
+    <div id="cover-mast" hidden>
+      <svg class="cover-mast-en" viewBox="0 0 1536 241" aria-hidden="true" focusable="false" preserveAspectRatio="none"><image href="/passenger-assets/pimentel-welcome-cover.jpg" width="1536" height="864"/></svg>
+      <svg class="cover-mast-es" viewBox="0 0 1536 148" aria-hidden="true" focusable="false" preserveAspectRatio="none"><image href="/passenger-assets/pimentel-welcome-cover.jpg" width="1536" height="864"/></svg>
+      <span class="cover-title-es" lang="es">Bienvenido a bordo</span>
+    </div>
     <section id="welcome">
       <div class="copy">
         <img id="logo" src="/passenger-assets/logo.png" alt="Pimentel Transportation LLC" hidden>
         <h1 data-es="Bienvenido a bordo">Welcome aboard</h1>
         <div class="actions">
-          <button id="book" data-es="Reserva un viaje" hidden>Book a Ride</button>
-          <button id="rate" data-es="Valora a tu conductor">Rate Your Driver</button>
-          <button id="tip" data-es="Deja una propina" hidden>Leave a Tip</button>
-          <button id="games" data-es="Juegos">Games</button>
+          <button id="book" hidden><svg class="cover-button-art" viewBox="39 248 335 117" aria-hidden="true" focusable="false" preserveAspectRatio="none"><image href="/passenger-assets/pimentel-welcome-cover.jpg" width="1536" height="864"/></svg><span class="action-label" data-es="Reserva un viaje">Book a Ride</span></button>
+          <button id="rate"><svg class="cover-button-art" viewBox="394 248 385 117" aria-hidden="true" focusable="false" preserveAspectRatio="none"><image href="/passenger-assets/pimentel-welcome-cover.jpg" width="1536" height="864"/></svg><span class="action-label" data-es="Valora a tu conductor">Rate Your Driver</span></button>
+          <button id="tip" hidden><svg class="cover-button-art" viewBox="799 248 339 117" aria-hidden="true" focusable="false" preserveAspectRatio="none"><image href="/passenger-assets/pimentel-welcome-cover.jpg" width="1536" height="864"/></svg><span class="action-label" data-es="Deja una propina">Leave a Tip</span></button>
+          <button id="games"><svg class="cover-button-art" viewBox="1157 247 341 118" aria-hidden="true" focusable="false" preserveAspectRatio="none"><image href="/passenger-assets/pimentel-welcome-cover.jpg" width="1536" height="864"/></svg><span class="action-label" data-es="Juegos">Games</span></button>
         </div>
       </div>
     </section>
+    <div id="cover-vehicle" hidden><svg class="cover-vehicle-art" viewBox="11 381 974 400" aria-hidden="true" focusable="false" preserveAspectRatio="none"><image href="/passenger-assets/pimentel-welcome-cover.jpg" width="1536" height="864"/></svg></div>
     <img id="fleet" alt="" hidden>
     <aside id="codes" aria-label="QR">
       <div id="booking-code" hidden>
         <img id="qr" src="booking-qr.png" alt="">
-        <span data-es="Escanea para reservar">Scan to book</span>
+        <span data-es="Escanea para reservar">Scan to book a ride</span>
+        <button type="button" id="cover-book-now" data-es="Reserva ahora" hidden>Book Now</button>
       </div>
       <a id="google-review" href="https://g.page/r/CX3wBE94TpFqEBI/review" target="_blank" rel="noopener">
         <img src="review-qr.png" width="128" height="128" alt="">
-        <span data-es="Reseña en Google">Review on Google</span>
+        <span data-es="Reseña en Google">Review us on Google</span>
+        <span class="cover-stars" aria-hidden="true">★★★★★ <b>G</b></span>
       </a>
     </aside>
+    <footer id="cover-footer" hidden>
+      <svg class="cover-footer-en" viewBox="0 787 1536 77" aria-hidden="true" focusable="false" preserveAspectRatio="none"><image href="/passenger-assets/pimentel-welcome-cover.jpg" width="1536" height="864"/></svg>
+      <span class="cover-footer-es" lang="es">¡Gracias por viajar con nosotros!</span>
+    </footer>
   </main>
   <dialog id="activity" aria-labelledby="activity-title">
     <div class="dialog-bar"><h2 id="activity-title"></h2><button id="close" data-es="Cerrar">Close</button></div>
