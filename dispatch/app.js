@@ -193,7 +193,7 @@ async function startDispatch(){
   console.info('Dispatch startup: schema initialization complete');
  }catch(err){try{await client.query('ROLLBACK')}catch(rollbackError){console.error('Dispatch rollback unavailable:',rollbackError.code||rollbackError.name)}throw err}
  finally{client.release()}
- app.listen(Number(process.env.PORT)||3100,()=>console.info('Dispatch startup: HTTP listener ready'));
+ app.listen(Number(process.env.PORT)||3100,process.env.DISPATCH_BIND_HOST||'0.0.0.0',()=>console.info('Dispatch startup: HTTP listener ready'));
  if(alertsOptions){
   try{
    await db.query(adminAlerts.SCHEMA);
