@@ -2,7 +2,6 @@
 
 const express = require('express');
 const path = require('node:path');
-const { readFileSync } = require('node:fs');
 const QRCode = require('qrcode');
 const { rateLimit } = require('express-rate-limit');
 const { vehicles, vehicleLabel } = require('../../booking/vehicle-source');
@@ -20,18 +19,12 @@ function createPassengerRouter({ db, requireAdmin }) {
     next();
   });
 
-  function screenSettings(row) {
-    const mode = row?.mode ?? 'partner';
-    const tipsByMode = { pimentel: row?.tips ?? false, partner: row?.partner_tips ?? true };
-    return { mode, tips: tipsByMode[mode], tipsByMode };
-  }
-
   router.get('/admin/screens', requireAdmin, async (req, res, next) => {
     try {
-      const { rows } = await db.query('SELECT vehicle_id, mode, tips, partner_tips FROM passenger_screens');
+      const { rows } = await db.query('SELECT vehicle_id, mode, tips FROM passenger_screens');
       res.json(Object.entries(vehicles).map(([id, label]) => {
         const state = rows.find(row => row.vehicle_id === id);
-        return { id, label, ...screenSettings(state) };
+        return { id, label, mode: state?.mode ?? 'partner', tips: state?.tips ?? false };
       }));
     } catch (error) { next(error); }
   });
@@ -43,55 +36,17 @@ function createPassengerRouter({ db, requireAdmin }) {
       return res.sendStatus(400);
     }
     try {
-      await db.query(`INSERT INTO passenger_screens (vehicle_id, mode, tips, partner_tips)
-        VALUES ($1, $2, CASE WHEN $2 = 'pimentel' THEN $3 ELSE FALSE END,
-          CASE WHEN $2 = 'partner' THEN $3 ELSE TRUE END)
-        ON CONFLICT (vehicle_id) DO UPDATE SET mode = EXCLUDED.mode,
-          tips = CASE WHEN EXCLUDED.mode = 'pimentel' THEN EXCLUDED.tips ELSE passenger_screens.tips END,
-          partner_tips = CASE WHEN EXCLUDED.mode = 'partner' THEN EXCLUDED.partner_tips ELSE passenger_screens.partner_tips END`,
-      [vehicle, mode, tips]);
+      await db.query(`INSERT INTO passenger_screens (vehicle_id, mode, tips) VALUES ($1, $2, $3)
+        ON CONFLICT (vehicle_id) DO UPDATE SET mode = EXCLUDED.mode, tips = EXCLUDED.tips`, [vehicle, mode, tips]);
       res.json({ mode, tips });
     } catch (error) { next(error); }
   });
 
-  const ratingPageSize = 30;
-  const ratingIdPattern = /^[a-f0-9-]{36}$/;
-  const publicRatingFields = row => ({ label: vehicleLabel(row.vehicle_id), score: row.score, date: row.created_at });
-
-  router.get('/admin/ratings', requireAdmin, async (_req, res, next) => {
+  router.get('/admin/ratings', requireAdmin, async (req, res, next) => {
     try {
       const { rows } = await db.query(`SELECT vehicle_id, score, created_at FROM passenger_ratings
-        WHERE archived_at IS NULL ORDER BY created_at DESC, submission_id DESC LIMIT $1`, [ratingPageSize]);
-      res.json(rows.map(publicRatingFields));
-    } catch (error) { next(error); }
-  });
-
-  router.post('/admin/ratings/archive', requireAdmin, async (_req, res, next) => {
-    try {
-      const { rowCount } = await db.query(`UPDATE passenger_ratings
-        SET archived_at = statement_timestamp() WHERE archived_at IS NULL`);
-      res.json({ archived: rowCount });
-    } catch (error) { next(error); }
-  });
-
-  router.get('/admin/ratings/history', requireAdmin, async (req, res, next) => {
-    const before = req.query.before;
-    if (before !== undefined && (typeof before !== 'string' || !ratingIdPattern.test(before))) {
-      return res.sendStatus(400);
-    }
-    try {
-      const { rows } = await db.query(`SELECT submission_id, vehicle_id, score, created_at, archived_at
-        FROM passenger_ratings WHERE archived_at IS NOT NULL AND (
-          $1::text IS NULL OR (archived_at, submission_id) < (
-            SELECT archived_at, submission_id FROM passenger_ratings
-            WHERE submission_id = $1 AND archived_at IS NOT NULL
-          )
-        ) ORDER BY archived_at DESC, submission_id DESC LIMIT $2`, [before ?? null, ratingPageSize + 1]);
-      const page = rows.slice(0, ratingPageSize);
-      res.json({
-        ratings: page.map(row => ({ ...publicRatingFields(row), archivedAt: row.archived_at })),
-        nextCursor: rows.length > ratingPageSize ? page.at(-1).submission_id : null
-      });
+        ORDER BY created_at DESC LIMIT 30`);
+      res.json(rows.map(row => ({ label: vehicleLabel(row.vehicle_id), score: row.score, date: row.created_at })));
     } catch (error) { next(error); }
   });
 
@@ -99,9 +54,8 @@ function createPassengerRouter({ db, requireAdmin }) {
     const { vehicle } = req.params;
     if (!vehicleLabel(vehicle)) return res.sendStatus(404);
     try {
-      const { rows } = await db.query('SELECT mode, tips, partner_tips FROM passenger_screens WHERE vehicle_id = $1', [vehicle]);
-      const { mode, tips } = screenSettings(rows[0]);
-      res.json({ mode, tips });
+      const { rows } = await db.query('SELECT mode, tips FROM passenger_screens WHERE vehicle_id = $1', [vehicle]);
+      res.json(rows[0] ?? { mode: 'partner', tips: false });
     } catch (error) { next(error); }
   });
 
@@ -110,13 +64,20 @@ function createPassengerRouter({ db, requireAdmin }) {
     const { vehicle } = req.params;
     const { score, submissionId } = req.body ?? {};
     if (!vehicleLabel(vehicle) || !Number.isInteger(score) || score < 1 || score > 5 ||
-        typeof submissionId !== 'string' || !ratingIdPattern.test(submissionId)) {
+        typeof submissionId !== 'string' || !/^[a-f0-9-]{36}$/.test(submissionId)) {
       return res.sendStatus(400);
     }
     try {
       await db.query(`INSERT INTO passenger_ratings (submission_id, vehicle_id, score) VALUES ($1, $2, $3)
         ON CONFLICT (submission_id) DO NOTHING`, [submissionId, vehicle, score]);
       res.sendStatus(204);
+    } catch (error) { next(error); }
+  });
+
+  router.get('/passenger/:vehicle/review-qr.png', async (req, res, next) => {
+    if (!vehicleLabel(req.params.vehicle)) return res.sendStatus(404);
+    try {
+      res.type('png').send(await QRCode.toBuffer('https://g.page/r/CX3wBE94TpFqEBI/review', { width: 360, margin: 4, errorCorrectionLevel: 'M' }));
     } catch (error) { next(error); }
   });
 
@@ -133,29 +94,17 @@ function createPassengerRouter({ db, requireAdmin }) {
     const start = '/passenger/' + vehicle + '/';
     res.type('application/manifest+json').send({
       id: start, start_url: start, scope: start, display: 'standalone', orientation: 'landscape',
-      name: 'Passenger Screen · ' + vehicleLabel(vehicle), short_name: vehicle === 'ipad-backup' ? 'Pimentel iPad' : 'Passenger Screen',
+      name: 'Passenger Screen · ' + vehicleLabel(vehicle), short_name: 'Passenger Screen',
       background_color: '#121212', theme_color: '#121212',
       icons: [192, 512].map(size => ({ src: '/passenger-assets/icon-' + size + '.png', sizes: size + 'x' + size, type: 'image/png' }))
     });
   });
 
-  const policy = "default-src 'self'; frame-src https://loeski01.github.io; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
-  const screenFile = path.join(__dirname, 'screen.html');
-  const previewHtml = readFileSync(screenFile, 'utf8')
-    .replace('<link rel="manifest" href="app.webmanifest">', '')
-    .replace('<!-- Admin preview navigation -->', '<a class="admin-return" href="/panel#passengerScreens">Volver a administración</a>');
-
-  router.get('/passenger/:vehicle/preview', requireAdmin, (req, res) => {
-    if (!vehicleLabel(req.params.vehicle)) return res.sendStatus(404);
-    if (req.path.endsWith('/')) return res.redirect(req.path.slice(0, -1));
-    res.set('Content-Security-Policy', policy).type('html').send(previewHtml);
-  });
-
   router.get('/passenger/:vehicle/', (req, res) => {
     if (!vehicleLabel(req.params.vehicle)) return res.sendStatus(404);
     if (!req.path.endsWith('/')) return res.redirect(req.path + '/');
-    res.set('Content-Security-Policy', policy);
-    res.sendFile(screenFile);
+    res.set('Content-Security-Policy', "default-src 'self'; frame-src https://loeski01.github.io; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+    res.sendFile(path.join(__dirname, 'screen.html'));
   });
   router.get('/passenger/:vehicle/:file', (req, res) => {
     if (!vehicleLabel(req.params.vehicle) || !['screen.js', 'screen.css', 'sw.js'].includes(req.params.file)) {
@@ -164,26 +113,21 @@ function createPassengerRouter({ db, requireAdmin }) {
     res.sendFile(path.join(__dirname, req.params.file));
   });
 
+  const recoveredPhotos = require('./slides/recovered-photos.json');
   const assets = {
     'logo.png': 'pimentel-approved-logo.png', 'icon-192.png': 'passenger-icon-192.png',
     'icon-512.png': 'passenger-icon-512.png',
+    'mercedes.webp': 'luxury-sedan-mercedes.webp',
     'airport.webp': 'airport-transfer.webp',
-    'executive.webp': 'executive-chauffeur.webp', 'escalade.webp': 'escalade-1.webp',
-    'escalade-interior.webp': 'escalade-4.webp'
+    'executive.webp': 'executive-chauffeur.webp', 'escalade.webp': 'escalade-1.webp'
   };
   router.get('/passenger-assets/:file', (req, res) => {
     const { file } = req.params;
     if (['cash-app.png', 'venmo.png', 'zelle.png'].includes(file)) {
       return res.sendFile(path.join(__dirname, 'payments', file));
     }
-    if (['seaport.webp', 'back-bay.webp', 'skyline.webp', 'suburban.webp',
-      'faneuil-hall.webp', 'old-state-house.webp', 'uss-constitution.webp',
-      'beacon-hill-art.webp', 'public-garden-art.webp',
-      'pimentel-waterfront-ad.webp', 'pimentel-hotel-ad.webp',
-      'suburban1-suburban-boston.webp', 'suburban1-fleet-night.webp', 'suburban1-fenway-park.webp', 'suburban1-boston-library.webp',
-      'suburban1-fleet-ad.webp', 'suburban1-td-garden.webp', 'suburban1-escalade-exterior.webp', 'suburban1-trinity-evening.webp',
-      'suburban1-airport-ad.webp', 'suburban1-prudential.webp', 'suburban1-trinity-day.webp'].includes(file)) {
-      return res.set('Cache-Control', 'public, max-age=3600').sendFile(path.join(__dirname, 'slides', file));
+    if (['back-bay.webp', 'seaport.webp', 'skyline.webp', 'suburban.webp'].includes(file) && Object.hasOwn(recoveredPhotos, file)) {
+      return res.type('image/webp').send(Buffer.from(recoveredPhotos[file], 'base64'));
     }
     if (!Object.hasOwn(assets, file)) return res.sendStatus(404);
     res.sendFile(path.join(__dirname, '../../assets', assets[file]));
