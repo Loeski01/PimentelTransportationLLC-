@@ -14,11 +14,73 @@ let activity = '';
 let bookingTimer;
 let current = { mode: 'partner', tips: false };
 const text = (en, es) => spanish ? es : en;
-const tourismPhotos = ['back-bay.webp', 'seaport.webp', 'skyline.webp'];
-const brandedPhotos = ['suburban.webp', 'back-bay.webp', 'executive.webp', 'seaport.webp', 'escalade.webp', 'skyline.webp', 'mercedes.webp', 'airport.webp'];
-let photo = 0;
-let nextPhotoAt = Date.now() + 60000;
-let slideshowActive = false;
+const tourismPhotos = [
+  ['back-bay.webp', 'Back Bay, Boston'], ['logan.webp', 'Boston Logan International Airport'],
+  ['new-hampshire.webp', 'Mount Washington, New Hampshire'], ['seaport.webp', 'Boston Seaport'],
+  ['rhode-island.webp', 'Cliff Walk, Newport, Rhode Island']
+];
+const companyPhotos = [
+  ['suburban.webp', 'Pimentel Suburban'], ['airport.webp', 'Airport transfer'],
+  ['executive.webp', 'Executive chauffeur service'], ['suburban1-escalade-exterior.webp', 'Cadillac Escalade'],
+  ['pimentel-hotel-ad.webp', 'Pimentel hotel transfer']
+];
+const brandedPhotos = companyPhotos.flatMap((item, index) => [item, tourismPhotos[index]]);
+const homeDuration = 60_000;
+const slideDuration = 8_500;
+const fleet = byId('fleet');
+const preview = location.pathname.endsWith('/preview');
+let photo = -1;
+let carouselTimer;
+let deadline;
+let remaining = homeDuration;
+
+function pauseCarousel() {
+  if (carouselTimer === undefined) return;
+  clearTimeout(carouselTimer);
+  carouselTimer = undefined;
+  remaining = Math.max(0, deadline - Date.now());
+}
+
+function resumeCarousel() {
+  if (activity || document.hidden || carouselTimer !== undefined) return;
+  deadline = Date.now() + remaining;
+  carouselTimer = setTimeout(() => {
+    carouselTimer = undefined;
+    advanceCarousel();
+  }, remaining);
+}
+
+function resetCarousel() {
+  pauseCarousel();
+  photo = -1;
+  fleet.hidden = true;
+  document.body.classList.remove('slideshow');
+  remaining = homeDuration;
+}
+
+function advanceCarousel() {
+  if (activity || document.hidden) return;
+  const photos = current.mode === 'pimentel' ? brandedPhotos : tourismPhotos;
+  if (++photo >= photos.length) resetCarousel();
+  else {
+    const [file, caption] = photos[photo];
+    fleet.src = '/passenger-assets/' + file;
+    fleet.alt = caption;
+    fleet.hidden = false;
+    document.body.classList.add('slideshow');
+    remaining = slideDuration;
+  }
+  resumeCarousel();
+}
+fleet.addEventListener('error', () => {
+  if (fleet.hidden || activity || document.hidden) return;
+  pauseCarousel();
+  advanceCarousel();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pauseCarousel();
+  else resumeCarousel();
+});
 
 function add(tag, value, parent = content) {
   const element = document.createElement(tag);
@@ -35,6 +97,7 @@ function button(label, handler, parent) {
 
 function show(name, title) {
   activity = name;
+  pauseCarousel();
   dialog.dataset.activity = name;
   byId('activity-title').textContent = title;
   content.replaceChildren();
@@ -47,6 +110,7 @@ function close() {
   clearTimeout(bookingTimer);
   dialog.close();
   content.replaceChildren();
+  resumeCarousel();
 }
 
 function translate() {
@@ -62,17 +126,13 @@ dialog.addEventListener('cancel', event => { event.preventDefault(); close(); })
 function render(state) {
   const branded = state.mode === 'pimentel';
   if ((activity === 'book' && !branded) || (activity === 'tip' && !state.tips)) close();
-  if (current.mode !== state.mode) {
-    slideshowActive = false;
-    photo = 0;
-    nextPhotoAt = Date.now() + 60000;
-  }
+  if (current.mode !== state.mode) resetCarousel();
   current = state;
   document.body.classList.toggle('branded', branded);
   for (const id of ['logo', 'book', 'booking-code']) byId(id).hidden = !branded;
-  byId('fleet').hidden = !slideshowActive;
   byId('tip').hidden = !state.tips;
   translate();
+  resumeCarousel();
 }
 
 async function sync() {
@@ -81,7 +141,8 @@ async function sync() {
     if (!response.ok) throw Error('Screen state unavailable');
     render(await response.json());
   } catch {
-    render({ mode: 'partner', tips: false });
+    // A transient connection failure must not reset this screen's last saved mode.
+    resumeCarousel();
   } finally {
     setTimeout(sync, 4000);
   }
@@ -131,6 +192,10 @@ byId('rate').onclick = () => {
       selectedScore ??= score;
       for (const choice of choices.children) choice.disabled = true;
       try {
+        if (preview) {
+          status.textContent = text('Preview only. No rating was sent.', 'Solo vista previa. No se envió una valoración.');
+          return;
+        }
         const response = await fetch('rating', {
           method: 'POST', signal: AbortSignal.timeout(7000),
           headers: { 'Content-Type': 'application/json' },
@@ -236,21 +301,5 @@ function games() {
 }
 
 byId('games').onclick = games;
-setInterval(() => {
-  if (activity || document.hidden) { nextPhotoAt += 1000; return; }
-  const photos = current.mode === 'pimentel' ? brandedPhotos : tourismPhotos;
-  if (Date.now() < nextPhotoAt) return;
-  if (slideshowActive && ++photo >= photos.length) {
-    slideshowActive = false;
-    photo = 0;
-    byId('fleet').hidden = true;
-    nextPhotoAt = Date.now() + 60000;
-    return;
-  }
-  slideshowActive = true;
-  byId('fleet').src = '/passenger-assets/' + photos[photo];
-  byId('fleet').hidden = false;
-  nextPhotoAt = Date.now() + 8500;
-}, 1000);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!preview && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 sync();
