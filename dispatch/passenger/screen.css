@@ -28,3 +28,47 @@ dialog iframe { display: block; width: 100%; height: 70dvh; border: 0; backgroun
 .payment-grid figcaption { margin: 12px 0 }
 .cards { max-width: 500px }
 .cards button { width: 64px; min-height: 64px; padding: 6px; font-size: 1.4rem }
+
+/* Passenger-only viewport layout; keep review and actions in view. */
+@media (min-width: 650px) and (orientation: landscape) {
+ main { height: 100vh; height: 100dvh; max-width: none; padding: 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 25%); grid-template-rows: auto minmax(0, 1fr) minmax(0, 0.65fr); gap: 12px; }
+ header { grid-column: 1 / -1; padding-bottom: 8px; }
+ #welcome { grid-column: 1; grid-row: 2; margin: 0; gap: 12px; flex-wrap: nowrap; min-height: 0; }
+ .copy { flex: 1 1 auto; min-width: 0; }
+ #logo { max-height: 65px; }
+ h1 { font-size: clamp(1.8rem, 5vw, 3.5rem); margin: 8px 0 12px; }
+ .actions { gap: 8px; }
+ .actions button { min-height: 40px; padding: 6px 12px; font-size: .85rem; }
+ #booking-code { max-width: 145px; padding: 8px; font-size: .7rem; }
+ #google-review { grid-column: 2; grid-row: 2 / 4; flex-direction: column; justify-content: center; text-align: center; margin: 0 !important; min-height: 0; font-size: .85rem; }
+ #google-review img { width: min(100%, 180px); height: auto; aspect-ratio: 1; object-fit: contain; background: white; }
+ #fleet { grid-column: 1; grid-row: 3; height: 100%; min-height: 0; }
+}
+
+/* Colorful activity theme, isolated from booking and payment dialogs. */
+#activity[data-activity="games"] { background: linear-gradient(135deg,#123d67,#43236e); color:#fff; }
+#activity[data-activity="games"] .answers button { background:#155e75; border-color:#67e8f9; }
+#activity[data-activity="games"] .cards button { background:#5b21b6; border-color:#c4b5fd; }
+#activity[data-activity="games"] button:focus-visible { outline-color:#facc15; }
+
+#google-review { display:flex; align-items:center; gap:12px; padding:10px; margin:12px 0; border:1px solid #f1cc76; border-radius:12px; background:#121212; color:#f1cc76; }
+#google-review img { flex-shrink:0; background:white; }
+@media (min-width:650px) and (orientation:landscape) { #google-review { margin:0; } }
+
+/* Give the slideshow the available left-hand area while retaining controls. */
+@media (min-width:650px) and (orientation:landscape) {
+ main:has(#fleet:not([hidden])) { grid-template-rows:auto minmax(0,1fr) auto; }
+ main:has(#fleet:not([hidden])) #fleet { grid-row:2; object-fit:cover; }
+ main:has(#fleet:not([hidden])) #welcome { grid-row:3; }
+ main:has(#fleet:not([hidden])) #welcome h1,
+ main:has(#fleet:not([hidden])) #welcome .copy > p,
+ main:has(#fleet:not([hidden])) #logo { display:none; }
+ main:has(#fleet:not([hidden])) #booking-code { max-width:90px; }
+ #google-review img { max-height:32dvh; width:auto; max-width:100%; }
+}
+
+@media (min-width:650px) and (orientation:landscape) {
+ main:has(#fleet[hidden]) { grid-template-rows:auto minmax(0,1fr); }
+ main:has(#fleet[hidden]) #google-review { grid-row:2; }
+ main:has(#fleet[hidden]) #welcome { align-self:center; }
+}
