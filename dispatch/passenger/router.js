@@ -74,6 +74,13 @@ function createPassengerRouter({ db, requireAdmin }) {
     } catch (error) { next(error); }
   });
 
+  router.get('/passenger/:vehicle/review-qr.png', async (req, res, next) => {
+    if (!vehicleLabel(req.params.vehicle)) return res.sendStatus(404);
+    try {
+      res.type('png').send(await QRCode.toBuffer('https://g.page/r/CX3wBE94TpFqEBI/review', { width: 360, margin: 4, errorCorrectionLevel: 'M' }));
+    } catch (error) { next(error); }
+  });
+
   router.get('/passenger/:vehicle/booking-qr.png', async (req, res, next) => {
     if (!vehicleLabel(req.params.vehicle)) return res.sendStatus(404);
     try {
