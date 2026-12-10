@@ -154,11 +154,12 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 .booking-steps span{border:1px solid #685732;border-radius:50px;padding:9px 16px;background:#24211a}
 @media(max-width:760px){.luxury-hero{min-height:480px;background:linear-gradient(90deg,#07090de0,#07090d80),url('assets/suburban-2027-boston.webp') center 49%/cover no-repeat}.servicios{grid-template-columns:1fr}.servicio img{height:230px}.galeria{grid-template-columns:repeat(2,minmax(0,1fr))}.galeria img{height:175px}.brand-heading h1{letter-spacing:1px}}
 @media(max-width:460px){#fleet{padding:42px 12px}.galeria{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.galeria img{height:140px}.galeria figcaption{font-size:11px;padding:8px}.luxury-hero{min-height:435px}.luxury-hero p{font-size:16px}.booking-steps{font-size:12px}}
-.vehicle-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;max-width:1020px;margin:28px auto 12px;text-align:left}
+.vehicle-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;max-width:1120px;margin:28px auto 12px;text-align:left}
 .vehicle-option{display:block;cursor:pointer;background:#191a1c;border:2px solid #53472e;border-radius:12px;overflow:hidden;transition:border-color .2s,transform .2s;position:relative}
+.vehicle-option[hidden]{display:none}
 .vehicle-option:has(input:checked){border-color:#edc777;box-shadow:0 0 0 2px #edc77735}
 .vehicle-option:focus-within{outline:2px solid #fff;outline-offset:3px}
-.vehicle-option>img{width:100%;height:225px;object-fit:cover;display:block}
+.vehicle-option>img{width:100%;height:178px;object-fit:contain;object-position:center;display:block;background:#111113}
 .vehicle-option .vehicle-content{padding:18px 20px}
 .vehicle-option .vehicle-title{color:#f0d18d;font-size:23px;font-family:Georgia,serif;display:block;margin:6px 0}
 .vehicle-option .vehicle-price{font-weight:bold;font-size:17px;color:#fff;display:block;margin:12px 0}
@@ -166,7 +167,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 .vehicle-option input{width:auto;margin:0 7px 0 0;accent-color:#d4af37}
 .vehicle-option p{font-size:14px;color:#d8d2c5;margin:8px 0;min-height:44px}
 .vehicle-notice{max-width:930px;margin:12px auto 30px;color:#c8c0ae;font-size:13px}
-@media(max-width:620px){.vehicle-choices{gap:10px}.vehicle-option>img{height:135px}.vehicle-option .vehicle-content{padding:12px}.vehicle-option .vehicle-title{font-size:17px}.vehicle-option .vehicle-price{font-size:13px}.vehicle-option p{font-size:12px;min-height:68px}.vehicle-option .vehicle-select{font-size:12px}}
+@media(min-width:621px) and (max-width:1020px){.vehicle-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.vehicle-choices{grid-template-columns:1fr;gap:10px}.vehicle-option>img{height:120px}.vehicle-option .vehicle-content{padding:12px}.vehicle-option .vehicle-title{font-size:17px}.vehicle-option .vehicle-price{font-size:13px}.vehicle-option p{font-size:12px;min-height:68px}.vehicle-option .vehicle-select{font-size:12px}}
 
 /* Premium footer branding — visual-only; booking logic untouched */
 .premium-footer{padding:38px 16px 26px;background:#080808;border-top:2px solid #c8a24b;text-align:center}
@@ -330,14 +332,19 @@ document.documentElement.lang = siteLanguage;
 
 <section id="choose-service" aria-labelledby="choose-title">
 <h2 id="choose-title"><span data-es="ELIGE TU SERVICIO">CHOOSE YOUR RIDE</span></h2>
-<p><span data-es="Dos categorías, una misma dedicación al buen servicio.">Two service options, one commitment to professional care.</span></p>
+<p><span data-es="Cuatro categorías, una misma dedicación al buen servicio.">Four service options, one commitment to professional care.</span></p>
 <div class="vehicle-choices" role="radiogroup" aria-label="Transportation category" data-es-aria-label="Categoría de transporte">
-<label class="vehicle-option"><img src="assets/suburban-2027-boston.webp" loading="lazy" alt="Pimentel Transportation’s black 2027 Chevrolet Suburban" data-es-alt="Chevrolet Suburban 2027 negra de Pimentel Transportation"><span class="vehicle-content"><span><input type="radio" name="tier" value="luxury" checked> <span data-es="SERVICIO PREMIUM">PREMIUM SERVICE</span></span><strong class="vehicle-title"><span data-es="SUV ejecutiva negra">Executive Black SUV</span></strong><p><span data-es="Transporte ejecutivo con presentación de lujo.">Premium executive service.</span></p><span class="vehicle-price"><span data-es="Desde $65 · $95/h">From $65 · $95/hr</span></span><span class="vehicle-select"><span data-es="ELEGIR LUJO">SELECT LUXURY</span></span></span></label>
+<label class="vehicle-option"><img src="assets/suburban-2027-boston.webp" loading="lazy" alt="Pimentel Transportation’s black 2027 Chevrolet Suburban" data-es-alt="Chevrolet Suburban 2027 negra de Pimentel Transportation"><span class="vehicle-content"><span><input type="radio" name="tier" value="luxury" checked> <span data-es="SERVICIO PREMIUM">PREMIUM SERVICE</span></span><strong class="vehicle-title"><span data-es="Suburban Ejecutiva">Executive Suburban</span></strong><p><span data-es="Transporte ejecutivo con presentación de lujo.">Premium executive service.</span></p><span class="vehicle-price"><span data-es="Desde $75 · $95/h">From $75 · $95/hr</span></span><span class="vehicle-select"><span data-es="ELEGIR LUJO">SELECT LUXURY</span></span></span></label>
+<label class="vehicle-option"><img src="assets/escalade-2.webp" loading="lazy" decoding="async" alt="Black Cadillac Escalade" data-es-alt="Cadillac Escalade negra"><span class="vehicle-content"><span><input type="radio" name="tier" value="cadillac"> <span data-es="SERVICIO PREMIUM">PREMIUM SERVICE</span></span><strong class="vehicle-title">Cadillac Premium</strong><p><span data-es="Viajes ejecutivos en Cadillac Escalade, sujetos a disponibilidad.">Executive rides in a Cadillac Escalade, subject to availability.</span></p><span class="vehicle-price"><span data-es="Desde $90 · $110/h">From $90 · $110/hr</span></span><span class="vehicle-select"><span data-es="ELEGIR CADILLAC">SELECT CADILLAC</span></span></span></label>
+<label class="vehicle-option" id="sedanOption" hidden><img src="assets/luxury-sedan-mercedes.webp" loading="lazy" decoding="async" alt="Black Mercedes compact vehicle for the Luxury Sedan category" data-es-alt="Mercedes negra compacta de la categoría Sedán de lujo"><span class="vehicle-content"><span><input type="radio" name="tier" value="sedan"> <span data-es="SERVICIO PREMIUM">PREMIUM SERVICE</span></span><strong class="vehicle-title"><span data-es="Sedán de lujo">Luxury Sedan</span></strong><p><span data-es="Mercedes-Benz compacta o sedán de lujo equivalente, según disponibilidad.">Compact Mercedes-Benz or equivalent luxury sedan, subject to availability.</span></p><span class="vehicle-price"><span data-es="Desde $75 · $95/h">From $75 · $95/hr</span></span><span class="vehicle-select"><span data-es="ELEGIR SEDÁN">SELECT SEDAN</span></span></span></label>
 <label class="vehicle-option"><img src="assets/comfort-highlander-1.webp" loading="lazy" decoding="async" alt="Toyota Highlander for Comfort rides" data-es-alt="Toyota Highlander para viajes Comfort"><span class="vehicle-content"><span><input type="radio" name="tier" value="comfort"> <span data-es="SERVICIO ECONÓMICO">COMFORT</span></span><strong class="vehicle-title"><span data-es="Viaje privado Comfort">Comfort Private Ride</span></strong><p><span data-es="Viajes privados en Toyota Highlander, sujetos a disponibilidad.">Private rides in a Toyota Highlander, subject to availability.</span></p><span class="vehicle-price"><span data-es="Desde $55 · $75/h">From $55 · $75/hr</span></span><span class="vehicle-select"><span data-es="ELEGIR COMFORT">SELECT COMFORT</span></span></span></label>
 </div>
 <div class="rate-table" style="max-width:760px;margin:20px auto 0;overflow-x:auto">
-<table style="width:100%;border-collapse:collapse;text-align:left;font-size:14px"><caption style="color:#e6c477;padding:8px"><span data-es="TARIFARIO">RATE GUIDE</span></caption><thead><tr><th style="padding:10px;border-bottom:1px solid #63502a"><span data-es="Rate">Concepto</span></th><th style="padding:10px;border-bottom:1px solid #63502a"><span data-es="SUV ejecutiva negra">Executive Black SUV</span></th><th style="padding:10px;border-bottom:1px solid #63502a">Comfort</th></tr></thead><tbody><tr><td style="padding:10px">Base</td><td>$35</td><td>$30</td></tr><tr><td style="padding:10px"><span data-es="Milla">Mile</span></td><td>$3.50</td><td>$2.75</td></tr><tr><td style="padding:10px"><span data-es="Minuto">Minute</span></td><td>$0.50</td><td>$0.35</td></tr><tr><td style="padding:10px"><span data-es="Mínimo">Minimum</span></td><td>$65</td><td>$55</td></tr><tr><td style="padding:10px"><span data-es="Por hora">Hourly</span></td><td>$95</td><td>$75</td></tr><tr><td style="padding:10px"><span data-es="Mínimo por horas">Hourly minimum</span></td><td><span data-es="3 horas">3 hours</span></td><td><span data-es="3 horas">3 hours</span></td></tr></tbody></table>
+<table style="width:100%;border-collapse:collapse;text-align:left;font-size:14px"><caption style="color:#e6c477;padding:8px"><span data-es="TARIFARIO">RATE GUIDE</span></caption><thead><tr><th style="padding:10px;border-bottom:1px solid #63502a"><span data-es="Rate">Concepto</span></th><th style="padding:10px;border-bottom:1px solid #63502a"><span data-es="SUV ejecutiva negra">Executive Black SUV</span></th><th>Cadillac Premium</th><th style="padding:10px;border-bottom:1px solid #63502a">Comfort</th></tr></thead><tbody><tr><td style="padding:10px">Base</td><td>$35</td><td>$35</td><td>$30</td></tr><tr><td style="padding:10px"><span data-es="Milla">Mile</span></td><td><span data-es="$3.50 primeras 30 millas; $3 de la 31 a la 100; $3.50 por cada milla adicional">$3.50 first 30 road miles; $3 for miles 31–100; $3.50 per mile after 100</span></td><td><span data-es="$4 primeras 30 millas; $3.50 de la 31 a la 100; $4 por milla adicional">$4 first 30 road miles; $3.50 for miles 31–100; $4 per mile after 100</span></td><td>$2.75</td></tr><tr><td style="padding:10px"><span data-es="Minuto">Minute</span></td><td>$0.50</td><td>$0.50</td><td>$0.35</td></tr><tr><td style="padding:10px"><span data-es="Mínimo">Minimum</span></td><td>$75</td><td>$90</td><td>$55</td></tr><tr><td style="padding:10px"><span data-es="Por hora">Hourly</span></td><td>$95</td><td>$110</td><td>$75</td></tr><tr><td style="padding:10px"><span data-es="Mínimo por horas">Hourly minimum</span></td><td><span data-es="3 horas">3 hours</span></td><td><span data-es="3 horas">3 hours</span></td><td><span data-es="2 horas">2 hours</span></td></tr></tbody></table>
 </div>
+<p class="vehicle-notice"><span data-es="Suburban: $80, Cadillac: $100 y sedán de lujo: $85 por trayecto hacia o desde Boston Logan cuando la otra dirección queda a 10 millas o menos en línea recta. Sin recargo de Logan ni descuento sobre esa tarifa fija.">Suburban: $80, Cadillac: $100 and Luxury Sedan: $85 each way to or from Boston Logan when the other address is within 10 miles in a straight line. No Logan surcharge or discount on this flat fare.</span></p>
+<p class="vehicle-notice"><span data-es="La promoción del 10% no aplica a viajes en Suburban, Cadillac o sedán de lujo si un trayecto supera 100 millas por carretera.">The 10% promotion does not apply to Suburban, Cadillac or Luxury Sedan trips when any leg exceeds 100 road miles.</span></p>
+<p class="vehicle-notice"><span data-es="Suburban y sedán de lujo comparten la tarifa por milla y minuto y tienen un mínimo de $75 por trayecto después de descuentos. Los servicios por hora no tienen descuento.">Suburban and Luxury Sedan share mileage and time rates and have a $75 minimum per leg after discounts. Hourly services are not discounted.</span></p>
 <p class="vehicle-notice"><span data-es="La asignación del vehículo está sujeta a disponibilidad y aprobación. Las tarifas estimadas pueden excluir peajes, estacionamiento, tiempo de espera y cargos de aeropuerto.">Vehicle assignment is subject to availability and approval. Estimated fares may exclude tolls, parking, wait time and airport fees.</span></p>
 </section>
 
@@ -461,14 +468,26 @@ document.documentElement.lang = siteLanguage;
 'use strict';
 const stripePreflight=document.documentElement?.dataset?.stripePreflight==='true';
 const API=stripePreflight?location.origin:'https://pimenteltransportationllc.onrender.com';
+// A new web build must not advertise this category against an older booking server.
+let hourlyPolicyReady=false, sedanHourlyAvailable=false;
+fetch(API+'/api/vehicle-options',{signal:AbortSignal.timeout(45000)})
+ .then(response=>response.ok?response.json():null)
+  .then(data=>{
+  if(data?.sedanTransfers===true)document.getElementById('sedanOption').hidden=false;
+  hourlyPolicyReady=data?.hourlyPromotion===false;
+  sedanHourlyAvailable=data?.sedanHourly===true;
+  if(hourlyPolicyReady)document.getElementById('serviceType').dispatchEvent(new Event('hourly-policy-ready'));
+ })
+ .catch(()=>{});
+
 const el=id=>document.getElementById(id);
 const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
-const promotionText=(original,discount)=>siteText("Original fare: ","Tarifa original: ")+money(original)+
- siteText(" · 10% savings: "," · Ahorro del 10%: ")+money(discount);
+const promotionText=(original,discount,limited=false)=>siteText("Original fare: ","Tarifa original: ")+money(original)+
+ (limited?siteText(" · Promotion savings: "," · Ahorro promocional: "):siteText(" · 10% savings: "," · Ahorro del 10%: "))+money(discount);
 
 let quote=null;
 const selectedTier=()=>document.querySelector('input[name="tier"]:checked').value;
-const tierName=()=>selectedTier()==='comfort'?siteText("Comfort Private Ride", "Viaje privado Comfort"):siteText("Executive Black SUV", "SUV ejecutiva negra");
+const tierName=()=>selectedTier()==='comfort'?siteText("Comfort Private Ride", "Viaje privado Comfort"):selectedTier()==='cadillac'?'Cadillac Premium':selectedTier()==='sedan'?siteText('Luxury Sedan','Sedán de lujo'):siteText("Executive Black SUV · Suburban", "SUV ejecutiva · Suburban");
 for(const radio of document.querySelectorAll('input[name="tier"]'))radio.addEventListener('change',()=>{
  el('selectedTierLabel').textContent=siteText("Selected service: ", "Categoría seleccionada: ")+tierName();
  quote=null;el('quoteResult').hidden=true;el('quoteStatus').textContent=siteText("Updating the fare for ", "Actualizando tarifa de ")+tierName()+'.';
@@ -820,12 +839,14 @@ el('calcular').addEventListener('click',async()=>{
   if(round){
    const fields=['subtotalCents','extrasCents','discountCents','totalCents'];
    if(!fields.every(key=>Number.isSafeInteger(data[key])&&data[key]>=0)||
-      ![0,10].includes(data.discountPercent)||data.discountCents!==Math.round(data.subtotalCents*(data.discountPercent/100))||
+      ![0,10].includes(data.discountPercent)||(['luxury','sedan','cadillac'].includes(tier)?data.discountCents>Math.ceil(data.subtotalCents*(data.discountPercent/100)):data.discountCents!==Math.round(data.subtotalCents*(data.discountPercent/100)))||
       data.totalCents!==data.subtotalCents+data.extrasCents-data.discountCents)throw Error('Invalid round-trip fare');
    quote={from,to,tier,service,timingKey,timing,amount:data.totalCents,bookingAvailable:data.bookingAvailable===true};
    el('quoteTotal').textContent=money(quote.amount);
    el('quotePromotion').hidden=false;
-   el('quotePromotion').textContent=data.discountPercent===0?siteText("The 10% discount does not apply to Logan trips within 6 miles.", "El 10% no aplica a viajes de Logan dentro de 6 millas."):promotionText(data.subtotalCents+data.extrasCents,data.discountCents);
+   el('quotePromotion').textContent=data.promotionExclusion==='suv_over_100_miles'
+    ?siteText("The 10% promotion does not apply to this category when a leg exceeds 100 road miles.", "El 10% no aplica a esta categoría si un trayecto supera 100 millas por carretera.")
+    :data.discountPercent===0?(data.outbound?.pricingRule==='logan_suv_flat' || data.inbound?.pricingRule==='logan_suv_flat' ? siteText("Boston Logan flat fare. No airport surcharge or discount.", "Tarifa fija de Boston Logan. Sin recargo de aeropuerto ni descuento.") : tier==='sedan'?'':siteText("The 10% discount does not apply to Logan Comfort trips within 6 miles.", "El 10% no aplica a viajes Comfort de Logan dentro de 6 millas.")):promotionText(data.subtotalCents+data.extrasCents,data.discountCents,['luxury','sedan','cadillac'].includes(tier));
    el('quoteDetails').textContent=data.extrasCents?siteText("Includes airport fees: ","Incluye cargos de aeropuerto: ")+money(data.extrasCents):'';
    el('quoteResult').hidden=false;
    roundTripHelp(!quote.bookingAvailable);
@@ -840,9 +861,10 @@ el('calcular').addEventListener('click',async()=>{
   setManualQuoteButton(false);
   quote={from,to,tier,amount:data.amount,service};
   el('quoteTotal').textContent=money(data.amount);
-  el('quotePromotion').hidden=!(data.discountCents>0);
-  el('quotePromotion').textContent=data.discountCents>0?promotionText(data.originalFareCents,data.discountCents):'';
-  el('quoteDetails').textContent=data.miles.toFixed(1)+siteText(" miles · ", " millas · ")+Math.round(data.minutes)+siteText(" minutes · Airport: $", " minutos · Aeropuerto: $")+Number(data.airportFee||0).toFixed(2);
+  const longSuvTrip=data.promotionExclusion==='suv_over_100_miles';
+  el('quotePromotion').hidden=!(data.discountCents>0||longSuvTrip);
+  el('quotePromotion').textContent=longSuvTrip?siteText("The 10% promotion does not apply to this category over 100 road miles.", "El 10% no aplica a esta categoría en viajes de más de 100 millas por carretera."):data.discountCents>0?promotionText(data.originalFareCents,data.discountCents,['luxury','sedan','cadillac'].includes(tier)):'';
+  el('quoteDetails').textContent=data.pricingRule==='logan_suv_flat'?siteText("Boston Logan flat fare · No airport surcharge or discount", "Tarifa fija de Boston Logan · Sin recargo de aeropuerto ni descuento"):data.miles.toFixed(1)+siteText(" miles · ", " millas · ")+Math.round(data.minutes)+siteText(" minutes", " minutos")+(data.airportFee?siteText(" · Airport: $", " · Aeropuerto: $")+Number(data.airportFee).toFixed(2):'');
   el('quoteResult').hidden=false;el('quoteStatus').textContent=siteText("Fare calculated. Complete your request.", "Tarifa calculada. Completa tu solicitud.");
   updateTotals();
  }catch{
@@ -1000,52 +1022,32 @@ el('unifiedForm').addEventListener('submit',async event=>{
  const destinationLabel=document.querySelector('label[for="destino"]');
  function hourlyAmount(){
   const h=Number(hours.value);
-  const rate=selectedTier()==='comfort'?7500:9500;
-  if(!hours.value.trim()||!Number.isFinite(h)||h<(selectedTier()==='comfort'?2:3)||!Number.isSafeInteger(Math.round(h*rate)))throw new Error(siteText("Minimum 3 hours for SUV or 2 for Comfort", "Mínimo 3 horas SUV o 2 Comfort."));
+  const rate=selectedTier()==='comfort'?7500:selectedTier()==='cadillac'?11000:9500;
+  if(!hours.value.trim()||!Number.isFinite(h)||h<(selectedTier()==='comfort'?2:3)||!Number.isSafeInteger(Math.round(h*rate)))throw new Error(siteText("Minimum 3 hours for this category (2 for Comfort)", "Mínimo 3 horas para esta categoría (2 para Comfort)."));
   if(h>24||!Number.isInteger(h*4))throw new Error(siteText("Use 15-minute increments, up to 24 hours.", "Usa incrementos de 15 minutos, hasta 24 horas."));
   return Math.round(h*rate);
  }
- let hourlyPromotion=null;
- let hourlyPromotionRequest;
  function refreshHourly(){
   if(type.value!=='hourly')return;
-  if(hourlyPromotion===null){
+  if(!hourlyPolicyReady){
    el('hourlyTotal').textContent=siteText("Checking hourly fare…","Consultando tarifa por horas…");
    return;
   }
   try{
-   const original=hourlyAmount(),tip=tipData();
-   const discount=hourlyPromotion?Math.round(original/10):0;
-   const amount=original-discount;
+   const amount=hourlyAmount(),tip=tipData();
    const gratuity=tip.tipPercent?Math.round(amount*tip.tipPercent/100):tip.tipCents;
-   el('hourlyTotal').innerHTML='<span class="final-total-detail">'+(discount?promotionText(original,discount)+' · ':'')+siteText("Service: ", "Servicio: ")+money(amount)+' · '+siteText("Tip: ", "Propina: ")+money(gratuity)+'</span><span class="final-total-label">'+siteText("Estimated total including tip", "Total estimado con propina")+'</span><strong class="final-total-amount">'+money(amount+gratuity)+'</strong>';
+   el('hourlyTotal').innerHTML='<span class="final-total-detail">'+siteText("Service: ", "Servicio: ")+money(amount)+' · '+siteText("Tip: ", "Propina: ")+money(gratuity)+'</span><span class="final-total-label">'+siteText("Estimated total including tip", "Total estimado con propina")+'</span><strong class="final-total-amount">'+money(amount+gratuity)+'</strong>';
   }catch(e){el('hourlyTotal').textContent=e.message;}
   el('envios').style.display='none';
  }
- async function loadHourlyPromotion(){
-  if(hourlyPromotionRequest)return hourlyPromotionRequest;
-  hourlyPromotion=null;
-  refreshHourly();
-  hourlyPromotionRequest=(async()=>{
-   try{
-    const response=await fetch(API+'/api/website-promotion',{signal:AbortSignal.timeout(8000)});
-    if(response.status===404){hourlyPromotion=false;return}
-    if(!response.ok)throw Error();
-    const data=await response.json();
-    if(typeof data.enabled!=='boolean')throw Error();
-    hourlyPromotion=data.enabled;
-   }catch{
-    el('hourlyTotal').textContent=siteText("Hourly fare unavailable. Try again.","Tarifa por horas no disponible. Inténtalo nuevamente.");
-   }finally{
-    if(hourlyPromotion!==null)refreshHourly();
-   }
-  })();
-  try{await hourlyPromotionRequest}finally{hourlyPromotionRequest=null}
- }
  el('pago').addEventListener('change',syncPaymentDisplay);
  function changeService(){
+  const sedan=selectedTier()==='sedan';
+  const hourlyOption=Array.from(type.options||[]).find(option=>option.value==='hourly');
+  if(hourlyOption)hourlyOption.disabled=sedan&&!sedanHourlyAvailable;
+  if(sedan&&!sedanHourlyAvailable&&type.value==='hourly')type.value='transfer';
   const hourly=type.value==='hourly';
-  el('hourlyRateText').textContent=selectedTier()==='comfort'?siteText("$75 per hour · Minimum $150 · Subject to approval.", "$75 por hora · Mínimo $150 · Sujeto a aprobación."):siteText("$95 per hour · Minimum $285 · Subject to approval.", "$95 por hora · Mínimo $285 · Sujeto a aprobación.");
+  el('hourlyRateText').textContent=selectedTier()==='comfort'?siteText("$75 per hour · Minimum $150 · Subject to approval.", "$75 por hora · Mínimo $150 · Sujeto a aprobación."):selectedTier()==='cadillac'?siteText("$110 per hour · 3-hour minimum ($330, no promotion) · Subject to approval.", "$110 por hora · Mínimo 3 horas ($330, sin promoción) · Sujeto a aprobación."):siteText("$95 per hour · Minimum $285 · Subject to approval.", "$95 por hora · Mínimo $285 · Sujeto a aprobación.");
   el('hourlyFields').hidden=!hourly;el('hourlyTotal').hidden=!hourly;hours.required=hourly;hours.disabled=!hourly;hours.min=selectedTier()==='comfort'?'2':'3';
   el('destino').required=!hourly;
   destinationLabel.textContent=hourly?siteText("Itinerary (optional)", "Destino o itinerario (opcional)"):siteText("Drop-off *", "Destino *");
@@ -1060,21 +1062,22 @@ el('unifiedForm').addEventListener('submit',async event=>{
   if(el('pickupSchedule').parentElement!==dateContainer)dateContainer.append(el('pickupSchedule'));
   el('calcular').hidden=hourly;
   setManualQuoteButton(false);syncPaymentDisplay();
-  el('envios').style.display='none';if(hourly)loadHourlyPromotion();
+  el('envios').style.display='none';if(hourly)refreshHourly();
  }
 
+ type.addEventListener('hourly-policy-ready',()=>{
+  const option=Array.from(type.options||[]).find(item=>item.value==='hourly');
+  if(option&&selectedTier()==='sedan')option.disabled=!sedanHourlyAvailable;
+  refreshHourly();
+ });
  window.sendHourlyRequest=async function(){
   const v=id=>el(id).value.trim();
   const btn=el('submitBooking'),payment=v('pago');
   let hoursValue,tip,expectedFareCents;
   try{
    hoursValue=Number(v('hours'));
-   if(hourlyPromotion===null){
-    await loadHourlyPromotion();
-    throw Error(siteText("Review the hourly fare and submit again.","Revisa la tarifa por horas y vuelve a enviar."));
-   }
-   const original=hourlyAmount();
-   expectedFareCents=original-(hourlyPromotion?Math.round(original/10):0);
+   if(!hourlyPolicyReady)throw Error(siteText("Checking hourly fare. Try again shortly.","Consultando tarifa por horas. Inténtalo en unos segundos."));
+   expectedFareCents=hourlyAmount();
    if(!Number.isFinite(hoursValue)||hoursValue*4!==Math.round(hoursValue*4))throw Error(siteText("Use quarter-hour increments.", "Usa incrementos de 15 minutos."));
    tip=tipData();
   }catch(e){el('bookingStatus').textContent=e.message;return;}
@@ -1094,7 +1097,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
    });
    const data=await response.json();
    if(response.status===409&&data.code==='FARE_CHANGED'){
-    await loadHourlyPromotion();
+    refreshHourly();
     el('bookingStatus').textContent=siteText("The fare changed. Review the total and submit again.","La tarifa cambió. Revisa el total y vuelve a enviar.");
     return;
    }

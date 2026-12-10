@@ -12,3 +12,15 @@ test('reject conflicting tip',()=>assert.throws(()=>calculateHourlyBooking({hour
 test('comfort minimum two hours',()=>assert.equal(calculateHourlyBooking({hours:2,tier:'comfort'}).fareCents,15000));
 test('comfort below minimum rejected',()=>assert.throws(()=>calculateHourlyBooking({hours:1.75,tier:'comfort'})));
 test('executive two hours rejected',()=>assert.throws(()=>calculateHourlyBooking({hours:2,tier:'luxury'})));
+
+test('Cadillac Premium costs $110 an hour at the SUV three-hour minimum',()=>{
+ assert.equal(calculateHourlyBooking({tier:'cadillac',hours:3}).fareCents,33000);
+ assert.equal(calculateHourlyBooking({tier:'cadillac',hours:3.25}).fareCents,35750);
+ assert.throws(()=>calculateHourlyBooking({tier:'cadillac',hours:2.75}),RangeError);
+});
+
+test('Luxury Sedan is $95 per hour, minimum three hours',()=>{
+ assert.equal(calculateHourlyBooking({tier:'sedan',hours:3}).fareCents,28500);
+ assert.equal(calculateHourlyBooking({tier:'sedan',hours:3.25}).fareCents,30875);
+ assert.throws(()=>calculateHourlyBooking({tier:'sedan',hours:2.75}),RangeError);
+});
