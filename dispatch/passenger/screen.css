@@ -28,3 +28,19 @@ dialog iframe { display: block; width: 100%; height: 70dvh; border: 0; backgroun
 .payment-grid figcaption { margin: 12px 0 }
 .cards { max-width: 500px }
 .cards button { width: 64px; min-height: 64px; padding: 6px; font-size: 1.4rem }
+
+/* Passenger-only viewport layout; keep review and actions in view. */
+@media (min-width: 650px) and (orientation: landscape) {
+ main { height: 100vh; height: 100dvh; max-width: none; padding: 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 25%); grid-template-rows: auto minmax(0, 1fr) minmax(0, 0.65fr); gap: 12px; }
+ header { grid-column: 1 / -1; padding-bottom: 8px; }
+ #welcome { grid-column: 1; grid-row: 2; margin: 0; gap: 12px; flex-wrap: nowrap; min-height: 0; }
+ .copy { flex: 1 1 auto; min-width: 0; }
+ #logo { max-height: 65px; }
+ h1 { font-size: clamp(1.8rem, 5vw, 3.5rem); margin: 8px 0 12px; }
+ .actions { gap: 8px; }
+ .actions button { min-height: 40px; padding: 6px 12px; font-size: .85rem; }
+ #booking-code { max-width: 145px; padding: 8px; font-size: .7rem; }
+ #google-review { grid-column: 2; grid-row: 2 / 4; flex-direction: column; justify-content: center; text-align: center; margin: 0 !important; min-height: 0; font-size: .85rem; }
+ #google-review img { width: min(100%, 180px); height: auto; aspect-ratio: 1; object-fit: contain; background: white; }
+ #fleet { grid-column: 1; grid-row: 3; height: 100%; min-height: 0; }
+}
