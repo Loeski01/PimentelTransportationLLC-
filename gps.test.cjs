@@ -152,9 +152,9 @@ test('round-trip test form sends the quoted schedule once and shows a pending re
   assert.equal(body.returnTime,'11:00');
   if(paths.length===1)return {ok:true,json:async()=>({
    outbound:{miles:10,minutes:20,base:35,mileage:35,time:10,airportFee:0},
-   outboundFareCents:8000,returnFareCents:8000,subtotalCents:16000,discountCents:1600,extrasCents:0,totalCents:14400,bookingAvailable:true
+   outboundFareCents:8000,returnFareCents:8000,subtotalCents:16000,discountCents:1000,extrasCents:0,totalCents:15000,bookingAvailable:true
   })};
-  assert.equal(body.expectedFareCents,14400);
+  assert.equal(body.expectedFareCents,15000);
   assert.equal(body.email,'rider@example.test');
   return {status:201,json:async()=>({status:'pending',reference:'PT-TEST1234'})};
  },{origin,pathname:'/test/round-trip-calculator'});

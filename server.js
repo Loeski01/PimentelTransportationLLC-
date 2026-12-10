@@ -328,7 +328,7 @@ function insideLoganRadius(location, radiusMiles) {
 }
 
 const SERVICE_RATES = Object.freeze({
-  luxury: {base:35, mile:3.5, minute:0.5, minimum:65, hourly:95},
+  luxury: {base:35, mile:3.5, minute:0.5, minimum:75, hourly:95},
   comfort: {base:30, mile:2.75, minute:0.35, minimum:55, hourly:75},
   cadillac: {base:35, mile:4, minute:0.5, minimum:80, hourly:110},
   sedan: {base:35, mile:3.5, minute:0.5, minimum:75}
@@ -419,11 +419,11 @@ async function regularDiscountEnabled() {
   throw new QuoteError(503, "PROMOTION_UNAVAILABLE", "No se pudo verificar la tarifa vigente. Inténtalo nuevamente.");
 }
 
-const SEDAN_MIN_CENTS = SERVICE_RATES.sedan.minimum * 100;
+const usesFinalMinimum = tier => tier === 'luxury' || tier === 'sedan';
 function regularSavings(cents, enabled, tier) {
   if (!enabled) return 0;
   const quoted = Math.round(cents / 10);
-  return tier === 'sedan' ? Math.min(quoted, Math.max(0, cents - SEDAN_MIN_CENTS)) : quoted;
+  return usesFinalMinimum(tier) ? Math.min(quoted, Math.max(0, cents - SERVICE_RATES[tier].minimum * 100)) : quoted;
 }
 
 async function calculateRegularFare(from, to, tier) {
@@ -453,7 +453,7 @@ async function calculateRoundTrip(body) {
   const discountPercent = outbound.loganLocalTransfer || inbound.loganLocalTransfer || promotionExclusion ||
     (tier==='sedan' && !await regularDiscountEnabled()) ? 0 : 10;
   const totals = roundTripTotals(outbound.transportOnlyCents, inbound.transportOnlyCents, airportExtrasCents, discountPercent);
-  if (tier==='sedan') {
+  if (usesFinalMinimum(tier)) {
     totals.discountCents = regularSavings(outbound.transportOnlyCents, Boolean(discountPercent), tier) +
       regularSavings(inbound.transportOnlyCents, Boolean(discountPercent), tier);
     totals.totalCents = totals.subtotalCents + totals.extrasCents - totals.discountCents;

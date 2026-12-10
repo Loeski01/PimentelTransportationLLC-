@@ -26,12 +26,12 @@ test('unpriced request persists null fare without calling maps and preserves tip
 });
 test('unpriced intake failure sends no received notices',async()=>{const h=route({intakeFails:true});const r=await h.call({quotePending:true});assert.equal(r.status,502);assert.equal(h.mailCalls,0)});
 
-test('regular booking applies the current promotion and rejects stale prices',async()=>{
+test('regular Suburban booking cannot drop below its final minimum and rejects stale prices',async()=>{
  const active=route({promotion:true});
- const accepted=await active.call({expectedFareCents:7200,tipPercent:10});
+ const accepted=await active.call({expectedFareCents:7500,tipPercent:10});
  assert.equal(accepted.status,200);
- assert.equal(active.forwarded.fareCents,7200);
- assert.equal(active.forwarded.tipCents,720);
+ assert.equal(active.forwarded.fareCents,7500);
+ assert.equal(active.forwarded.tipCents,750);
  const stale=route({promotion:true});
  assert.equal((await stale.call()).status,409);
  assert.equal(stale.forwarded,undefined);
@@ -46,15 +46,15 @@ test('Logan SUV fixed fare is accepted in both directions and stale quotes are r
  const cases=[
   ['Boston Logan International Airport','Boston',[airport,near],8000],
   ['Boston','Boston Logan International Airport',[near,airport],8000],
-  ['Boston Logan International Airport','Woburn',[airport,far],7200],
-  ['Woburn','Boston Logan International Airport',[far,airport],7200],
+  ['Boston Logan International Airport','Woburn',[airport,far],7500],
+  ['Woburn','Boston Logan International Airport',[far,airport],7500],
   [street,'Boston',[streetLocation,near],8000],
   ['Terminal access road','Boston',[{...airport,display_name:'Terminal access road'},near],8000],
   ['Boston','Terminal access road',[near,{...airport,display_name:'Terminal access road'}],8000],
   ['Boston',street,[near,streetLocation],8000],
-  [street,'Woburn',[streetLocation,far],7200],
-  ['11 Harborside Dr, Boston, MA, 02128','Boston',[near,near],7200],
-  ['Logan Street, Boston','Boston',[near,near],7200]
+  [street,'Woburn',[streetLocation,far],7500],
+  ['11 Harborside Dr, Boston, MA, 02128','Boston',[near,near],7500],
+  ['Logan Street, Boston','Boston',[near,near],7500]
  ];
  for(const [from,to,locations,expectedFareCents] of cases){
   const h=route({promotion:true,locations});

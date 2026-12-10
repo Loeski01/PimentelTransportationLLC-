@@ -33,8 +33,8 @@ for(const other of [city,inside,outside,nearTen,atTen]){
 }
 for(const [from,to,discount,extras,total,tier='luxury'] of [
  [logan,nearTen,0,0,16000],[nearTen,logan,0,0,16000],
- [logan,pastTen,1600,0,14400],[pastTen,logan,1600,0,14400],
- [city,nearTen,1600,0,14400],
+ [logan,pastTen,1000,0,15000],[pastTen,logan,1000,0,15000],
+ [city,nearTen,1000,0,15000],
  [logan,inside,0,1000,13900,'comfort'],[outside,logan,1290,1000,12610,'comfort']
 ])test('round trip '+tier+': '+from+' to '+to,async()=>{
  const q=await server().calculateRoundTrip({from,to,...timing,tier});
@@ -46,7 +46,7 @@ for(const [from,to,tier,miles,minutes,fee,total] of [
  [terminal,city,'luxury',10,20,0,8000],[city,terminal,'luxury',10,20,0,8000],
  [logan,pastTen,'luxury',15,30,0,10250],[pastTen,logan,'luxury',15,30,0,10250],
  [hotel,city,'luxury',15,30,0,10250],[city,hotel,'luxury',15,30,0,10250],
- [green,city,'luxury',10,20,10,9000],[street,city,'luxury',0.01,0.5,0,6500],
+ [green,city,'luxury',10,20,10,9000],[street,city,'luxury',0.01,0.5,0,7500],
  [logan,city,'comfort',10,20,10,7450],[city,logan,'comfort',10,20,0,6450]
 ])test('fare and surcharge '+tier+': '+from+' to '+to,async()=>{
  const q=await server({miles,minutes}).calculateFare(from,to,tier);
