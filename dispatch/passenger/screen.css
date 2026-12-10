@@ -1,44 +1,11 @@
 :root { color-scheme: dark; --paper: #121212; --ink: #f6f2e9; --accent: #ddd8cb; font: 19px system-ui,sans-serif }
-body { margin: 0; color: var(--ink); background: #c7f3ee }
+body { margin: 0; color: var(--ink); background: var(--paper) }
 body.branded { --accent: #f1cc76 }
-body.branded.suburban-one { --passenger-action-fill: #ddfbe6 }
-body:not(.branded) {
-  display: flow-root;
-  min-height: 100vh; min-height: 100dvh;
-  background-image: linear-gradient(to bottom, transparent 57%, #c7f3eee8 83%, #c7f3ee 100%),
-    url('/passenger-assets/pimentel-hotel-ad.webp');
-  background-position: center, center 50%;
-  background-size: cover;
-  background-repeat: no-repeat;
-}
-@media (orientation: portrait) {
-  body:not(.branded) { background-position: center, 38% center }
-}
-main { color-scheme: light; --ink: #123d3b; --accent: #12514d; color: var(--ink) }
-header { border-color: #468781 }
-main button { background: var(--passenger-action-fill, #f3fffd); border-color: #468781 }
-main button:focus-visible { outline-color: #12514d }
-body.branded main #book { background: #12514d; color: white; border-color: #12514d }
-body.branded #booking-code { background: #f3fffd; border-color: #468781 }
-main .admin-return { color: #12514d }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 main { max-width: 1400px; padding: clamp(20px,4vw,58px); margin: auto }
 header,.dialog-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px }
 header { border-bottom: 1px solid #ffffff33; padding-bottom: 18px; color: var(--accent); font-weight: 650 }
-.suburban-wordmark,.suburban-welcome-fleet { display: none }
-body.branded.suburban-one #identity,
-body.branded.suburban-one #logo { display: none }
-/* Use the original artwork; frame only the shield, laurels and name. */
-body.branded.suburban-one .suburban-wordmark {
-  display: block; position: relative; overflow: hidden;
-  width: clamp(144px,53vw,690px); aspect-ratio: 3.1;
-  background: #090d18; border: 1px solid #6f5830; border-radius: 9px;
-}
-.suburban-wordmark img {
-  position: absolute; width: 141%; max-width: none; height: auto;
-  top: 0; left: 50%; transform: translateX(-50%);
-}
 #welcome { display: flex; align-items: center; flex-wrap: wrap; gap: clamp(24px,5vw,72px); margin: clamp(26px,6vh,74px) 0 28px }
 .copy { flex: 1 1 360px }
 #logo { display: block; width: 132px; max-height: 112px; object-fit: contain; object-position: left }
@@ -49,209 +16,59 @@ button:focus-visible { outline: 3px solid white; outline-offset: 3px }
 button:disabled { opacity: .6 }
 #book { background: var(--accent); color: #15120d; border-color: var(--accent); font-weight: 700 }
 #booking-code { text-align: center; border: 1px solid #f1cc7650; border-radius: 12px; padding: 15px; max-width: 245px }
-#booking-code img { width: 100%; max-width: 200px; height: auto; display: block; margin: auto; background: white }
+#booking-code img,.payment-grid img { width: 100%; max-width: 200px; height: auto; display: block; margin: auto; background: white }
 p { margin: 12px 0 }
 #fleet { width: 100%; height: clamp(130px,28vh,320px); object-fit: cover; border-radius: 12px }
-dialog { width: min(92vw,900px); max-width: 100%; max-height: 92vh; max-height: 92dvh; padding: 24px; border: 1px solid #ffffff55; border-radius: 14px; background: #181818; color: var(--ink) }
+dialog { width: min(92vw,900px); max-width: 100%; max-height: 92dvh; padding: 24px; border: 1px solid #ffffff55; border-radius: 14px; background: #181818; color: var(--ink) }
 dialog::backdrop { background: #000a }
 dialog:has(iframe) { width: min(96vw,1200px) }
-dialog iframe { display: block; width: 100%; height: 70vh; height: 70dvh; border: 0; background: #101010 }
-body:not(.branded) .actions button { color: #f6f2e9 }
-body:not(.branded) :is(#rate, #idle-rate-button) { background: #243d6a; border-color: #8eb7ff }
-body:not(.branded) :is(#tip, #idle-tip-button) { background: #184535; border-color: #83e9b3 }
-body:not(.branded) :is(#games, #idle-games-button) { background: #4c2a63; border-color: #d7a3fa }
-.payment-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(7px,2vw,16px); margin-top: 20px }
-.venmo { --provider-bg: #153758; --provider-accent: #86c9ff }
-.zelle { --provider-bg: #4b296e; --provider-accent: #deb8ff }
-.cash-app { --provider-bg: #154731; --provider-accent: #84eda7 }
-.payment-option {
-  display: grid; justify-items: center; gap: 10px; align-content: start;
-  padding: clamp(6px,1.8vw,16px); background: var(--provider-bg);
-  border: 2px solid var(--provider-accent); font: 700 clamp(.72rem,2.5vw,1.15rem) system-ui,sans-serif;
-}
-.payment-option img,.payment-detail img {
-  display: block; height: auto; max-width: 100%; background: white; border-radius: 6px;
-}
-.payment-option img { width: min(100%,145px) }
-.payment-detail {
-  display: grid; justify-items: center; gap: 14px; text-align: center;
-  padding: clamp(10px,2vw,18px); border-radius: 12px; background: var(--provider-bg);
-}
-.payment-detail p { margin: 0 }
-.payment-detail img { width: min(100%,430px,52vh); width: min(100%,430px,52dvh); aspect-ratio: 1 }
-.payment-detail button { background: #111; border-color: var(--provider-accent) }
-@media (max-width: 420px) { dialog { padding: 14px } }
+dialog iframe { display: block; width: 100%; height: 70dvh; border: 0; background: #101010 }
+.payment-grid { justify-content: center }
+.payment-grid figure { margin: 8px 0; width: min(100%,220px); text-align: center }
+.payment-grid figcaption { margin: 12px 0 }
 .cards { max-width: 500px }
 .cards button { width: 64px; min-height: 64px; padding: 6px; font-size: 1.4rem }
 
-.admin-return {
-  display: inline-block; color: #f1cc76; padding: 10px 0; margin-bottom: 10px;
-  font-weight: 700; text-underline-offset: 4px;
+/* Passenger-only viewport layout; keep review and actions in view. */
+@media (min-width: 650px) and (orientation: landscape) {
+ main { height: 100vh; height: 100dvh; max-width: none; padding: 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 25%); grid-template-rows: auto minmax(0, 1fr) minmax(0, 0.65fr); gap: 12px; }
+ header { grid-column: 1 / -1; padding-bottom: 8px; }
+ #welcome { grid-column: 1; grid-row: 2; margin: 0; gap: 12px; flex-wrap: nowrap; min-height: 0; }
+ .copy { flex: 1 1 auto; min-width: 0; }
+ #logo { max-height: 65px; }
+ h1 { font-size: clamp(1.8rem, 5vw, 3.5rem); margin: 8px 0 12px; }
+ .actions { gap: 8px; }
+ .actions button { min-height: 40px; padding: 6px 12px; font-size: .85rem; }
+ #booking-code { max-width: 145px; padding: 8px; font-size: .7rem; }
+ #google-review { grid-column: 2; grid-row: 2 / 4; flex-direction: column; justify-content: center; text-align: center; margin: 0 !important; min-height: 0; font-size: .85rem; }
+ #google-review img { width: min(100%, 180px); height: auto; aspect-ratio: 1; object-fit: contain; background: white; }
+ #fleet { grid-column: 1; grid-row: 3; height: 100%; min-height: 0; }
 }
 
-#idle-show { position: fixed; inset: 0; overflow: hidden; background: #121212 }
-#idle-photo { position: absolute; width: 100%; height: 100%; object-fit: cover }
-#idle-dismiss {
-  position: absolute; inset: 0; width: 100%; display: flex; align-items: end;
-  border: 0; border-radius: 0; padding: clamp(20px,5vw,64px); text-align: left;
-  background: linear-gradient(0deg,#090909f5,#090909b0 19%,transparent 58%);
-}
-#idle-dismiss:focus-visible { outline-offset: -8px }
-.idle-copy { display: grid; gap: 8px; max-width: min(78vw,900px) }
-body.branded .idle-copy { max-width: min(65vw,900px) }
-#idle-brand { width: clamp(62px,8vw,112px); border-radius: 7px; margin-bottom: 3px }
-#idle-caption { font: 400 clamp(1.8rem,5.8vw,4.6rem)/1.08 Georgia,serif }
-#idle-promotion { color: #f1cc76; font-size: clamp(.92rem,2.3vw,1.55rem); font-weight: 650 }
-#idle-credit,#idle-return { font-size: clamp(.66rem,1.7vw,.94rem); color: #fff }
-#idle-credit:empty { display: none }
-#idle-return { font-weight: 650; margin-top: 4px }
-#idle-booking {
-  position: absolute; right: clamp(16px,4vw,54px); top: clamp(16px,4vw,54px);
-  width: clamp(92px,17vw,205px); padding: 8px; text-align: center;
-  color: #16140e; background: #fff; border-radius: 9px; pointer-events: none;
-}
-#idle-booking img { width: 100%; display: block }
-#idle-booking p { font-size: clamp(.62rem,1.45vw,.94rem); font-weight: 700; margin: 2px 0 5px }
+/* Colorful activity theme, isolated from booking and payment dialogs. */
+#activity[data-activity="games"] { background: linear-gradient(135deg,#123d67,#43236e); color:#fff; }
+#activity[data-activity="games"] .answers button { background:#155e75; border-color:#67e8f9; }
+#activity[data-activity="games"] .cards button { background:#5b21b6; border-color:#c4b5fd; }
+#activity[data-activity="games"] button:focus-visible { outline-color:#facc15; }
 
-@media (orientation: landscape) and (min-width: 700px) {
-  body.branded main {
-    display: flex; flex-direction: column;
-    min-height: 100vh; min-height: 100dvh; padding: clamp(14px,3vh,30px) clamp(20px,3.6vw,52px);
-  }
-  body.branded header { padding-bottom: 10px }
-  body.branded.suburban-one header {
-    display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
-  }
-  body.branded.suburban-one .suburban-wordmark { grid-column: 2 }
-  body.branded.suburban-one #language { grid-column: 3; justify-self: end }
-  body.branded.suburban-one #welcome .copy {
-    align-self: start; padding-top: clamp(4px,1.5vh,14px);
-  }
-  body.branded #identity { font-size: clamp(22px,2.65vw,34px); font-weight: 750 }
-  body.branded #welcome {
-    display: grid; grid-template-columns: minmax(0,1fr) auto;
-    gap: clamp(16px,2.5vw,36px); margin: clamp(12px,2.4vh,24px) 0 16px;
-  }
-  body.branded #logo { width: clamp(188px,22vw,250px); max-height: 92px }
-  body.branded h1 { font-size: clamp(2.2rem,min(5.75vw,9.4vh),4.15rem); margin: 9px 0 14px }
-  body.branded .actions { gap: 8px }
-  body.branded .actions button { min-height: 48px; padding: 8px clamp(9px,1.1vw,16px) }
-  body.branded #booking-code { width: clamp(144px,19vw,205px); padding: 9px }
-  body.branded #booking-code p { font-size: .86rem; margin: 5px 0 1px }
-  body.branded #fleet { flex: 1 0 205px; height: 0; min-height: 205px }
-  body.branded.suburban-one #fleet { display: none }
-  body.branded.suburban-one .suburban-welcome-fleet {
-    display: block; width: 100%; height: clamp(150px,34vh,320px);
-    margin-top: clamp(14px,2.6vh,26px); border-radius: 12px;
-    object-fit: cover; object-position: center 49%;
-  }
+#google-review { display:flex; align-items:center; gap:12px; padding:10px; margin:12px 0; border:1px solid #f1cc76; border-radius:12px; background:#121212; color:#f1cc76; }
+#google-review img { flex-shrink:0; background:white; }
+@media (min-width:650px) and (orientation:landscape) { #google-review { margin:0; } }
+
+/* Give the slideshow the available left-hand area while retaining controls. */
+@media (min-width:650px) and (orientation:landscape) {
+ main:has(#fleet:not([hidden])) { grid-template-rows:auto minmax(0,1fr) auto; }
+ main:has(#fleet:not([hidden])) #fleet { grid-row:2; object-fit:cover; }
+ main:has(#fleet:not([hidden])) #welcome { grid-row:3; }
+ main:has(#fleet:not([hidden])) #welcome h1,
+ main:has(#fleet:not([hidden])) #welcome .copy > p,
+ main:has(#fleet:not([hidden])) #logo { display:none; }
+ main:has(#fleet:not([hidden])) #booking-code { max-width:90px; }
+ #google-review img { max-height:32dvh; width:auto; max-width:100%; }
 }
 
-@media (orientation: landscape) and (min-width: 700px) and (max-height: 600px) {
-  body.branded .actions button { font-size: 16px }
-  body.branded #fleet { flex-basis: 175px; min-height: 175px }
-}
-
-body:not(.branded) main {
-  display: flex; flex-direction: column; justify-content: space-between;
-  gap: 30px;
-  min-height: 100vh; min-height: 100dvh;
-  padding: clamp(14px,2.7vh,25px) clamp(18px,3.4vw,45px);
-  padding-bottom: max(22px, env(safe-area-inset-bottom));
-}
-body:not(.branded) header { border: 0; padding: 0 }
-body:not(.branded) #identity {
-  background: #e4fcf9; border: 1px solid #468781; border-radius: 9px;
-  padding: 9px 12px; font-size: .83rem;
-}
-body:not(.branded) #language { min-height: 44px; padding: 7px 11px; font-size: .85rem }
-body:not(.branded) #welcome { margin: 0 }
-body:not(.branded) .copy { flex-basis: 100% }
-body:not(.branded) h1 { font-size: clamp(2.35rem,6.3vw,3.75rem); margin: 0 0 12px }
-body:not(.branded) .actions { gap: 9px }
-body:not(.branded) .actions button { min-height: clamp(60px,6.6vw,68px); padding: 10px clamp(13px,1.8vw,23px); font-size: clamp(1.08rem,2.3vw,1.26rem) }
-
-/* Restore original black and gold booking QR branding. */
-body.branded #booking-code { background: #111; color: #d4af37; border-color: #d4af37; }
-body.branded #booking-code p, body.branded #booking-code a { color: #d4af37; font-weight: 700; }
-body.branded #booking-code img { background: #fff; padding: 4px; box-sizing: border-box; }
-
-/* Keep portrait photography and text on printed ads in frame, only on Suburban 1. */
-#idle-show.suburban-fullscreen #idle-photo.uncropped-slide { object-fit: contain }
-
-/* Controls are independent of the covered menu and stay above the photos on iPad. */
-#idle-show.fixed-idle-actions #idle-actions {
-  position: absolute; z-index: 3; left: 14px; right: 14px; bottom: 18px;
-  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-  display: flex; justify-content: center; pointer-events: none;
-}
-#idle-show.fixed-idle-actions #idle-actions .actions {
-  justify-content: center; padding: 8px; gap: 8px; border-radius: 14px;
-  background: #092421ed; box-shadow: 0 6px 24px #0009; pointer-events: auto;
-}
-body.branded #idle-actions .actions button {
-  min-height: 48px; padding: 9px 14px; color: #123d3b; background: var(--passenger-action-fill, #f3fffd); border-color: #468781;
-  font-weight: 650;
-}
-body:not(.branded) #idle-actions .actions button {
-  min-height: 48px; padding: 9px 14px; color: #fff; font-weight: 650;
-}
-body.branded #idle-actions #idle-book-button { background: #12514d; color: #fff; border-color: #86c7bf; }
-#idle-show.fixed-idle-actions #idle-dismiss { padding-bottom: 103px; }
-@media (max-width: 620px) {
-  #idle-show.fixed-idle-actions #idle-dismiss { padding-bottom: 147px; }
-  #idle-show.fixed-idle-actions #idle-actions .actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
-}
-
-/* Suburban 1 passenger controls: shared gold treatment for both company modes. */
-body.suburban-one {
-  --passenger-gold: #d4af37;
-  --passenger-gold-light: #f1cc76;
-  --passenger-gold-ink: #201707;
-}
-body.suburban-one #welcome .copy { min-width: 0 }
-body.suburban-one #welcome .actions { gap: clamp(8px,1.2vw,14px) }
-body.suburban-one #welcome .actions button,
-body.suburban-one #idle-show #idle-actions .actions button {
-  min-height: clamp(64px,8vw,84px);
-  padding: 10px clamp(12px,1.45vw,23px);
-  color: var(--passenger-gold-ink);
-  background: linear-gradient(180deg,var(--passenger-gold-light),var(--passenger-gold));
-  border: 2px solid var(--passenger-gold-light);
-  border-radius: 13px;
-  box-shadow: 0 3px 8px #0005, inset 0 1px #fffb;
-  font: 750 clamp(1.02rem,2.3vw,1.4rem)/1.12 system-ui,sans-serif;
-  text-align: center;
-  white-space: normal;
-}
-body.suburban-one #welcome #book,
-body.suburban-one #idle-show #idle-actions #idle-book-button {
-  background: var(--passenger-gold-light);
-  font-weight: 800;
-}
-body.suburban-one #welcome .actions button:focus-visible,
-body.suburban-one #idle-show #idle-actions .actions button:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 2px;
-  box-shadow: 0 0 0 6px #231708;
-}
-body.suburban-one #idle-show.fixed-idle-actions #idle-actions {
-  left: max(14px, env(safe-area-inset-left));
-  right: max(14px, env(safe-area-inset-right));
-}
-body.suburban-one #idle-show.fixed-idle-actions #idle-actions .actions {
-  max-width: 100%; gap: clamp(8px,1vw,12px); padding: 9px;
-  background: #17110aeb;
-}
-body.suburban-one #idle-show.fixed-idle-actions #idle-dismiss {
-  padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px));
-}
-@media (max-width: 760px) {
-  body.suburban-one #welcome .actions,
-  body.suburban-one #idle-show.fixed-idle-actions #idle-actions .actions {
-    display: grid; grid-template-columns: repeat(2,minmax(0,1fr));
-  }
-  body.suburban-one #idle-show.fixed-idle-actions #idle-dismiss {
-    padding-bottom: calc(192px + env(safe-area-inset-bottom, 0px));
-  }
+@media (min-width:650px) and (orientation:landscape) {
+ main:has(#fleet[hidden]) { grid-template-rows:auto minmax(0,1fr); }
+ main:has(#fleet[hidden]) #google-review { grid-row:2; }
+ main:has(#fleet[hidden]) #welcome { align-self:center; }
 }
