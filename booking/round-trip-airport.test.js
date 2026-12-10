@@ -119,3 +119,22 @@ test('Cadillac regular transfers keep the $90 final minimum on each leg after pr
  assert.equal(fullDiscount.amount,9810);
  assert.equal(fullDiscount.discountCents,1090);
 });
+
+test('Cadillac Logan trips beyond the radius keep a $100 minimum after discounts in both directions',async()=>{
+ const app=server({miles:13,minutes:20,promotion:true});
+ for(const [from,to] of [[logan,pastTen],[pastTen,logan]]){
+  const q=await app.calculateRegularFare(from,to,'cadillac');
+  assert.equal(q.amount,10000);
+  assert.equal(q.minimumFareCents,10000);
+  assert.equal(q.discountCents,0);
+  assert.equal(q.pricingRule,undefined);
+ }
+ const round=await app.calculateRoundTrip({from:logan,to:pastTen,tier:'cadillac',...timing});
+ assert.equal(round.totalCents,20000);
+ const nearFloor=await server({miles:15,minutes:20,promotion:true}).calculateRegularFare(logan,pastTen,'cadillac');
+ assert.equal(nearFloor.originalFareCents,10500);
+ assert.equal(nearFloor.discountCents,500);assert.equal(nearFloor.amount,10000);
+ const farther=await server({miles:24,minutes:20,promotion:true}).calculateRegularFare(logan,pastTen,'cadillac');
+ assert.equal(farther.amount,12690);
+ assert.equal(farther.discountCents,1410);
+});
