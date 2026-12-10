@@ -89,3 +89,10 @@ test('custom-return Cadillac quotes keep the final $90 minimum on both legs',asy
  const q=await preview({...base,tier:'cadillac',serviceType:'round_trip',returnPickupAddress:'Worcester'});
  assert.deepEqual(q,{fareCents:18000,discountCents:1200,currency:'usd'});
 });
+
+test('custom Cadillac return uses each route minimum: $100 for Logan and $90 for a regular leg',async()=>{
+ const sides=[{n:10500,min:10000},{n:9500,min:9000}];
+ const preview=createAdminFarePreview({request:async()=>({ok:true,json:async()=>{const {n,min}=sides.shift();return {outboundFareCents:n,outbound:{amount:n,minimumFareCents:min},discountPercent:10};}})});
+ const q=await preview({...base,tier:'cadillac',serviceType:'round_trip',returnPickupAddress:'Worcester',returnDestinationAddress:'Boston'});
+ assert.deepEqual(q,{fareCents:19000,discountCents:1000,currency:'usd'});
+});
