@@ -18,6 +18,7 @@ app.use((req, res, next) => {
 
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripeSandbox = process.env.STRIPE_BOOKING_SANDBOX === 'true';
+const stripeQa = require('./booking/qa-bridge').qaBridge();
 if(stripeSandbox && (!stripeKey?.startsWith('sk_test_') || process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED === 'true' || process.env.ROUND_TRIP_PRODUCTION_ENABLED === 'true' || process.env.BREVO_API_KEY || process.env.SMTP_APP_PASSWORD)) throw Error('Unsafe sandbox configuration');
 const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRetries: 0 }) : null;
 // The preflight host never accepts other routes that could create or send a commercial booking.
@@ -816,6 +817,7 @@ async function preparePaidBooking(body){
 }
 
 async function forwardPaidBooking(service,booking){
+ if(stripeQa?.matches(booking))return stripeQa.forward(service,booking);
  const forward=paidBookingForwarder(service);
  if(service==="round_trip")return forward({...booking,stripePaid:true});
  return forward({...booking,payment:"coordinate",
@@ -823,7 +825,7 @@ async function forwardPaidBooking(service,booking){
 }
 
 async function notifyPaidBooking(reference,booking,total,checkpoints){
- if(stripeSandbox) return; // Never send real email from sandbox.
+ if(stripeSandbox&&!stripeQa?.matches(booking))return; // Never send real email from sandbox.
  const subject="Paid booking / Reserva pagada — "+reference;
  const text=["Payment received and your ride request is on file. / Recibimos el pago y registramos tu solicitud de viaje.",reference,
   booking.name,booking.from+" → "+booking.to,booking.date+" "+booking.time,
@@ -831,6 +833,7 @@ async function notifyPaidBooking(reference,booking,total,checkpoints){
   "Total paid / Total pagado: $"+(total/100).toFixed(2),booking.details].join("\n");
  await require('./booking/paid-email').sendPaidEmailRecipients({reference,checkpoints,send:(recipient,idempotencyKey)=>{
   const customer=recipient==='customer';
+  if(stripeSandbox)return stripeQa.capture(recipient,reference,customer?booking.email:'admin-qa@example.test',subject,text);
   return sendBookingEmail({to:customer?booking.email:notificationEmail,subject,text,
    replyTo:customer?notificationEmail:booking.email,idempotencyKey,paidRetry:true});
  }});
