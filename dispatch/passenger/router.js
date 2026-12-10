@@ -113,6 +113,7 @@ function createPassengerRouter({ db, requireAdmin }) {
     res.sendFile(path.join(__dirname, req.params.file));
   });
 
+  const recoveredPhotos = require('./slides/recovered-photos.json');
   const assets = {
     'logo.png': 'pimentel-approved-logo.png', 'icon-192.png': 'passenger-icon-192.png',
     'icon-512.png': 'passenger-icon-512.png',
@@ -123,6 +124,9 @@ function createPassengerRouter({ db, requireAdmin }) {
     const { file } = req.params;
     if (['cash-app.png', 'venmo.png', 'zelle.png'].includes(file)) {
       return res.sendFile(path.join(__dirname, 'payments', file));
+    }
+    if (['back-bay.webp', 'seaport.webp', 'skyline.webp', 'suburban.webp'].includes(file) && Object.hasOwn(recoveredPhotos, file)) {
+      return res.type('image/webp').send(Buffer.from(recoveredPhotos[file], 'base64'));
     }
     if (!Object.hasOwn(assets, file)) return res.sendStatus(404);
     res.sendFile(path.join(__dirname, '../../assets', assets[file]));
