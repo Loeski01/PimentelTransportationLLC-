@@ -1,4 +1,4 @@
-const cacheName = 'passenger-shell-v4:' + new URL(self.registration.scope).pathname;
+const cacheName = 'passenger-shell-v5:' + new URL(self.registration.scope).pathname;
 const shell = ['', 'screen.js', 'screen.css'].map(file => new URL(file, self.registration.scope).href);
 
 self.addEventListener('install', event => {

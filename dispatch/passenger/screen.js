@@ -129,7 +129,7 @@ function render(state) {
   if (current.mode !== state.mode) resetCarousel();
   current = state;
   document.body.classList.toggle('branded', branded);
-  for (const id of ['logo', 'book', 'booking-code']) byId(id).hidden = !branded;
+  for (const id of ['logo', 'book', 'booking-code', 'cover-mast', 'cover-vehicle', 'cover-footer', 'cover-book-now']) byId(id).hidden = !branded;
   byId('tip').hidden = !state.tips;
   translate();
   resumeCarousel();
@@ -148,6 +148,7 @@ async function sync() {
   }
 }
 
+byId('cover-book-now').onclick = () => byId('book').click();
 byId('book').onclick = () => {
   if (current.mode !== 'pimentel') return;
   show('book', text('Book a Ride', 'Reserva un viaje'));
