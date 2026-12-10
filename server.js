@@ -330,9 +330,10 @@ function insideLoganRadius(location, radiusMiles) {
 const SERVICE_RATES = Object.freeze({
   luxury: {base:35, mile:3.5, minute:0.5, minimum:65, hourly:95},
   comfort: {base:30, mile:2.75, minute:0.35, minimum:55, hourly:75},
-  cadillac: {base:35, mile:4, minute:0.5, minimum:80, hourly:110}
+  cadillac: {base:35, mile:4, minute:0.5, minimum:80, hourly:110},
+  sedan: {base:35, mile:3.5, minute:0.5, minimum:75}
 });
-const serviceTierName = tier => ({comfort:'Comfort Private Ride',luxury:'Executive Black SUV',cadillac:'Cadillac Premium'})[tier];
+const serviceTierName = tier => ({comfort:'Comfort Private Ride',luxury:'Executive Black SUV',cadillac:'Cadillac Premium',sedan:'Luxury Sedan'})[tier];
 const validTier = tier => Object.prototype.hasOwnProperty.call(SERVICE_RATES, tier);
 async function getRoute(from, to) {
   // Route distance and duration don't depend on the selected vehicle.
@@ -371,7 +372,7 @@ async function calculateFare(from, to, tier = 'luxury') {
   const minutes = route.duration / 60;
   const suv = tier !== 'comfort';
   const cadillac = tier === 'cadillac';
-  const loganFlatFare = cadillac ? 100 : LOGAN_SUV_FLAT_FARE;
+  const loganFlatFare = cadillac ? 100 : tier==='sedan' ? 85 : LOGAN_SUV_FLAT_FARE;
   const pickupLodging = suv && isLoganLodging(from, a);
   const loganPickup = !pickupLodging && loganAirportEndpoint(from, a);
   const loganDropoff = !(suv && isLoganLodging(to, b)) && loganAirportEndpoint(to, b);
@@ -418,13 +419,16 @@ async function regularDiscountEnabled() {
   throw new QuoteError(503, "PROMOTION_UNAVAILABLE", "No se pudo verificar la tarifa vigente. Inténtalo nuevamente.");
 }
 
-function regularSavings(cents, enabled) {
-  return enabled ? Math.round(cents / 10) : 0;
+const SEDAN_MIN_CENTS = SERVICE_RATES.sedan.minimum * 100;
+function regularSavings(cents, enabled, tier) {
+  if (!enabled) return 0;
+  const quoted = Math.round(cents / 10);
+  return tier === 'sedan' ? Math.min(quoted, Math.max(0, cents - SEDAN_MIN_CENTS)) : quoted;
 }
 
 async function calculateRegularFare(from, to, tier) {
   const [fare, enabled] = await Promise.all([calculateFare(from, to, tier), regularDiscountEnabled()]);
-  const discountCents = regularSavings(fare.amount, enabled && !fare.loganLocalTransfer && !fare.promotionExclusion);
+  const discountCents = regularSavings(fare.amount, enabled && !fare.loganLocalTransfer && !fare.promotionExclusion, tier);
   return {...fare, originalFareCents:fare.amount, discountCents, amount:fare.amount - discountCents};
 }
 
@@ -446,8 +450,14 @@ async function calculateRoundTrip(body) {
   const inbound = await calculateFare(to.trim(), from.trim(), tier);
   const airportExtrasCents = outbound.amount - outbound.transportOnlyCents + inbound.amount - inbound.transportOnlyCents;
   const promotionExclusion = outbound.promotionExclusion || inbound.promotionExclusion;
-  const discountPercent = outbound.loganLocalTransfer || inbound.loganLocalTransfer || promotionExclusion ? 0 : 10;
+  const discountPercent = outbound.loganLocalTransfer || inbound.loganLocalTransfer || promotionExclusion ||
+    (tier==='sedan' && !await regularDiscountEnabled()) ? 0 : 10;
   const totals = roundTripTotals(outbound.transportOnlyCents, inbound.transportOnlyCents, airportExtrasCents, discountPercent);
+  if (tier==='sedan') {
+    totals.discountCents = regularSavings(outbound.transportOnlyCents, Boolean(discountPercent), tier) +
+      regularSavings(inbound.transportOnlyCents, Boolean(discountPercent), tier);
+    totals.totalCents = totals.subtotalCents + totals.extrasCents - totals.discountCents;
+  }
   return { tripType: "round_trip", tier, from: from.trim(), to: to.trim(),
     date, time, returnDate, returnTime, outbound, inbound, ...totals,
     discountPercent, ...(promotionExclusion ? {promotionExclusion} : {}), currency: "usd" };
@@ -672,6 +682,10 @@ async function sendBookingEmail({to, subject, text, replyTo, idempotencyKey, pai
     clearTimeout(timeout);
   }
 }
+app.get("/api/vehicle-options",(_req,res)=>{
+  res.setHeader("Cache-Control","no-store");
+  res.json({sedanTransfers:true});
+});
 app.get("/api/website-promotion", async (req,res) => {
   res.setHeader("Cache-Control", "no-store");
   try {res.json({enabled:await regularDiscountEnabled()});}
