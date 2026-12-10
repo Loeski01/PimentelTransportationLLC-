@@ -54,3 +54,15 @@ dialog iframe { display: block; width: 100%; height: 70dvh; border: 0; backgroun
 #google-review { display:flex; align-items:center; gap:12px; padding:10px; margin:12px 0; border:1px solid #f1cc76; border-radius:12px; background:#121212; color:#f1cc76; }
 #google-review img { flex-shrink:0; background:white; }
 @media (min-width:650px) and (orientation:landscape) { #google-review { margin:0; } }
+
+/* Give the slideshow the available left-hand area while retaining controls. */
+@media (min-width:650px) and (orientation:landscape) {
+ main:has(#fleet:not([hidden])) { grid-template-rows:auto minmax(0,1fr) auto; }
+ main:has(#fleet:not([hidden])) #fleet { grid-row:2; object-fit:cover; }
+ main:has(#fleet:not([hidden])) #welcome { grid-row:3; }
+ main:has(#fleet:not([hidden])) #welcome h1,
+ main:has(#fleet:not([hidden])) #welcome .copy > p,
+ main:has(#fleet:not([hidden])) #logo { display:none; }
+ main:has(#fleet:not([hidden])) #booking-code { max-width:90px; }
+ #google-review img { max-height:32dvh; width:auto; max-width:100%; }
+}
