@@ -312,10 +312,10 @@ test('concurrent vehicle quotes and reverse legs reuse lookups without changing 
   ...['luxury','cadillac','sedan','comfort'].map(tier=>quote({from,to,tier})),
   quote({from:to,to:from,tier:'luxury'})
  ]);
- assert.deepEqual(results.map(r=>[r.status,r.data.amount]),[[200,8000],[200,8500],[200,8000],[200,6450],[200,8000]]);
+ assert.deepEqual(results.map(r=>[r.status,r.data.amount]),[[200,8000],[200,9000],[200,8000],[200,6450],[200,8000]]);
  assert.deepEqual([...addresses],[['Boston',1],['Woburn',1]]);
  assert.equal(routes,2);
- assert.equal((await quote({from,to,tier:'cadillac'})).data.amount,8500);
+ assert.equal((await quote({from,to,tier:'cadillac'})).data.amount,9000);
  assert.equal(routes,2);
 });
 

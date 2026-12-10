@@ -330,7 +330,7 @@ function insideLoganRadius(location, radiusMiles) {
 const SERVICE_RATES = Object.freeze({
   luxury: {base:35, mile:3.5, minute:0.5, minimum:75, hourly:95},
   comfort: {base:30, mile:2.75, minute:0.35, minimum:55, hourly:75},
-  cadillac: {base:35, mile:4, minute:0.5, minimum:80, hourly:110},
+  cadillac: {base:35, mile:4, minute:0.5, minimum:90, hourly:110},
   sedan: {base:35, mile:3.5, minute:0.5, minimum:75}
 });
 const serviceTierName = tier => ({comfort:'Comfort Private Ride',luxury:'Executive Black SUV',cadillac:'Cadillac Premium',sedan:'Luxury Sedan'})[tier];
@@ -419,7 +419,7 @@ async function regularDiscountEnabled() {
   throw new QuoteError(503, "PROMOTION_UNAVAILABLE", "No se pudo verificar la tarifa vigente. Inténtalo nuevamente.");
 }
 
-const usesFinalMinimum = tier => tier === 'luxury' || tier === 'sedan';
+const usesFinalMinimum = tier => tier === 'luxury' || tier === 'sedan' || tier === 'cadillac';
 function regularSavings(cents, enabled, tier) {
   if (!enabled) return 0;
   const quoted = Math.round(cents / 10);

@@ -90,7 +90,7 @@ test('Cadillac Logan flat fare is $100 each way and stays separate from Suburban
  const outside=await server({miles:15,minutes:30}).calculateFare(logan,pastTen,'cadillac');
  assert.equal(outside.amount,11000);assert.equal(outside.airportFee,0);
 });
-test('Cadillac uses $80 base minimum and adds exactly $0.50 per routed mile in all tiers',async()=>{
+test('Cadillac uses $90 minimum and adds exactly $0.50 per routed mile in all tiers',async()=>{
  for(const miles of [30,31,99.99,100,100.01,211]){
   const app=server({miles,minutes:20});
   const cad=await app.calculateFare(city,street,'cadillac');
@@ -98,7 +98,24 @@ test('Cadillac uses $80 base minimum and adds exactly $0.50 per routed mile in a
   assert.ok(Math.abs(cad.mileage-sub.mileage-miles*0.50)<1e-8);
  }
  const q=await server({miles:2,minutes:5}).calculateFare(city,street,'cadillac');
- assert.equal(q.amount,8000);
+ assert.equal(q.amount,9000);
  const long=await server({miles:101,minutes:20,promotion:true}).calculateRegularFare(city,street,'cadillac');
  assert.equal(long.discountCents,0);assert.equal(long.promotionExclusion,'suv_over_100_miles');
+});
+
+test('Cadillac regular transfers keep the $90 final minimum on each leg after promotion',async()=>{
+ const short=server({miles:2,minutes:5,promotion:true});
+ const quote=await short.calculateRegularFare(city,street,'cadillac');
+ assert.equal(quote.amount,9000);
+ assert.equal(quote.discountCents,0);
+ const rt=await short.calculateRoundTrip({from:city,to:street,tier:'cadillac',...timing});
+ assert.equal(rt.totalCents,18000);
+ assert.equal(rt.discountCents,0);
+ const nearFloor=await server({miles:13,minutes:20,promotion:true}).calculateRegularFare(city,street,'cadillac');
+ assert.equal(nearFloor.originalFareCents,9700);
+ assert.equal(nearFloor.amount,9000);
+ assert.equal(nearFloor.discountCents,700);
+ const fullDiscount=await server({miles:16,minutes:20,promotion:true}).calculateRegularFare(city,street,'cadillac');
+ assert.equal(fullDiscount.amount,9810);
+ assert.equal(fullDiscount.discountCents,1090);
 });
