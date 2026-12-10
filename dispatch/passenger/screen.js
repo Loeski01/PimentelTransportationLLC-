@@ -14,7 +14,8 @@ let activity = '';
 let bookingTimer;
 let current = { mode: 'partner', tips: false };
 const text = (en, es) => spanish ? es : en;
-const photos = ['airport.webp', 'executive.webp', 'escalade.webp'];
+const tourismPhotos = ['back-bay.webp', 'seaport.webp', 'skyline.webp'];
+const brandedPhotos = ['suburban.webp', 'back-bay.webp', 'executive.webp', 'seaport.webp', 'escalade.webp', 'skyline.webp', 'airport.webp'];
 let photo = 0;
 let nextPhotoAt = Date.now() + 60000;
 let slideshowActive = false;
@@ -61,10 +62,15 @@ dialog.addEventListener('cancel', event => { event.preventDefault(); close(); })
 function render(state) {
   const branded = state.mode === 'pimentel';
   if ((activity === 'book' && !branded) || (activity === 'tip' && !state.tips)) close();
+  if (current.mode !== state.mode) {
+    slideshowActive = false;
+    photo = 0;
+    nextPhotoAt = Date.now() + 60000;
+  }
   current = state;
   document.body.classList.toggle('branded', branded);
   for (const id of ['logo', 'book', 'booking-code']) byId(id).hidden = !branded;
-  byId('fleet').hidden = !branded || !slideshowActive;
+  byId('fleet').hidden = !slideshowActive;
   byId('tip').hidden = !state.tips;
   translate();
 }
@@ -232,7 +238,7 @@ function games() {
 byId('games').onclick = games;
 setInterval(() => {
   if (activity || document.hidden) { nextPhotoAt += 1000; return; }
-  if (current.mode !== 'pimentel') { slideshowActive = false; photo = 0; nextPhotoAt = Date.now() + 60000; byId('fleet').hidden = true; return; }
+  const photos = current.mode === 'pimentel' ? brandedPhotos : tourismPhotos;
   if (Date.now() < nextPhotoAt) return;
   if (slideshowActive && ++photo >= photos.length) {
     slideshowActive = false;
