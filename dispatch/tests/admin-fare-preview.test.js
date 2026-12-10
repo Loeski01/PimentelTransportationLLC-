@@ -82,3 +82,10 @@ test('custom-return Suburban and sedan quotes preserve the $75 final minimum per
   assert.deepEqual(q,{fareCents:15000,discountCents:1000,currency:'usd'});
  }
 });
+
+test('custom-return Cadillac quotes keep the final $90 minimum on both legs',async()=>{
+ const sides=[9500,9700];
+ const preview=createAdminFarePreview({request:async()=>({ok:true,json:async()=>{const n=sides.shift();return {outboundFareCents:n,outbound:{amount:n},discountPercent:10};}})});
+ const q=await preview({...base,tier:'cadillac',serviceType:'round_trip',returnPickupAddress:'Worcester'});
+ assert.deepEqual(q,{fareCents:18000,discountCents:1200,currency:'usd'});
+});
