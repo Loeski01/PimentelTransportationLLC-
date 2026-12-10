@@ -292,6 +292,34 @@ function memory() {
   button(gamesTitle(), games);
 }
 
+function photoCredits() {
+  show('credits', text('Photo credits', 'Créditos de fotos'));
+  add('p', text('The tourism photos were resized and may be cropped to fit.',
+    'Las fotos turísticas se ajustaron de tamaño y pueden recortarse para adaptarse a la pantalla.'));
+  const list = add('ul', '');
+  list.className = 'photo-credits-list';
+  const rows = [
+    ['Back Bay', 'Ajay Suresh', "Boston_-_Back_Bay%27s_Commonwealth_Avenue_(48718573608).jpg", 'by/2.0'],
+    ['Boston Seaport', 'Beyond My Ken', '2017_Fan_Pier_and_Seaport_District_from_Central_Wharf.jpg', 'by-sa/4.0'],
+    ['Boston Logan · Terminal E', 'TCY', 'Terminal_E,_Boston_Logan_Airport.jpg', 'by-sa/4.0'],
+    ['Mount Washington', 'wwoods', 'Mt._Washington_from_Bretton_Woods.JPG', 'by-sa/2.5'],
+    ['Newport · Cliff Walk', 'Melissa McMasters', 'Cliff_Walk,_Newport,_RI.jpg', 'by/2.0']
+  ];
+  for (const [title, creator, file, license] of rows) {
+    const row = add('li', '', list);
+    const source = add('a', title, row);
+    source.href = 'https://commons.wikimedia.org/wiki/File:' + file;
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+    row.append(' · ' + creator + ' · ');
+    const terms = add('a', 'CC ' + license.replace('/', ' ').toUpperCase(), row);
+    terms.href = 'https://creativecommons.org/licenses/' + license + '/';
+    terms.target = '_blank';
+    terms.rel = 'noopener noreferrer';
+  }
+  button(text('Back to games', 'Volver a juegos'), games);
+}
+
 function games() {
   show('games', gamesTitle());
   const bostonTitle = text('Boston Trivia', 'Trivia de Boston');
@@ -299,6 +327,7 @@ function games() {
   button(bostonTitle, () => trivia(boston, bostonTitle));
   button(generalTitle, () => trivia(general, generalTitle));
   button(text('Memory Match', 'Juego de memoria'), memory);
+  button(text('Photo credits', 'Créditos de fotos'), photoCredits).className = 'photo-credits-control';
 }
 
 byId('games').onclick = games;
