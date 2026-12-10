@@ -684,7 +684,7 @@ async function sendBookingEmail({to, subject, text, replyTo, idempotencyKey, pai
 }
 app.get("/api/vehicle-options",(_req,res)=>{
   res.setHeader("Cache-Control","no-store");
-  res.json({sedanTransfers:true});
+  res.json({sedanTransfers:true,sedanHourly:true,hourlyPromotion:false});
 });
 app.get("/api/website-promotion", async (req,res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -712,12 +712,10 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  let pricing;
  try{
   pricing=calculateHourlyBooking({hours:b.hours,tier,tipPercent:b.tipPercent,tipCents:b.tipCents});
-  const discountCents=regularSavings(pricing.fareCents,await regularDiscountEnabled());
-  const fareCents=pricing.fareCents-discountCents;
-  const tipCents=b.tipPercent?Math.round(fareCents*b.tipPercent/100):pricing.tipCents;
-  if((discountCents || b.expectedFareCents !== undefined) && b.expectedFareCents !== fareCents)
+  const {fareCents}=pricing;
+  if(b.expectedFareCents !== undefined && b.expectedFareCents !== fareCents)
    return res.status(409).json({code:"FARE_CHANGED",error:"The hourly fare changed. Review the new total before booking."});
-  pricing={...pricing,originalFareCents:pricing.fareCents,discountCents,fareCents,tipCents,totalCents:fareCents+tipCents};
+  pricing={...pricing,originalFareCents:fareCents,discountCents:0};
  }
  catch(error){
   if(error instanceof QuoteError)return sendError(res,error);
@@ -805,7 +803,7 @@ async function preparePaidBooking(body){
   let fare;
   try{fare=require("./booking/hourly-pricing").calculateHourlyBooking({hours:body.hours,tier,tipPercent,tipCents});}
   catch{throw new QuoteError(400,"HOURS_INVALID","Invalid hourly duration. / Duración por horas inválida.");}
-  fareCents=fare.fareCents-regularSavings(fare.fareCents,await regularDiscountEnabled());
+  fareCents=fare.fareCents;
   booking.to=to||"Hourly chauffeur service — itinerary to be confirmed";
   booking.details="Hourly chauffeur / Servicio por horas: "+fare.hours+" h. "+details;
  }else{
