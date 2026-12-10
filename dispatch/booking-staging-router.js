@@ -175,7 +175,7 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
   const b=req.body||{};
   if((b.sourceVehicle != null && !vehicleLabel(b.sourceVehicle)) ||
    !/^PT-[A-Z0-9-]{4,64}$/.test(b.reference||'')||
-   !['luxury','comfort','cadillac'].includes(b.tier)||!['later','coordinate'].includes(b.payment)||
+   !['luxury','comfort','cadillac','sedan'].includes(b.tier)||!['later','coordinate'].includes(b.payment)||
    !/^\d{4}-\d{2}-\d{2}$/.test(b.date||'')||!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time||'')||
    ![b.name,b.phone,b.email,b.from,b.to].every(x=>typeof x==='string'&&x.trim()&&x.length<=254)||
    (!(b.quotePending===true&&b.fareCents===null)&&(!Number.isSafeInteger(b.fareCents)||b.fareCents<0))||!Number.isSafeInteger(b.tipCents)||b.tipCents<0)
