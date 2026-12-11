@@ -17,7 +17,7 @@ function screen(vehicle, mode, tips = true, globals = {}) {
     });
     return elements.get(id);
   };
-  const document = { getElementById: element, querySelectorAll: () => [], addEventListener: (x,f) => listeners[x]=f,
+  const document = { getElementById: element, querySelectorAll: () => [], querySelector: () => element('main'), addEventListener: (x,f) => listeners[x]=f,
     body: element('body'), documentElement: {}, hidden: false };
   const ctx = vm.createContext({
     document, location: { pathname: '/passenger/' + vehicle + '/' },
@@ -97,4 +97,28 @@ test('the branded cover gets a full minute after its artwork loads, not after op
   assert.equal(branded.element('fleet').hidden, true);
   branded.tick(1);
   assert.equal(branded.element('fleet').hidden, false);
+});
+
+test('both screens return home on a photo tap and restart a full minute before the next lap', () => {
+  for (const mode of ['pimentel', 'partner']) {
+    const s = screen('vehicle-1', mode);
+    const home = s.element('carousel-home');
+    assert.equal(home.hidden, true);
+    s.tick(62_000);
+    assert.equal(home.hidden, false);
+    s.run('show("games","Games")');
+    home.onclick();
+    assert.equal(s.element('fleet').hidden, false);
+    s.run('close()');
+    home.onclick();
+    assert.equal(home.hidden, true);
+    assert.equal(s.element('fleet').hidden, true);
+    assert.equal(s.element('booking-code').hidden, mode === 'partner');
+    assert.equal(s.element('tip').hidden, false);
+    s.tick(59_999);
+    assert.equal(s.element('fleet').hidden, true);
+    s.tick(1);
+    assert.equal(home.hidden, false);
+    assert.equal(s.events.at(-1), s.events[0]);
+  }
 });
