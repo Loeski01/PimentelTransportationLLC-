@@ -209,7 +209,10 @@ byId('tip').onclick = () => {
   grid.className = 'payment-grid';
   for (const [provider, file] of [['Venmo','venmo'], ['Zelle','zelle'], ['Cash App','cash-app']]) {
     const card = add('figure', '', grid);
-    const image = add('img', '', card);
+    card.dataset.provider = file;
+    const code = add('div', '', card);
+    code.className = 'payment-code';
+    const image = add('img', '', code);
     image.src = '/passenger-assets/' + file + '.png';
     image.alt = 'QR · ' + provider;
     add('figcaption', provider, card);
