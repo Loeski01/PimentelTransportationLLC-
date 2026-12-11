@@ -6,7 +6,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const base = join(__dirname, '../passenger');
 const source = readFileSync(join(base, 'screen.js'), 'utf8');
-function screen(vehicle, mode, tips = true) {
+function screen(vehicle, mode, tips = true, globals = {}) {
   let now = 0, serial = 0;
   const events = [], elements = new Map(), timers = new Map(), listeners = {};
   const element = id => {
@@ -23,7 +23,7 @@ function screen(vehicle, mode, tips = true) {
     document, location: { pathname: '/passenger/' + vehicle + '/' },
     window: { addEventListener() {} }, navigator: {}, URL, AbortSignal, fetch: () => new Promise(() => {}),
     Date: { now: () => now }, setTimeout: (fn, ms) => { timers.set(++serial, { fn, at: now + ms }); return serial; },
-    clearTimeout: id => timers.delete(id)
+    clearTimeout: id => timers.delete(id), ...globals
   });
   vm.runInContext(source, ctx);
   const run = code => vm.runInContext(code, ctx);
@@ -81,4 +81,20 @@ test('the three regional images are real local WebP assets', () => {
     const data = readFileSync(join(base,'slides',name+'.webp'));
     assert.equal(data.toString('ascii',8,12),'WEBP');
   }
+});
+
+test('the branded cover gets a full minute after its artwork loads, not after opening the shell', async () => {
+  let finishLoading;
+  class Image {
+    decode() { return new Promise(resolve => { finishLoading = resolve; }); }
+  }
+  const branded = screen('vehicle-1', 'pimentel', true, { Image });
+  branded.tick(3000);
+  assert.equal(branded.element('fleet').hidden, true);
+  finishLoading();
+  await new Promise(resolve => setImmediate(resolve));
+  branded.tick(59999);
+  assert.equal(branded.element('fleet').hidden, true);
+  branded.tick(1);
+  assert.equal(branded.element('fleet').hidden, false);
 });
