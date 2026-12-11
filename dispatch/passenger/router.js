@@ -142,7 +142,7 @@ function createPassengerRouter({ db, requireAdmin }) {
       id: start, start_url: start, scope: start, display: 'standalone', orientation: 'landscape',
       name: 'Passenger Screen · ' + vehicleLabel(vehicle), short_name: 'Passenger Screen',
       background_color: '#121212', theme_color: '#121212',
-      icons: [192, 512].map(size => ({ src: '/passenger-assets/icon-' + size + '.png', sizes: size + 'x' + size, type: 'image/png' }))
+      icons: [192, 512].map(size => ({ src: '/passenger-assets/passenger-green-' + size + '.png', sizes: size + 'x' + size, type: 'image/png' }))
     });
   });
 
@@ -184,6 +184,9 @@ function createPassengerRouter({ db, requireAdmin }) {
   };
   router.get('/passenger-assets/:file', (req, res) => {
     const { file } = req.params;
+    if (['passenger-green-180.png', 'passenger-green-192.png', 'passenger-green-512.png'].includes(file)) {
+      return res.sendFile(path.join(__dirname, 'icons', file));
+    }
     if (file === 'pimentel-welcome-cover.jpg') return res.sendFile(path.join(__dirname, 'slides', file));
     if (['cash-app.png', 'venmo.png', 'zelle.png'].includes(file)) {
       return res.sendFile(path.join(__dirname, 'payments', file));
