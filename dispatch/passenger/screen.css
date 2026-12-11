@@ -285,3 +285,17 @@ body.branded #activity:not([data-activity="book"]) h2 { font-size:clamp(1.15rem,
 body.branded #activity :is(.game-picker,.star-board,.answers) button { min-height:48px; font-size:clamp(.85rem,2vw,1.15rem) }
 body.branded #activity .game-picker button:nth-child(2n) { background:#51278c; border-color:#bba3ed }
 body.branded #activity[data-activity="games"] .star-board .star-target { color:#372102; background:#f8d563; border-color:#805718 }
+
+/* Tapping the slideshow picture returns home, without covering the controls or QR codes. */
+#carousel-home {
+  grid-area:photo; z-index:1; align-self:stretch; justify-self:stretch;
+  display:flex; justify-content:flex-end; align-items:flex-end;
+  min-width:0; min-height:0; padding:clamp(5px,1.2vw,14px);
+  color:#fff0b7; background:transparent; border:0; border-radius:clamp(9px,1.4vw,22px);
+  touch-action:manipulation;
+}
+#carousel-home span {
+  padding:5px 9px; border-radius:9px; background:#14100eeb;
+  border:1px solid #d8af56; font:650 clamp(.64rem,1.3vw,.9rem)/1.2 system-ui,sans-serif;
+}
+#carousel-home:focus-visible { outline-offset:-5px }

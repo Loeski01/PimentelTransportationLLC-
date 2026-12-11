@@ -28,6 +28,7 @@ const brandedPhotos = companyPhotos.flatMap((item, index) => [item, tourismPhoto
 const homeDuration = 60_000;
 const slideDuration = 8_500;
 const fleet = byId('fleet');
+const carouselHome = byId('carousel-home');
 const preview = location.pathname.endsWith('/preview');
 let photo = -1;
 let carouselTimer;
@@ -75,6 +76,7 @@ function resetCarousel() {
   pauseCarousel();
   photo = -1;
   fleet.hidden = true;
+  carouselHome.hidden = true;
   document.body.classList.remove('slideshow');
   remaining = homeDuration;
 }
@@ -88,11 +90,21 @@ function advanceCarousel() {
     fleet.src = '/passenger-assets/' + file;
     fleet.alt = caption;
     fleet.hidden = false;
+    carouselHome.hidden = false;
     document.body.classList.add('slideshow');
     remaining = slideDuration;
   }
   resumeCarousel();
 }
+function returnToWelcome() {
+  if (photo < 0 || activity) return;
+  resetCarousel();
+  resumeCarousel();
+}
+carouselHome.onclick = returnToWelcome;
+document.querySelector('main')?.addEventListener('click', event => {
+  if (!event.target.closest('button, a, #codes')) returnToWelcome();
+});
 fleet.addEventListener('error', () => {
   if (fleet.hidden || activity || document.hidden) return;
   pauseCarousel();
