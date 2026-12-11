@@ -299,3 +299,43 @@ body.branded #activity[data-activity="games"] .star-board .star-target { color:#
   border:1px solid #d8af56; font:650 clamp(.64rem,1.3vw,.9rem)/1.2 system-ui,sans-serif;
 }
 #carousel-home:focus-visible { outline-offset:-5px }
+
+/* Propina only: provider colors without replacing the verified QR images. */
+body.branded #activity[data-activity="tip"] {
+  color-scheme: light;
+  color: #302005;
+  border-color: #95640f;
+  background: linear-gradient(145deg, #fff1c3 0%, #f1cc76 52%, #d99f36 100%);
+}
+body.branded #activity[data-activity="tip"] .dialog-bar button {
+  color: #302005;
+  background: #fff3cc;
+  border-color: #95640f;
+}
+#activity[data-activity="tip"] .payment-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(5px, 1.4vw, 16px);
+  max-width: 690px;
+  margin-inline: auto;
+}
+body #activity[data-activity="tip"] .payment-grid figure {
+  width: auto;
+  min-width: 0;
+  padding: clamp(3px, .8vw, 9px);
+  border: 1px solid var(--provider-ink);
+  border-radius: 10px;
+  background: var(--provider-tint);
+  color: var(--provider-ink);
+}
+.payment-grid [data-provider="venmo"] { --provider-ink:#174b86; --provider-tint:#e8f3ff }
+.payment-grid [data-provider="zelle"] { --provider-ink:#552398; --provider-tint:#f2e9ff }
+.payment-grid [data-provider="cash-app"] { --provider-ink:#00612d; --provider-tint:#e1fae9 }
+.payment-code {
+  isolation: isolate;
+  width: min(100%, 190px, 46dvh);
+  margin-inline: auto;
+  background: var(--provider-ink);
+}
+.payment-code img { mix-blend-mode: screen }
+#activity[data-activity="tip"] figcaption { font-weight: 800 }
