@@ -33,6 +33,26 @@ let photo = -1;
 let carouselTimer;
 let deadline;
 let remaining = homeDuration;
+let waitingForCover = false;
+let coverLoadSequence = 0;
+
+function prepareBrandedCover() {
+  if (typeof Image !== 'function' || typeof Image.prototype.decode !== 'function') return;
+  waitingForCover = true;
+  const sequence = ++coverLoadSequence;
+  const artwork = new Image();
+  artwork.src = '/passenger-assets/pimentel-welcome-cover.jpg';
+  const settle = () => {
+    if (sequence !== coverLoadSequence) return;
+    waitingForCover = false;
+    resumeCarousel();
+  };
+  const fallback = setTimeout(settle, 5000);
+  artwork.decode().catch(() => {}).then(() => {
+    clearTimeout(fallback);
+    settle();
+  });
+}
 
 function pauseCarousel() {
   if (carouselTimer === undefined) return;
@@ -42,7 +62,8 @@ function pauseCarousel() {
 }
 
 function resumeCarousel() {
-  if (activity || document.hidden || carouselTimer !== undefined) return;
+  if (activity || document.hidden || carouselTimer !== undefined ||
+      (current.mode === 'pimentel' && waitingForCover)) return;
   deadline = Date.now() + remaining;
   carouselTimer = setTimeout(() => {
     carouselTimer = undefined;
@@ -126,7 +147,10 @@ dialog.addEventListener('cancel', event => { event.preventDefault(); close(); })
 function render(state) {
   const branded = state.mode === 'pimentel';
   if ((activity === 'book' && !branded) || (activity === 'tip' && !state.tips)) close();
-  if (current.mode !== state.mode) resetCarousel();
+  if (current.mode !== state.mode) {
+    resetCarousel();
+    if (branded) prepareBrandedCover();
+  }
   current = state;
   document.body.classList.toggle('branded', branded);
   for (const id of ['logo', 'book', 'booking-code', 'cover-mast', 'cover-vehicle', 'cover-footer', 'cover-book-now']) byId(id).hidden = !branded;
@@ -320,13 +344,47 @@ function photoCredits() {
   button(text('Back to games', 'Volver a juegos'), games);
 }
 
+function starHunt() {
+  let round = 0;
+  let target = -1;
+  function next() {
+    show('games', text('Find the Star', 'Encuentra la estrella'));
+    if (round === 8) {
+      add('p', text('You found all 8 stars!', '¡Encontraste las 8 estrellas!'));
+      button(text('Play again', 'Jugar de nuevo'), starHunt);
+      button(gamesTitle(), games);
+      return;
+    }
+    add('p', text('Tap the gold star · ', 'Toca la estrella dorada · ') + (round + 1) + '/8');
+    const board = add('div', '');
+    board.className = 'star-board';
+    target = (target + 1 + Math.floor(Math.random() * 8)) % 9;
+    for (let index = 0; index < 9; index++) {
+      const isStar = index === target;
+      const tile = button(isStar ? '★' : '◆', () => {
+        if (!isStar) return;
+        round++;
+        next();
+        content.querySelector('button')?.focus();
+      }, board);
+      if (isStar) tile.className = 'star-target';
+      tile.setAttribute('aria-label', isStar ? text('Gold star', 'Estrella dorada') : text('Diamond ', 'Rombo ') + (index + 1));
+    }
+    button(gamesTitle(), games);
+  }
+  next();
+}
+
 function games() {
   show('games', gamesTitle());
   const bostonTitle = text('Boston Trivia', 'Trivia de Boston');
   const generalTitle = text('General Trivia', 'Trivia general');
-  button(bostonTitle, () => trivia(boston, bostonTitle));
-  button(generalTitle, () => trivia(general, generalTitle));
-  button(text('Memory Match', 'Juego de memoria'), memory);
+  const picker = add('div', '');
+  picker.className = 'game-picker';
+  button(bostonTitle, () => trivia(boston, bostonTitle), picker);
+  button(generalTitle, () => trivia(general, generalTitle), picker);
+  button(text('Memory Match', 'Juego de memoria'), memory, picker);
+  button(text('Find the Star', 'Encuentra la estrella'), starHunt, picker);
   button(text('Photo credits', 'Créditos de fotos'), photoCredits).className = 'photo-credits-control';
 }
 

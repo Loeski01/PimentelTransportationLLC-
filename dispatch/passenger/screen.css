@@ -170,3 +170,118 @@ body.branded:not(.slideshow) .cover-stars b { margin-left:3px; color:#4285f4; fo
 #activity .photo-credits-control { display:block; margin-top:12px; min-height:44px; background:transparent; color:#f1cc76; border-color:#f1cc7660; }
 .photo-credits-list { display:grid; gap:10px; padding-inline-start:20px; font-size:.82rem; }
 .photo-credits-list a { color:#f1cc76; }
+
+/* Restore the original unlettered hotel photograph and gold controls in partner mode. */
+body:not(.branded):not(.slideshow) main::before {
+  background:linear-gradient(0deg,#c7f3ee 0%,#c7f3eef5 18%,#c7f3ee45 47%,transparent 68%),
+    url('/passenger-assets/pimentel-hotel-ad.webp') center / cover no-repeat;
+}
+body:not(.branded):not(.slideshow) #welcome {
+  align-self:end; padding:0 0 clamp(10px,5dvh,50px); color:#123d3b;
+}
+body:not(.branded):not(.slideshow) #welcome h1 {
+  max-width:none; text-shadow:none; text-wrap:normal; font-size:clamp(1.95rem,5.9vw,3.75rem);
+}
+body:not(.branded):not(.slideshow) #identity {
+  color:#17423a; background:#e4fcf9; border:1px solid #468781; border-radius:9px;
+  padding:6px 10px; font-size:.83rem;
+}
+body:not(.branded) #welcome .actions button,
+body.branded.slideshow #welcome .actions button {
+  color:#201707; background:linear-gradient(180deg,#f1cc76,#d4af37);
+  border:2px solid #f1cc76; border-radius:13px;
+  box-shadow:0 3px 8px #0005,inset 0 1px #fffb;
+  min-height:clamp(46px,7.4vw,76px); padding:6px clamp(7px,1.4vw,20px);
+  font:750 clamp(.85rem,2.1vw,1.24rem)/1.12 system-ui,sans-serif;
+}
+body:not(.branded) #google-review {
+  background:#15110d; border-color:#d4af37; padding:clamp(6px,1vw,12px);
+  align-self:center; box-shadow:0 3px 12px #0007;
+}
+body:not(.branded) #google-review span:first-of-type {
+  color:#f6d784; font-size:clamp(.72rem,1.7vw,1.02rem); font-weight:750;
+}
+@media (orientation:landscape) {
+  body:not(.branded) #codes { align-self:end }
+
+}
+@media (orientation:portrait) {
+  body:not(.branded):not(.slideshow) main::before { background-position:center,38% center }
+  body:not(.branded):not(.slideshow) #welcome { padding-bottom:0 }
+}
+
+/* The mint panels appear only after a tap, never on the welcome cover. */
+body:not(.branded) #activity:not([data-activity="credits"]) {
+  color-scheme:light; color:#10372c;
+  width:min(94vw,1000px); min-height:min(55dvh,430px); max-height:92dvh;
+  padding:clamp(14px,3vw,32px); border:1px solid #80ba9e; border-radius:22px;
+  background:linear-gradient(145deg,#f3fff8,#cff3e3);
+  box-shadow:0 16px 60px #06211866;
+}
+body:not(.branded) #activity:not([data-activity="credits"]) h2 { font-size:clamp(1.25rem,3.4vw,2rem) }
+body:not(.branded) #activity:not([data-activity="credits"]) p { font-size:clamp(.95rem,2.3vw,1.25rem) }
+body:not(.branded) #activity:not([data-activity="credits"]) button {
+  color:#143f31; background:#f7fff9; border-color:#679b84;
+  min-height:48px; margin:3px; font-size:clamp(.85rem,2.1vw,1.12rem);
+}
+body:not(.branded) #activity:not([data-activity="credits"]) button:focus-visible { outline-color:#145743 }
+body:not(.branded) #activity .answers button { flex:1 1 100px }
+body:not(.branded) #activity .payment-grid figure {
+  width:min(31%,240px); padding:clamp(3px,.7vw,8px); border:1px solid #a5cebc;
+  background:#fff; border-radius:8px;
+}
+body:not(.branded) #activity[data-activity="games"] :is(.cards button,.game-picker button,.star-board button) {
+  background:#5b367c; border-color:#503068; color:#fff;
+}
+body:not(.branded) #activity .game-picker button:nth-child(2n) { background:#075565; border-color:#074653 }
+body:not(.branded) #activity .game-picker,
+body:not(.branded) #activity .star-board { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px }
+body:not(.branded) #activity .star-board { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:640px }
+body:not(.branded) #activity .star-board button { font-size:1.35rem }
+body:not(.branded) #activity[data-activity="games"] .star-board .star-target { color:#372102; background:#f8d563; border-color:#805718 }
+body:not(.branded) #activity[data-activity="games"] .photo-credits-control { background:transparent; border-color:transparent; text-decoration:underline; }
+
+/* Both presentations use a permanent control strip, not controls over the photos. */
+body.slideshow main {
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:auto auto minmax(0,1fr);
+  grid-template-areas:"heading heading" "welcome welcome" "photo codes";
+  padding:clamp(6px,1.35vw,24px);
+  background:radial-gradient(ellipse at top,#231e17,#101010 66%);
+}
+body.slideshow header { padding:0 }
+body.slideshow #welcome { align-self:auto }
+body.slideshow .actions {
+  display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:clamp(5px,1vw,12px);
+}
+body.slideshow #fleet {
+  object-fit:contain; background:#090909;
+  border:2px solid #c69c44; border-radius:clamp(9px,1.4vw,22px);
+}
+body.slideshow #codes { gap:clamp(5px,1dvh,12px); align-self:center }
+body.slideshow #codes > * {
+  align-self:stretch; background:#15110d; border:1px solid #d4af37;
+  color:#f6d784; padding:clamp(5px,.8vw,11px); font-weight:750;
+}
+body.slideshow #codes img { width:clamp(62px,min(16vw,19dvh),175px) }
+@media (orientation:portrait) {
+  body.slideshow main {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto auto minmax(0,1fr) auto;
+    grid-template-areas:"heading" "welcome" "photo" "codes";
+  }
+  body.slideshow .actions { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  body.slideshow #codes img { width:clamp(72px,21vw,160px) }
+}
+@media (max-height:320px) and (orientation:landscape) {
+  body.slideshow #codes img { width:clamp(48px,15dvh,75px) }
+  body.slideshow #codes > * { font-size:.59rem; }
+}
+
+#activity .game-picker { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+#activity .star-board { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; max-width:640px }
+body.branded #activity:not([data-activity="book"]) { width:min(93vw,960px); border-radius:20px; padding:clamp(12px,2.6vw,28px) }
+body.branded #activity:not([data-activity="book"]) h2 { font-size:clamp(1.15rem,3.1vw,1.85rem) }
+body.branded #activity :is(.game-picker,.star-board,.answers) button { min-height:48px; font-size:clamp(.85rem,2vw,1.15rem) }
+body.branded #activity .game-picker button:nth-child(2n) { background:#51278c; border-color:#bba3ed }
+body.branded #activity[data-activity="games"] .star-board .star-target { color:#372102; background:#f8d563; border-color:#805718 }
