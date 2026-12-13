@@ -19,7 +19,7 @@ function screen(vehicle, mode, tips = true, globals = {}) {
     return elements.get(id);
   };
   let focused;
-  const document = { createElement: tag => {
+  const createElement = tag => {
     const classes = new Set();
     return { tag, hidden: false, dataset: {}, attributes: {}, children: [],
       append(child) { this.children.push(child); },
@@ -27,7 +27,8 @@ function screen(vehicle, mode, tips = true, globals = {}) {
       focus() { focused = this; },
       classList: { toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); }, contains(name) { return classes.has(name); } }
     };
-  }, getElementById: element, querySelectorAll: () => [], querySelector: () => element('main'), addEventListener: (x,f) => listeners[x]=f,
+  };
+  const document = { createElement, createElementNS: (_namespace, tag) => createElement(tag), getElementById: element, querySelectorAll: () => [], querySelector: () => element('main'), addEventListener: (x,f) => listeners[x]=f,
     body: element('body'), documentElement: {}, hidden: false };
   const ctx = vm.createContext({
     document, location: { pathname: '/passenger/' + vehicle + '/' },
@@ -260,5 +261,31 @@ test('tapping any tip QR isolates the original code and Back restores the three 
     s.run('render({mode: ' + JSON.stringify(mode) + ', tips: false})');
     assert.equal(s.element('activity').open, false);
     assert.equal(s.element('tip').hidden, true);
+  }
+});
+
+test('game menu offers four illustrated cards in the chosen language and pauses the carousel', () => {
+  for (const [vehicle, mode, spanish] of [['ipad-backup','pimentel',false], ['vehicle-1','partner',true]]) {
+    const s = screen(vehicle, mode);
+    if (spanish) s.element('language').onclick();
+    s.tick(3000);
+    s.element('games').onclick();
+    assert.equal(s.element('activity').dataset.game, 'menu');
+    assert.equal(s.element('activity-title').textContent, spanish ? 'Elige un juego' : 'Pick a game');
+    const [, picker, credits] = s.element('activity-content').children;
+    assert.deepEqual(picker.children.map(card => card.dataset.theme), ['boston','trivia','memory','star']);
+    assert.equal(picker.children.every(card => card.children[0].children[0].tag === 'svg'), true);
+    assert.equal(credits.textContent, spanish ? 'Créditos de fotos' : 'Photo credits');
+    s.tick(180000);
+    assert.equal(s.events.length, 0);
+    picker.children[0].onclick();
+    assert.equal(s.element('activity').dataset.game, 'trivia');
+    assert.match(s.element('activity-content').children[0].textContent, /1 \/ 4/);
+    s.element('close').onclick();
+    assert.equal(s.element('activity').dataset.game, undefined);
+    s.tick(56999);
+    assert.equal(s.events.length, 0);
+    s.tick(1);
+    assert.equal(s.events.length, 1);
   }
 });

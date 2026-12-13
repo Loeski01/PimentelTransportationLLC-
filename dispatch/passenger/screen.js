@@ -179,6 +179,7 @@ function show(name, title) {
   activity = name;
   pauseCarousel();
   dialog.dataset.activity = name;
+  delete dialog.dataset.game;
   byId('activity-title').textContent = title;
   content.replaceChildren();
   if (!dialog.open) dialog.showModal();
@@ -187,6 +188,7 @@ function show(name, title) {
 function close() {
   activity = '';
   delete dialog.dataset.activity;
+  delete dialog.dataset.game;
   clearTimeout(bookingTimer);
   dialog.close();
   content.replaceChildren();
@@ -336,30 +338,63 @@ const general = [
   [['Which instrument typically has 88 keys?', '¿Qué instrumento suele tener 88 teclas?'], [['Trumpet','Trompeta'],['Piano','Piano'],['Violin','Violín']], 1]
 ];
 const localized = pair => text(...pair);
-const gamesTitle = () => text('Games', 'Juegos');
+const gamesTitle = () => text('Back to games', 'Volver a juegos');
+function gameScreen(stage, title) {
+  show('games', title);
+  dialog.dataset.game = stage;
+}
+
+function gameProgress(value) {
+  add('p', value).className = 'game-progress';
+}
+
+function gameResult(value, parent = content) {
+  const result = add('p', value, parent);
+  result.className = 'game-result';
+  result.setAttribute('role', 'status');
+  return result;
+}
+
+function gameActions() {
+  const actions = add('div', '');
+  actions.className = 'game-actions';
+  return actions;
+}
+
+function celebrate(result) {
+  result.classList.add('game-celebration');
+}
 function trivia(bank, title) {
   let points = 0;
   function question(index) {
-    show('games', title);
+    gameScreen('trivia', title);
     if (index === bank.length) {
-      add('p', text('Score: ', 'Puntuación: ') + points + ' / ' + bank.length);
-      button(text('Play again', 'Jugar de nuevo'), () => trivia(bank, title));
-      button(gamesTitle(), games);
+      const result = gameResult(text('Score: ', 'Puntuación: ') + points + ' / ' + bank.length);
+      if (points === bank.length) celebrate(result);
+      const actions = gameActions();
+      button(text('Play again', 'Jugar de nuevo'), () => trivia(bank, title), actions);
+      button(gamesTitle(), games, actions);
       return;
     }
     const [prompt, answers, correct] = bank[index];
-    add('p', localized(prompt));
+    gameProgress(text('Question ', 'Pregunta ') + (index + 1) + ' / ' + bank.length);
+    add('p', localized(prompt)).className = 'game-prompt';
     const options = add('div', '');
     options.className = 'answers';
-    const status = add('p', '');
-    status.setAttribute('role', 'status');
+    const status = gameResult('');
+    const actions = gameActions();
+    button(gamesTitle(), games, actions);
     for (const [answerId, answer] of answers.entries()) {
       button(localized(answer), () => {
         for (const option of options.children) option.disabled = true;
-        if (answerId === correct) points++;
+        options.children[correct].classList.add('game-right');
+        if (answerId === correct) {
+          points++;
+          celebrate(status);
+        } else options.children[answerId].classList.add('game-try');
         status.textContent = answerId === correct ? text('Correct!', '¡Correcto!') :
           text('Answer: ', 'Respuesta: ') + localized(answers[correct]);
-        button(text('Continue', 'Continuar'), () => question(index + 1)).focus();
+        button(text('Continue', 'Continuar'), () => question(index + 1), actions).focus();
       }, options);
     }
   }
@@ -367,7 +402,8 @@ function trivia(bank, title) {
 }
 
 function memory() {
-  show('games', text('Memory Match', 'Juego de memoria'));
+  gameScreen('memory', text('Memory Match', 'Juego de memoria'));
+  gameProgress(text('Find six matching pairs', 'Encuentra los seis pares'));
   const symbols = ['★', '▲', '●', '■', '♥', '☀'];
   const cards = [...symbols, ...symbols];
   for (let i = cards.length - 1; i > 0; i--) {
@@ -376,31 +412,43 @@ function memory() {
   }
   const grid = add('div', '');
   grid.className = 'cards';
-  const status = add('p', '');
-  status.setAttribute('role', 'status');
+  const status = gameResult(text('Pairs: ', 'Pares: ') + '0 / ' + symbols.length);
   let first, waiting = false, pairs = 0;
   for (const [index, symbol] of cards.entries()) {
     const card = button('?', () => {
       if (waiting || first === card) return;
       card.textContent = symbol;
+      card.classList.add('memory-open');
+      card.setAttribute('aria-label', text('Card ', 'Carta ') + (index + 1) + ' · ' + symbol);
       if (!first) { first = card; return; }
       const other = first;
       first = null;
       if (other.textContent === symbol) {
         card.disabled = other.disabled = true;
-        if (++pairs === symbols.length) status.textContent = text('All pairs matched!', '¡Encontraste todos los pares!');
+        card.classList.add('memory-matched');
+        other.classList.add('memory-matched');
+        pairs++;
+        status.textContent = pairs === symbols.length ? text('All pairs matched!', '¡Encontraste todos los pares!') :
+          text('Pairs: ', 'Pares: ') + pairs + ' / ' + symbols.length;
+        if (pairs === symbols.length) celebrate(status);
       } else {
         waiting = true;
         setTimeout(() => {
-          card.textContent = other.textContent = '?';
+          for (const turned of [card, other]) {
+            turned.textContent = '?';
+            turned.classList.remove('memory-open');
+            turned.setAttribute('aria-label', turned.dataset.closedLabel);
+          }
           waiting = false;
         }, 750);
       }
     }, grid);
-    card.setAttribute('aria-label', text('Card ', 'Carta ') + (index + 1));
+    card.dataset.closedLabel = text('Card ', 'Carta ') + (index + 1);
+    card.setAttribute('aria-label', card.dataset.closedLabel);
   }
-  button(text('Play again', 'Jugar de nuevo'), memory);
-  button(gamesTitle(), games);
+  const actions = gameActions();
+  button(text('Play again', 'Jugar de nuevo'), memory, actions);
+  button(gamesTitle(), games, actions);
 }
 
 function photoCredits() {
@@ -441,14 +489,15 @@ function starHunt() {
   let round = 0;
   let target = -1;
   function next() {
-    show('games', text('Find the Star', 'Encuentra la estrella'));
+    gameScreen('star', text('Find the Star', 'Encuentra la estrella'));
     if (round === 8) {
-      add('p', text('You found all 8 stars!', '¡Encontraste las 8 estrellas!'));
-      button(text('Play again', 'Jugar de nuevo'), starHunt);
-      button(gamesTitle(), games);
+      celebrate(gameResult(text('You found all 8 stars!', '¡Encontraste las 8 estrellas!')));
+      const actions = gameActions();
+      button(text('Play again', 'Jugar de nuevo'), starHunt, actions);
+      button(gamesTitle(), games, actions);
       return;
     }
-    add('p', text('Tap the gold star · ', 'Toca la estrella dorada · ') + (round + 1) + '/8');
+    gameProgress(text('Tap the gold star · ', 'Toca la estrella dorada · ') + (round + 1) + ' / 8');
     const board = add('div', '');
     board.className = 'star-board';
     target = (target + 1 + Math.floor(Math.random() * 8)) % 9;
@@ -463,21 +512,55 @@ function starHunt() {
       if (isStar) tile.className = 'star-target';
       tile.setAttribute('aria-label', isStar ? text('Gold star', 'Estrella dorada') : text('Diamond ', 'Rombo ') + (index + 1));
     }
-    button(gamesTitle(), games);
+    button(gamesTitle(), games, gameActions());
   }
   next();
 }
 
+const gameIcons = {
+  boston: 'M2 21h20M4 21V11h4v10m0 0V7h4v14m0 0V3h4v18m0 0v-9h4v9',
+  trivia: 'M8 8a4 4 0 1 1 6.7 3c-1.6 1.2-2.7 1.7-2.7 4m0 4h.01',
+  memory: 'M9 7h9a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Zm-4 9V4a1 1 0 0 1 1-1h9m-4 11h5m-2.5-2.5v5',
+  star: 'm12 2.5 2.9 6 6.6.9-4.8 4.7 1.1 6.6-5.8-3.1-5.8 3.1 1.1-6.6L2.5 9.4l6.6-.9Z'
+};
+function gameCard(picker, theme, title, subtitle, play) {
+  const card = button('', play, picker);
+  card.className = 'game-card';
+  card.dataset.theme = theme;
+  const badge = add('span', '', card);
+  badge.className = 'game-icon';
+  badge.setAttribute('aria-hidden', 'true');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.7');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', gameIcons[theme]);
+  svg.append(path);
+  badge.append(svg);
+  const label = add('span', '', card);
+  label.className = 'game-card-copy';
+  add('strong', title, label);
+  add('small', subtitle, label);
+  const arrow = add('span', '›', card);
+  arrow.className = 'game-card-arrow';
+  arrow.setAttribute('aria-hidden', 'true');
+}
+
 function games() {
-  show('games', gamesTitle());
+  gameScreen('menu', text('Pick a game', 'Elige un juego'));
+  add('p', text('A little fun between stops.', 'Un poco de diversión durante el viaje.')).className = 'game-welcome';
   const bostonTitle = text('Boston Trivia', 'Trivia de Boston');
   const generalTitle = text('General Trivia', 'Trivia general');
   const picker = add('div', '');
   picker.className = 'game-picker';
-  button(bostonTitle, () => trivia(boston, bostonTitle), picker);
-  button(generalTitle, () => trivia(general, generalTitle), picker);
-  button(text('Memory Match', 'Juego de memoria'), memory, picker);
-  button(text('Find the Star', 'Encuentra la estrella'), starHunt, picker);
+  gameCard(picker, 'boston', bostonTitle, text('How well do you know Boston?', '¿Qué tanto conoces Boston?'), () => trivia(boston, bostonTitle));
+  gameCard(picker, 'trivia', generalTitle, text('Four quick questions', 'Cuatro preguntas rápidas'), () => trivia(general, generalTitle));
+  gameCard(picker, 'memory', text('Memory Match', 'Juego de memoria'), text('Flip and match the cards', 'Voltea y encuentra los pares'), memory);
+  gameCard(picker, 'star', text('Find the Star', 'Encuentra la estrella'), text('Catch all eight stars', 'Encuentra las ocho estrellas'), starHunt);
   button(text('Photo credits', 'Créditos de fotos'), photoCredits).className = 'photo-credits-control';
 }
 
