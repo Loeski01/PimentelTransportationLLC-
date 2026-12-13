@@ -172,7 +172,14 @@ function createPassengerRouter({ db, requireAdmin }) {
   });
 
   const slides = new Set(['back-bay.webp', 'seaport.webp', 'suburban.webp', 'pimentel-hotel-ad.webp',
-    'logan.webp', 'new-hampshire.webp', 'rhode-island.webp', 'suburban1-escalade-exterior.webp']);
+    'logan.webp', 'new-hampshire.webp', 'rhode-island.webp', 'suburban1-escalade-exterior.webp',
+    'old-state-house.webp', 'faneuil-hall.webp', 'uss-constitution.webp', 'skyline.webp',
+    'suburban1-boston-library.webp', 'suburban1-fenway-park.webp', 'suburban1-trinity-day.webp',
+    'suburban1-td-garden.webp', 'suburban1-logan-cesar.webp', 'suburban1-comfort-ride.webp',
+    'suburban1-fleet-night.webp', 'suburban1-fleet-detail.webp', 'pimentel-waterfront-ad.webp',
+    'suburban1-meet-cesar.webp', 'suburban1-hourly-cesar.webp', 'suburban1-executive-cesar.webp',
+    'suburban1-meet-cesar-es.webp', 'suburban1-logan-cesar-es.webp',
+    'suburban1-hourly-cesar-es.webp', 'suburban1-executive-cesar-es.webp']);
   router.get('/passenger-photo-credits', (_req, res) => {
     res.type('text/plain').sendFile(path.join(__dirname, 'slides/CREDITS.md'));
   });

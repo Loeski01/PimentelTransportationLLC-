@@ -25,12 +25,49 @@ const companyPhotos = [
   ['pimentel-hotel-ad.webp', 'Pimentel hotel transfer']
 ];
 const brandedPhotos = companyPhotos.flatMap((item, index) => [item, tourismPhotos[index]]);
+// The two-block campaign is only for Suburban 1 in the branded mode.
+const suburbanBrandBlocks = [
+  [
+    ['suburban1-meet-cesar.webp', 'Meet César Pimentel, your chauffeur', 'suburban1-meet-cesar-es.webp', 'Conoce a César Pimentel, tu chofer'],
+    ['back-bay.webp', 'Back Bay, Boston'],
+    ['suburban1-fleet-detail.webp', 'Pimentel fleet vehicle'],
+    ['old-state-house.webp', 'Old State House'],
+    ['suburban1-logan-cesar.webp', 'To and from Boston Logan Airport with César Pimentel', 'suburban1-logan-cesar-es.webp', 'Hacia y desde el aeropuerto Logan con César Pimentel'],
+    ['logan.webp', 'Boston Logan International Airport'],
+    ['suburban1-executive-cesar.webp', 'Executive transportation with César Pimentel', 'suburban1-executive-cesar-es.webp', 'Transporte ejecutivo con César Pimentel'],
+    ['faneuil-hall.webp', 'Faneuil Hall'],
+    ['suburban1-escalade-exterior.webp', 'Cadillac Escalade'],
+    ['seaport.webp', 'Boston Seaport'],
+    ['pimentel-hotel-ad.webp', 'Hotel transfers by Pimentel'],
+    ['uss-constitution.webp', 'USS Constitution']
+  ],
+  [
+    ['suburban1-hourly-cesar.webp', 'Private rides by the hour with César Pimentel', 'suburban1-hourly-cesar-es.webp', 'Chofer privado por horas con César Pimentel'],
+    ['suburban1-boston-library.webp', 'Boston Public Library'],
+    ['suburban1-comfort-ride.webp', 'Comfort vehicle example'],
+    ['suburban1-fenway-park.webp', 'Fenway Park'],
+    ['suburban.webp', 'Pimentel Suburban'],
+    ['suburban1-trinity-day.webp', 'Trinity Church, Copley Square'],
+    ['suburban1-fleet-night.webp', 'Pimentel executive fleet at night'],
+    ['suburban1-td-garden.webp', 'TD Garden'],
+    ['airport.webp', 'Private airport transfers'],
+    ['skyline.webp', 'Boston Back Bay skyline'],
+    ['executive.webp', 'Executive chauffeur service'],
+    ['new-hampshire.webp', 'Mount Washington, New Hampshire'],
+    ['pimentel-waterfront-ad.webp', 'Reserve your next ride with Pimentel']
+  ]
+];
+const suburbanCampaign = () => vehicle === 'vehicle-1' && current.mode === 'pimentel';
 const homeDuration = 60_000;
+const suburbanSecondHomeDuration = 45_000;
+const suburbanSlideDuration = 5_000;
 const slideDuration = 8_500;
 const fleet = byId('fleet');
 const carouselHome = byId('carousel-home');
 const preview = location.pathname.endsWith('/preview');
 let photo = -1;
+let activeSlide;
+let campaignBlock = 0;
 let carouselTimer;
 let deadline;
 let remaining = homeDuration;
@@ -72,29 +109,39 @@ function resumeCarousel() {
   }, remaining);
 }
 
-function resetCarousel() {
+function resetCarousel(nextBlock = 0) {
   pauseCarousel();
   photo = -1;
+  activeSlide = undefined;
+  campaignBlock = nextBlock;
   fleet.hidden = true;
   carouselHome.hidden = true;
   document.body.classList.remove('slideshow');
-  remaining = homeDuration;
+  remaining = campaignBlock === 1 ? suburbanSecondHomeDuration : homeDuration;
 }
 
 function advanceCarousel() {
   if (activity || document.hidden) return;
-  const photos = current.mode === 'pimentel' ? brandedPhotos : tourismPhotos;
-  if (++photo >= photos.length) resetCarousel();
+  const withCampaign = suburbanCampaign();
+  const photos = withCampaign ? suburbanBrandBlocks[campaignBlock] :
+    current.mode === 'pimentel' ? brandedPhotos : tourismPhotos;
+  if (++photo >= photos.length) resetCarousel(withCampaign ? 1 - campaignBlock : 0);
   else {
-    const [file, caption] = photos[photo];
-    fleet.src = '/passenger-assets/' + file;
-    fleet.alt = caption;
+    activeSlide = photos[photo];
+    renderSlideLanguage();
     fleet.hidden = false;
     carouselHome.hidden = false;
     document.body.classList.add('slideshow');
-    remaining = slideDuration;
+    remaining = withCampaign ? suburbanSlideDuration : slideDuration;
   }
   resumeCarousel();
+}
+function renderSlideLanguage() {
+  if (!activeSlide) return;
+  const [file, caption, fileEs, captionEs] = activeSlide;
+  const src = '/passenger-assets/' + (spanish && fileEs ? fileEs : file);
+  if (fleet.getAttribute('src') !== src) fleet.src = src;
+  fleet.alt = spanish && captionEs ? captionEs : caption;
 }
 function returnToWelcome() {
   if (photo < 0 || activity) return;
@@ -150,6 +197,7 @@ function translate() {
   document.documentElement.lang = spanish ? 'es' : 'en';
   for (const [element, english] of originalStrings) element.textContent = text(english, element.dataset.es);
   byId('language').textContent = text('Español', 'English');
+  renderSlideLanguage();
   if (current.mode === 'pimentel') byId('identity').textContent = 'Pimentel Transportation LLC';
 }
 byId('language').onclick = () => { spanish = !spanish; translate(); };
@@ -355,6 +403,12 @@ function photoCredits() {
     terms.href = 'https://creativecommons.org/licenses/' + license + '/';
     terms.target = '_blank';
     terms.rel = 'noopener noreferrer';
+  }
+  if (suburbanCampaign()) {
+    const fullCredits = add('a', text('Full photo credits', 'Créditos completos de las fotos'));
+    fullCredits.href = '/passenger-photo-credits';
+    fullCredits.target = '_blank';
+    fullCredits.rel = 'noopener noreferrer';
   }
   button(text('Back to games', 'Volver a juegos'), games);
 }

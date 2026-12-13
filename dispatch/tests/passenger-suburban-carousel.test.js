@@ -13,6 +13,7 @@ function screen(vehicle, mode, tips = true, globals = {}) {
     if (!elements.has(id)) elements.set(id, {
       hidden: true, dataset: {}, classList: { add() {}, remove() {}, toggle() {} },
       addEventListener() {}, replaceChildren() {}, showModal() { this.open = true; }, close() { this.open = false; },
+      getAttribute(name) { return name === 'src' ? this._src : null; },
       get src() { return this._src; }, set src(value) { this._src = value; if (id === 'fleet') events.push(value); }
     });
     return elements.get(id);
@@ -38,8 +39,8 @@ function screen(vehicle, mode, tips = true, globals = {}) {
     now = end;
   }};
 }
-test('Suburban and iPad alternate exactly five commercial and five tourism photos; partner gets precisely the tourism subset', () => {
-  for (const vehicle of ['vehicle-1', 'vehicle-2', 'ipad-backup']) {
+test('Vehicle 2 and backup iPad alternate exactly five commercial and five tourism photos; partner gets precisely the tourism subset', () => {
+  for (const vehicle of ['vehicle-2', 'ipad-backup']) {
     const branded = screen(vehicle,'pimentel'), partner = screen(vehicle,'partner');
     for (const [s, count] of [[branded,10],[partner,5]]) {
       s.tick(59999); assert.equal(s.element('fleet').hidden,true);
@@ -56,7 +57,7 @@ test('Suburban and iPad alternate exactly five commercial and five tourism photo
   }
 });
 test('playing and backgrounding freeze the slideshow; returning resumes the remaining time', () => {
-  const s = screen('vehicle-1','pimentel');
+  const s = screen('vehicle-2','pimentel');
   s.tick(62000);
   s.run('show("games","Games")');
   s.tick(180000); assert.equal(s.events.length,1);
@@ -120,5 +121,101 @@ test('both screens return home on a photo tap and restart a full minute before t
     s.tick(1);
     assert.equal(home.hidden, false);
     assert.equal(s.events.at(-1), s.events[0]);
+  }
+});
+
+test('branded Suburban shows 12 + 13 unique images, with exactly 60 and 45 seconds of cover', () => {
+  const s = screen('vehicle-1', 'pimentel');
+  s.tick(59_999);
+  assert.equal(s.element('fleet').hidden, true);
+  s.tick(1);
+  assert.match(s.events[0], /meet-cesar/);
+  s.tick(5_000 * 11);
+  assert.equal(s.events.length, 12);
+  assert.equal(s.element('fleet').hidden, false);
+  s.tick(5_000);
+  assert.equal(s.element('fleet').hidden, true);
+  s.tick(44_999);
+  assert.equal(s.events.length, 12);
+  assert.equal(s.element('fleet').hidden, true);
+  s.tick(1);
+  assert.match(s.events[12], /hourly-cesar/);
+  s.tick(5_000 * 12);
+  assert.equal(new Set(s.events).size, 25);
+  assert.equal(s.element('book').hidden, false);
+  assert.equal(s.element('booking-code').hidden, false);
+  s.tick(5_000);
+  assert.equal(s.element('fleet').hidden, true);
+  s.tick(59_999);
+  assert.equal(s.events.length, 25);
+  s.tick(1);
+  assert.equal(s.events[25], s.events[0]);
+  const routerSource = readFileSync(join(base, 'router.js'), 'utf8');
+  for (const url of s.events.slice(0, 25)) {
+    const file = url.split('/').pop();
+    assert.ok(routerSource.includes("'" + file + "'"), file + ' is routed explicitly');
+    const actual = file === 'airport.webp' ? join(base, '../../assets/airport-transfer.webp') :
+      file === 'executive.webp' ? join(base, '../../assets/executive-chauffeur.webp') : join(base, 'slides', file);
+    assert.equal(readFileSync(actual).toString('ascii', 8, 12), 'WEBP', file);
+  }
+});
+
+test('partner on Suburban keeps its original five attractions and timings; no branded portraits', () => {
+  const s = screen('vehicle-1', 'partner');
+  s.tick(60_000 + 8_500 * 4);
+  assert.deepEqual(s.events.map(f => f.split('/').pop()), [
+    'back-bay.webp', 'logan.webp', 'new-hampshire.webp', 'seaport.webp', 'rhode-island.webp'
+  ]);
+  assert.equal(s.element('book').hidden, true);
+  assert.equal(s.element('booking-code').hidden, true);
+  s.tick(8_500);
+  assert.equal(s.element('fleet').hidden, true);
+  s.tick(60_000);
+  assert.equal(s.events.at(-1), s.events[0]);
+});
+
+test('branded Suburban pauses during games and tapping in the second block resets a full minute', () => {
+  const s = screen('vehicle-1', 'pimentel');
+  s.tick(165_000);
+  assert.equal(s.events.length, 13);
+  s.tick(1_000);
+  s.run('show("games","Games")');
+  s.tick(100_000);
+  assert.equal(s.events.length, 13);
+  s.run('close()');
+  s.tick(3_999);
+  assert.equal(s.events.length, 13);
+  s.tick(1);
+  assert.equal(s.events.length, 14);
+  s.element('carousel-home').onclick();
+  s.tick(59_999);
+  assert.equal(s.element('fleet').hidden, true);
+  s.tick(1);
+  assert.equal(s.events.at(-1), s.events[0]);
+});
+
+test('Suburban advertisements default to English; language toggle changes the same slide in place', () => {
+  const s = screen('vehicle-1','pimentel');
+  s.tick(60_000);
+  const image = s.element('fleet');
+  const btn = s.element('language');
+  assert.match(image.src,/meet-cesar[.]webp$/);
+  assert.match(image.alt,/Meet César/);
+  s.tick(1000);
+  btn.onclick();
+  assert.match(image.src,/meet-cesar-es[.]webp$/);
+  assert.equal(image.alt,'Conoce a César Pimentel, tu chofer');
+  btn.onclick();
+  assert.match(image.src,/meet-cesar[.]webp$/);
+  assert.match(image.alt,/Meet César/);
+  s.tick(3999);
+  assert.match(image.src,/meet-cesar[.]webp$/);
+  s.tick(1);
+  assert.match(image.src,/back-bay[.]webp$/);
+  const router = readFileSync(join(base, 'router.js'), 'utf8');
+  for (const name of ['meet','logan','hourly','executive']) {
+    const f = 'suburban1-' + name + '-cesar-es.webp';
+    assert.ok(router.includes("'" + f + "'"));
+    assert.equal(readFileSync(join(base,'slides',f)).toString('ascii',8,12),'WEBP');
   }
 });
