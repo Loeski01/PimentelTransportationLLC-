@@ -367,3 +367,8 @@ body.branded #activity[data-activity="tip"] .payment-back {
   background: #fff3cc;
   border-color: #95640f;
 }
+@media (max-height:450px) and (orientation:landscape) {
+  #activity[data-activity="tip"] .payment-grid:not(.payment-grid-expanded) .payment-code {
+    width: min(100%, 190px, 36dvh);
+  }
+}
