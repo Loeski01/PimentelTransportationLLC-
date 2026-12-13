@@ -11,14 +11,23 @@ function screen(vehicle, mode, tips = true, globals = {}) {
   const events = [], elements = new Map(), timers = new Map(), listeners = {};
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
-      hidden: true, dataset: {}, classList: { add() {}, remove() {}, toggle() {} },
-      addEventListener() {}, replaceChildren() {}, showModal() { this.open = true; }, close() { this.open = false; },
+      hidden: true, dataset: {}, children: [], append(child) { this.children.push(child); }, classList: { add() {}, remove() {}, toggle() {} },
+      addEventListener() {}, replaceChildren() { this.children = []; }, showModal() { this.open = true; }, close() { this.open = false; },
       getAttribute(name) { return name === 'src' ? this._src : null; },
       get src() { return this._src; }, set src(value) { this._src = value; if (id === 'fleet') events.push(value); }
     });
     return elements.get(id);
   };
-  const document = { getElementById: element, querySelectorAll: () => [], querySelector: () => element('main'), addEventListener: (x,f) => listeners[x]=f,
+  let focused;
+  const document = { createElement: tag => {
+    const classes = new Set();
+    return { tag, hidden: false, dataset: {}, attributes: {}, children: [],
+      append(child) { this.children.push(child); },
+      setAttribute(name, value) { this.attributes[name] = value; },
+      focus() { focused = this; },
+      classList: { toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); }, contains(name) { return classes.has(name); } }
+    };
+  }, getElementById: element, querySelectorAll: () => [], querySelector: () => element('main'), addEventListener: (x,f) => listeners[x]=f,
     body: element('body'), documentElement: {}, hidden: false };
   const ctx = vm.createContext({
     document, location: { pathname: '/passenger/' + vehicle + '/' },
@@ -29,7 +38,7 @@ function screen(vehicle, mode, tips = true, globals = {}) {
   vm.runInContext(source, ctx);
   const run = code => vm.runInContext(code, ctx);
   run('render(' + JSON.stringify({ mode, tips }) + ')');
-  return { element, events, run, document, listeners, tick(ms) {
+  return { element, events, run, document, listeners, focused: () => focused, tick(ms) {
     const end = now + ms;
     while (true) {
       const next = [...timers.entries()].sort((a,b) => a[1].at-b[1].at)[0];
@@ -217,5 +226,39 @@ test('Suburban advertisements default to English; language toggle changes the sa
     const f = 'suburban1-' + name + '-cesar-es.webp';
     assert.ok(router.includes("'" + f + "'"));
     assert.equal(readFileSync(join(base,'slides',f)).toString('ascii',8,12),'WEBP');
+  }
+});
+
+test('tapping any tip QR isolates the original code and Back restores the three options', () => {
+  for (const [id,mode] of [['vehicle-1','pimentel'], ['ipad-backup','partner']]) {
+    const s = screen(id, mode);
+    const spanish = mode === 'partner';
+    if (spanish) s.element('language').onclick();
+    s.element('tip').onclick();
+    const [, grid, back] = s.element('activity-content').children;
+    assert.equal(back.hidden, true);
+    assert.equal(back.textContent, spanish ? 'Volver a todos los códigos' : 'Back to all codes');
+    assert.deepEqual(grid.children.map(card => card.dataset.provider), ['venmo','zelle','cash-app']);
+    for (const card of grid.children) {
+      assert.equal(card.tag, 'button');
+      assert.equal(card.children[0].children[0].src, '/passenger-assets/' + card.dataset.provider + '.png');
+      card.onclick();
+      assert.equal(back.hidden, false);
+      assert.equal(s.focused(), back);
+      assert.equal(grid.classList.contains('payment-grid-expanded'), true);
+      assert.deepEqual(grid.children.filter(option => !option.hidden), [card]);
+      assert.equal(card.attributes['aria-expanded'], 'true');
+      back.onclick();
+      assert.equal(s.focused(), card);
+      assert.equal(grid.children.every(option => !option.hidden && option.attributes['aria-expanded'] === 'false'), true);
+    }
+    grid.children[1].onclick();
+    s.element('close').onclick();
+    assert.equal(s.element('activity').open, false);
+    s.element('tip').onclick();
+    assert.equal(s.element('activity-content').children[1].children.every(card => !card.hidden), true);
+    s.run('render({mode: ' + JSON.stringify(mode) + ', tips: false})');
+    assert.equal(s.element('activity').open, false);
+    assert.equal(s.element('tip').hidden, true);
   }
 });

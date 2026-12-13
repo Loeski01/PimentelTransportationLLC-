@@ -319,7 +319,12 @@ body.branded #activity[data-activity="tip"] .dialog-bar button {
   max-width: 690px;
   margin-inline: auto;
 }
-body #activity[data-activity="tip"] .payment-grid figure {
+body #activity[data-activity="tip"] .payment-grid .payment-card {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  text-align: center;
+  touch-action: manipulation;
   width: auto;
   min-width: 0;
   padding: clamp(3px, .8vw, 9px);
@@ -332,10 +337,38 @@ body #activity[data-activity="tip"] .payment-grid figure {
 .payment-grid [data-provider="zelle"] { --provider-ink:#552398; --provider-tint:#f2e9ff }
 .payment-grid [data-provider="cash-app"] { --provider-ink:#00612d; --provider-tint:#e1fae9 }
 .payment-code {
+  display: block;
   isolation: isolate;
   width: min(100%, 190px, 46dvh);
   margin-inline: auto;
   background: var(--provider-ink);
 }
 .payment-code img { mix-blend-mode: screen }
-#activity[data-activity="tip"] figcaption { font-weight: 800 }
+#activity[data-activity="tip"] .payment-label {
+  margin-top: 6px;
+  font-size: clamp(.65rem, 2vw, 1rem);
+  font-weight: 800;
+}
+#activity[data-activity="tip"] .payment-grid-expanded {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: min(460px, 100%);
+}
+#activity[data-activity="tip"] .payment-grid-expanded .payment-code {
+  width: min(100%, 400px, 51dvh);
+}
+#activity[data-activity="tip"] .payment-grid-expanded img { max-height: none; }
+#activity[data-activity="tip"] .payment-back {
+  display: block;
+  margin: 10px auto 0;
+  min-height: 44px;
+}
+body.branded #activity[data-activity="tip"] .payment-back {
+  color: #302005;
+  background: #fff3cc;
+  border-color: #95640f;
+}
+@media (max-height:450px) and (orientation:landscape) {
+  #activity[data-activity="tip"] .payment-grid:not(.payment-grid-expanded) .payment-code {
+    width: min(100%, 190px, 36dvh);
+  }
+}
