@@ -46,10 +46,6 @@ dialog iframe { display:block; width:100%; height:70dvh; border:0; background:#1
 .payment-grid figcaption { margin-top:6px;font-size:clamp(.65rem,2vw,1rem) }
 .cards { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; max-width:500px; margin-bottom:8px }
 .cards button { min-height:clamp(38px,10dvh,64px); padding:2px; font-size:1.2rem }
-#activity[data-activity="games"] { background:linear-gradient(135deg,#123d67,#43236e); color:#fff }
-#activity[data-activity="games"] button { color:#fff; background:#155e75; border-color:#67e8f9 }
-#activity[data-activity="games"] .cards button { background:#5b21b6; border-color:#c4b5fd }
-#activity[data-activity="games"] button:focus-visible { outline-color:#facc15 }
 
 
 /* A stationary welcome photo fills the first minute without starting the carousel. */
@@ -230,16 +226,6 @@ body:not(.branded) #activity .payment-grid figure {
   width:min(31%,240px); padding:clamp(3px,.7vw,8px); border:1px solid #a5cebc;
   background:#fff; border-radius:8px;
 }
-body:not(.branded) #activity[data-activity="games"] :is(.cards button,.game-picker button,.star-board button) {
-  background:#5b367c; border-color:#503068; color:#fff;
-}
-body:not(.branded) #activity .game-picker button:nth-child(2n) { background:#075565; border-color:#074653 }
-body:not(.branded) #activity .game-picker,
-body:not(.branded) #activity .star-board { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px }
-body:not(.branded) #activity .star-board { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:640px }
-body:not(.branded) #activity .star-board button { font-size:1.35rem }
-body:not(.branded) #activity[data-activity="games"] .star-board .star-target { color:#372102; background:#f8d563; border-color:#805718 }
-body:not(.branded) #activity[data-activity="games"] .photo-credits-control { background:transparent; border-color:transparent; text-decoration:underline; }
 
 /* Both presentations use a permanent control strip, not controls over the photos. */
 body.slideshow main {
@@ -282,9 +268,7 @@ body.slideshow #codes img { width:clamp(62px,min(16vw,19dvh),175px) }
 #activity .star-board { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; max-width:640px }
 body.branded #activity:not([data-activity="book"]) { width:min(93vw,960px); border-radius:20px; padding:clamp(12px,2.6vw,28px) }
 body.branded #activity:not([data-activity="book"]) h2 { font-size:clamp(1.15rem,3.1vw,1.85rem) }
-body.branded #activity :is(.game-picker,.star-board,.answers) button { min-height:48px; font-size:clamp(.85rem,2vw,1.15rem) }
-body.branded #activity .game-picker button:nth-child(2n) { background:#51278c; border-color:#bba3ed }
-body.branded #activity[data-activity="games"] .star-board .star-target { color:#372102; background:#f8d563; border-color:#805718 }
+body.branded #activity .answers button { min-height:48px; font-size:clamp(.85rem,2vw,1.15rem) }
 
 /* Tapping the slideshow picture returns home, without covering the controls or QR codes. */
 #carousel-home {
@@ -371,4 +355,139 @@ body.branded #activity[data-activity="tip"] .payment-back {
   #activity[data-activity="tip"] .payment-grid:not(.payment-grid-expanded) .payment-code {
     width: min(100%, 190px, 36dvh);
   }
+}
+
+/* Passenger games: large touch cards, with a calm mint surface and warm gold trim. */
+body #activity[data-activity="games"] {
+  --game-ink: #143c32;
+  --game-muted: #365b50;
+  color-scheme: light;
+  color: var(--game-ink);
+  background: radial-gradient(ellipse at 92% 4%, #fff4c8 0%, transparent 43%),
+              linear-gradient(140deg, #f6fff9 0%, #d8f4e5 72%, #c4ecdd 100%);
+  border: 2px solid #c19c50;
+  border-radius: 24px;
+  box-shadow: 0 18px 60px #0a302f66;
+  padding: clamp(13px, 2.45vw, 30px);
+}
+body #activity[data-activity="games"] .dialog-bar { margin-bottom: 0; }
+body #activity[data-activity="games"] h2 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.65rem, 3.7vw, 2.55rem);
+  letter-spacing: -.025em;
+}
+body #activity[data-activity="games"] button {
+  color: var(--game-ink);
+  background: #f8fff9;
+  border: 1px solid #78ab96;
+  border-radius: 12px;
+  min-height: 44px;
+  margin: 0;
+  touch-action: manipulation;
+}
+body #activity[data-activity="games"] button:focus-visible {
+  outline: 3px solid #1d6149;
+  outline-offset: 2px;
+}
+body #activity[data-activity="games"] .game-welcome {
+  color: var(--game-muted);
+  margin: 0 0 clamp(10px, 2.4dvh, 23px);
+  font-size: clamp(.84rem, 1.8vw, 1.09rem);
+}
+body #activity[data-activity="games"] .game-picker {
+  gap: clamp(7px, 1.55vw, 18px);
+}
+body #activity[data-activity="games"] .game-picker .game-card {
+  --card-fill: #e4f6ff; --card-edge: #8cb9cc; --card-ink: #174b63; --card-icon: #c9ebfb;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(7px, 1.65vw, 20px);
+  min-height: clamp(82px, 18dvh, 138px);
+  padding: clamp(8px, 1.8vw, 20px);
+  text-align: start;
+  color: var(--card-ink);
+  border-color: var(--card-edge);
+  background: linear-gradient(145deg, #ffffff74, transparent), var(--card-fill);
+  box-shadow: inset 0 1px #fff, 0 4px 11px #17392b16;
+}
+body #activity[data-activity="games"] .game-card[data-theme="trivia"] {
+  --card-fill:#eee8ff; --card-edge:#b4a1d5; --card-ink:#4d326b; --card-icon:#e4d6fb;
+}
+body #activity[data-activity="games"] .game-card[data-theme="memory"] {
+  --card-fill:#ffe9e1; --card-edge:#d09d8c; --card-ink:#753d30; --card-icon:#fbdbcf;
+}
+body #activity[data-activity="games"] .game-card[data-theme="star"] {
+  --card-fill:#fff1c8; --card-edge:#c6a454; --card-ink:#6b4715; --card-icon:#f9df9a;
+}
+body #activity[data-activity="games"] .game-picker .game-card:active { transform: translateY(2px); }
+.game-icon {
+  display: grid;
+  place-items: center;
+  width: clamp(32px, 7vw, 67px);
+  aspect-ratio: 1;
+  border: 1px solid var(--card-edge);
+  border-radius: 20%;
+  background: var(--card-icon);
+}
+.game-icon svg { display: block; width: 62%; height: auto; }
+.game-card-copy { min-width: 0; display: grid; gap: 4px; }
+.game-card-copy strong { font: 780 clamp(.86rem, 2.35vw, 1.37rem)/1.1 system-ui, sans-serif; }
+.game-card-copy small { color: var(--card-ink); font: 540 clamp(.67rem, 1.55vw, .93rem)/1.22 system-ui, sans-serif; }
+.game-card-arrow { font: 500 clamp(1.15rem,3vw,1.65rem)/1 system-ui, sans-serif; }
+body #activity[data-activity="games"] .photo-credits-control {
+  color: var(--game-muted);
+  background: transparent;
+  border-color: transparent;
+  min-height: 44px;
+  margin: 5px 0 0;
+  padding-inline: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: .77rem;
+}
+#activity[data-activity="games"] .game-progress {
+  color: var(--game-muted);
+  font: 700 clamp(.82rem, 1.8vw, 1rem)/1.25 system-ui, sans-serif;
+  margin: 8px 0;
+}
+#activity[data-activity="games"] .game-prompt {
+  font-weight: 770;
+  font-size: clamp(1rem, 2.55vw, 1.5rem);
+  margin: 12px 0;
+}
+#activity[data-activity="games"] .game-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#activity[data-activity="games"] .game-result:not(:empty) {
+  width: fit-content; padding: 6px 11px; border-radius: 9px;
+  background: #fff9e4; color: #65470d; border: 1px solid #dbc078;
+  font-weight: 760;
+}
+body #activity[data-activity="games"] .answers .game-right { background: #c9efd8; color: #164d35; border-color: #5d9a78; opacity: 1; }
+body #activity[data-activity="games"] .answers .game-try { background: #ffe3d9; color: #78382c; border-color: #cf9686; opacity: 1; }
+body #activity[data-activity="games"] .cards button {
+  background: #e7ddfc; color: #513864; border-color: #b4a2d0;
+  min-height: clamp(44px, 13dvh, 72px); font-size: clamp(1.12rem, 3vw, 1.58rem);
+}
+body #activity[data-activity="games"] .cards .memory-open { background: #fff1c7; color: #644715; border-color: #dbbd77; }
+body #activity[data-activity="games"] .cards .memory-matched { background: #cbefda; color: #154933; border-color: #7baa8f; opacity: 1; }
+body #activity[data-activity="games"] .star-board button {
+  background: #e1f2ff; color: #256184; border-color: #9bbdce;
+  min-height: clamp(44px, 13dvh, 68px); font-size: clamp(1.15rem, 3vw, 1.65rem);
+}
+body #activity[data-activity="games"] .star-board .star-target { background: #ffdf83; color: #64450c; border-color: #bd933b; }
+@media (prefers-reduced-motion: no-preference) {
+  #activity[data-activity="games"] .memory-open { animation: game-flip 240ms ease-out; }
+  #activity[data-activity="games"] .game-celebration,
+  #activity[data-activity="games"] .star-target { animation: game-pop 350ms ease-out; }
+}
+@keyframes game-flip { from { transform: rotateY(88deg); } to { transform: rotateY(0); } }
+@keyframes game-pop { 0%, 100% { transform: scale(1); } 48% { transform: scale(1.08); } }
+@media (max-height: 440px) and (orientation: landscape) {
+  body #activity[data-activity="games"] .game-picker .game-card { min-height: 69px; padding-block: 7px; }
+  body #activity[data-activity="games"] .game-icon { width: clamp(31px, 6vw, 42px); }
+  body #activity[data-activity="games"] .game-welcome { margin-bottom: 7px; }
+}
+@media (max-width: 420px) {
+  body #activity[data-activity="games"] .game-picker .game-card { grid-template-columns: minmax(0, 1fr); }
+  .game-card-arrow { display: none; }
 }
