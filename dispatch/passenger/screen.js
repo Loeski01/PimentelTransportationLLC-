@@ -252,19 +252,43 @@ window.addEventListener('message', event => {
 byId('tip').onclick = () => {
   if (!current.tips) return;
   show('tip', text('Leave a Tip', 'Deja una propina'));
-  add('p', text('Scan a code with your phone. Tipping is optional.', 'Escanea un código con tu teléfono. La propina es opcional.'));
+  const prompt = add('p', '');
   const grid = add('div', '');
   grid.className = 'payment-grid';
+  const cards = [];
+  let expanded;
+  const select = selected => {
+    const previous = expanded;
+    expanded = selected;
+    grid.classList.toggle('payment-grid-expanded', Boolean(selected));
+    prompt.textContent = selected
+      ? text('Scan this code with your phone. Tipping is optional.', 'Escanea este código con tu teléfono. La propina es opcional.')
+      : text('Tap a code to enlarge it. Tipping is optional.', 'Toca un código para ampliarlo. La propina es opcional.');
+    back.hidden = !selected;
+    for (const card of cards) {
+      card.hidden = Boolean(selected && card !== selected);
+      card.setAttribute('aria-expanded', String(card === selected));
+    }
+    if (selected) back.focus();
+    else previous?.focus();
+  };
   for (const [provider, file] of [['Venmo','venmo'], ['Zelle','zelle'], ['Cash App','cash-app']]) {
-    const card = add('figure', '', grid);
+    const card = button('', () => select(expanded === card ? undefined : card), grid);
+    card.type = 'button';
+    card.className = 'payment-card';
     card.dataset.provider = file;
-    const code = add('div', '', card);
+    const code = add('span', '', card);
     code.className = 'payment-code';
     const image = add('img', '', code);
     image.src = '/passenger-assets/' + file + '.png';
-    image.alt = 'QR · ' + provider;
-    add('figcaption', provider, card);
+    image.alt = '';
+    add('span', provider, card).className = 'payment-label';
+    cards.push(card);
   }
+  const back = button(text('Back to all codes', 'Volver a todos los códigos'), () => select());
+  back.type = 'button';
+  back.className = 'payment-back';
+  select();
 };
 
 byId('rate').onclick = () => {
