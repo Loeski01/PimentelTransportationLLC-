@@ -1,0 +1,21 @@
+.vip-games{margin-inline:auto;width:min(100%,56rem);padding:clamp(.7rem,1.8vw,1.4rem);border:1px solid #dfad60;border-radius:1.2rem;background:linear-gradient(135deg,#15254e,#312063);color:#fff;box-sizing:border-box}
+.vip-games[data-game="2"],.vip-games[data-game="4"]{background:linear-gradient(135deg,#0b3735,#183047)}
+.vip-games[data-game="3"],.vip-games[data-game="5"]{background:linear-gradient(135deg,#442535,#282453)}
+.vip-games h2,.vip-games h3{margin:.2rem 0 .6rem;line-height:1.15}
+.vip-games p{margin:.3rem 0 .5rem;line-height:1.25}
+.vip-games button{display:inline-block;min-height:44px;min-width:44px;padding:.45rem .7rem;margin:.18rem;border:1px solid #bea4e8;border-radius:.65rem;background:#333176;color:#fff;font:inherit;font-weight:700;touch-action:manipulation;cursor:pointer}
+.vip-games button:focus-visible{outline:3px solid #ffdf83;outline-offset:2px}
+.vip-games button:disabled{cursor:default}
+.vip-games button[data-result="correct"]{background:#165c47;color:#fff;border-color:#88f2ca}
+.vip-games button[data-result="wrong"]{background:#872d49;color:#fff;border-color:#f5a7b9}
+.vip-game-board{display:grid;gap:.24rem;margin:.4rem 0}
+.vip-game-menu{grid-template-columns:repeat(2,minmax(0,1fr))}
+.vip-games .vip-game-card{text-align:start;min-height:52px;background:linear-gradient(160deg,#2e51a5,#482763)}
+.vip-games .vip-game-card:nth-child(2n){background:linear-gradient(160deg,#116363,#163a62)}
+.vip-game-menu button,.vip-game-board button{margin:0}
+.vip-memory,.vip-stars{grid-template-columns:repeat(4,minmax(0,1fr));max-width:35rem}
+.vip-grid3{grid-template-columns:repeat(3,minmax(0,1fr));max-width:22rem}
+.vip-grid3 button,.vip-memory button,.vip-stars button{font-size:clamp(1.18rem,2.2vw,1.75rem);line-height:1}
+.vip-games .vip-star{background:#422e57;border-color:#f4d16a}
+.vip-answers{grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr))}
+@media(max-height:510px){.vip-games{padding:.45rem}.vip-games h2{font-size:1.15rem}.vip-games .vip-game-card{min-height:44px}.vip-game-board{margin:.24rem 0}}

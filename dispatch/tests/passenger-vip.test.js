@@ -1,0 +1,56 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const {createVipRouter, validSettings, publicConfig} = require('../passenger/vip/router');
+const defaults = require('../passenger/vip/config.json');
+test('VIP defaults interleave five commercial and five scenic slides', () => {
+  assert.equal(validSettings(defaults),true);
+  for(const modify of [
+    c=>c.slides[0]=c.slides[1], c=>[c.slides[0],c.slides[1]]=[c.slides[1],c.slides[0]],
+    c=>c.music.push('unapproved.mp3'), c=>c.idleSeconds=5, c=>c.welcome.en='',
+    c=>c.links.reviews='https://example.com/review', c=>c.links.booking='https://example.com',
+    c=>c.mode='admin', c=>c.flags.ratings='true', c=>c.qr.reviews='yes'
+  ]) {
+    const copy=structuredClone(defaults);modify(copy);assert.equal(validSettings(copy),false);
+  }
+});
+test('VIP partner mode excludes commercial slides, booking QR, advertising films and service menu', () => {
+  const display=publicConfig(defaults,{mode:'partner',partner_tips:true});
+  assert.deepEqual(display.slides,defaults.slides.filter((_,i)=>i%2));
+  assert.equal(display.flags.services,false);
+  assert.equal(display.flags.booking,false);
+  assert.equal(display.qr.booking,false);
+  assert.equal(display.links.booking,undefined);
+  assert.deepEqual(display.videos,['new-england-film']);
+  assert.equal(display.qr.reviews,true);
+  assert.equal(display.flags.tips,true);
+  assert.equal(publicConfig(defaults,{mode:'pimentel',tips:false}).flags.tips,false);
+  assert.equal(publicConfig(defaults,{mode:'pimentel',tips:true}).flags.tips,true);
+  assert.equal(defaults.flags.booking,true);
+});
+test('VIP public routes cannot act as admin; no config or preview auth bypass', async () => {
+  const app=express();app.use(express.json());
+  let reads=0;
+  app.use(createVipRouter({db:{query:async()=>{reads++;return {rows:[]}}},requireAdmin:(req,res)=>res.sendStatus(403)}));
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  try{
+    const root='http://127.0.0.1:'+server.address().port;
+    const admin=root+'/admin/passenger-vip';
+    for(const [url,method] of [[admin,'GET'],[admin+'/catalog','GET'],[admin+'/vehicle-1/settings','GET'],
+        [admin+'/vehicle-1/settings','PUT'],[admin+'/vehicle-1/preview','POST'],[admin+'/vehicle-1/restore','POST'],
+        [root+'/passenger/vehicle-1/vip/preview/','GET']]) {
+      assert.equal((await fetch(url,{method})).status,403);
+    }
+    assert.equal(reads,0);
+    assert.equal((await fetch(root+'/passenger/not-a-vehicle/vip/')).status,404);
+    assert.equal((await fetch(root+'/passenger/vehicle-2/vip/qr-booking.png')).status,404);
+    const review=await fetch(root+'/passenger/vehicle-1/vip/qr-reviews.png');
+    assert.equal(review.status,200);assert.equal(review.headers.get('content-type'),'image/png');
+    const shell=await fetch(root+'/passenger/vehicle-1/vip/');
+    assert.equal(shell.status,200);
+    assert.match(shell.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+    assert.match(await shell.text(),/Pimentel VIP Entertainment/);
+  }finally{await new Promise(resolve=>server.close(resolve))}
+});

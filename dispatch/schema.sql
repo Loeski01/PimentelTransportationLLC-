@@ -99,3 +99,11 @@ BEGIN
       CHECK (vehicle_id IN ('vehicle-1', 'vehicle-2', 'ipad-backup'));
   END IF;
 END $$;
+
+-- Independent passenger VIP settings; existing screens and dispatch rows are untouched.
+CREATE TABLE IF NOT EXISTS passenger_vip_settings (
+  vehicle_id TEXT PRIMARY KEY CHECK (vehicle_id IN ('vehicle-1','vehicle-2','ipad-backup')),
+  settings JSONB NOT NULL,
+  previous JSONB,
+  revision INTEGER NOT NULL CHECK (revision > 0)
+);

@@ -1,0 +1,12 @@
+export const tour=[
+ ['Boston','Boston','faneuil-hall.webp','Follow the Freedom Trail’s red line through 16 historic sites.','Sigue la línea roja del Freedom Trail por 16 lugares históricos.','https://www.thefreedomtrail.org/visit'],
+ ['Logan Airport','Aeropuerto Logan','logan.webp','Check your airline and terminal before heading to the airport.','Confirma tu aerolínea y terminal antes de ir al aeropuerto.','https://www.massport.com/logan-airport'],
+ ['Fenway Park','Fenway Park','suburban1-fenway-park.webp','Catch a Red Sox game or explore the ballpark on Jersey Street.','Disfruta un partido de los Red Sox o visita el estadio en Jersey Street.','https://www.mlb.com/redsox/ballpark/transportation'],
+ ['TD Garden','TD Garden','suburban1-td-garden.webp','Basketball, hockey and concerts beside North Station.','Baloncesto, hockey y conciertos junto a North Station.','https://www.tdgarden.com/events'],
+ ['Boston Seaport','Boston Seaport','seaport.webp','Explore Boston’s waterfront and the Institute of Contemporary Art.','Explora el paseo marítimo de Boston y el Instituto de Arte Contemporáneo.','https://www.icaboston.org/visit'],
+ ['New Hampshire','New Hampshire','new-hampshire.webp','Take the scenic Kancamagus Highway through the White Mountains.','Recorre la carretera Kancamagus por las Montañas Blancas.','https://www.visitnh.gov/things-to-do/scenic-drives/white-mountains'],
+ ['Rhode Island','Rhode Island','rhode-island.webp','On Newport’s Cliff Walk, ocean views meet Gilded Age architecture.','En el Cliff Walk de Newport, las vistas al mar se combinan con la arquitectura de la Edad Dorada.','https://www.newportri.gov/en-us/city-hall/departments/public-services/tree-parks-open-space/cliff-walk'],
+ ['Boston Public Market','Mercado público de Boston',null,'Sample New England seafood, baked goods and prepared dishes in this indoor market.','Prueba mariscos, productos de panadería y platos preparados de Nueva Inglaterra en este mercado cubierto.','https://bostonpublicmarket.org/visit/'],
+ ['Union Oyster House','Union Oyster House',null,'A historic Boston seafood stop on the Freedom Trail.','Una parada histórica de mariscos en el Freedom Trail de Boston.','https://www.unionoysterhouse.com/pages/history.html'],
+ ['Neptune Oyster','Neptune Oyster',null,'A North End seafood spot with oysters and Maine lobster rolls.','Un restaurante de mariscos en North End con ostras y rollos de langosta de Maine.','https://www.neptuneoyster.com/menu']
+];
