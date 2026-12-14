@@ -1,7 +1,7 @@
 'use strict';
 const base=new URL('./',self.location.href).pathname;
 const device=base.split('/')[2];
-const name='pimentel-vip-'+device+'-v1';
+const name='pimentel-vip-'+device+'-v2';
 const app=['','app.mjs','vip.css','games.mjs','games.css','tour.mjs','manifest.webmanifest'].map(p=>base+p);
 const extra=['logo.png','passenger-green-180.png','passenger-green-192.png','passenger-green-512.png',
  'suburban.webp','seaport.webp','logan.webp','new-hampshire.webp','rhode-island.webp','faneuil-hall.webp',

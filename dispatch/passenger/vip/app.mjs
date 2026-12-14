@@ -4,6 +4,7 @@ const main=document.querySelector('#main'), menu=document.querySelector('#menu')
 const segments=location.pathname.split('/');
 const id=segments[2], preview=segments.includes('preview'), base='/passenger/'+id+'/', vip=base+'vip/';
 const web='https://loeski01.github.io/PimentelTransportationLLC-/';
+const youtube='https://www.youtube.com/';
 const labels={
 home:['⌂','Home','Inicio'],music:['♫','Music','Música'],videos:['▸','Videos','Videos'],
 games:['♟','Games','Juegos'],explore:['◇','Explore Boston','Explora Boston'],services:['◈','Our Services','Servicios'],
@@ -168,6 +169,17 @@ function services(){
 }
 function media(video){
   headline(label(route),t('Choose what to play. Sound starts only when you press Play.','Elige qué reproducir. El sonido empieza solo al tocar Reproducir.'));
+  if(!video&&c.flags.youtube){
+    const shortcut=el('div','',main,'youtube-shortcut');
+    const text=t('Open YouTube','Abrir YouTube');
+    if(preview || !online){
+      const inactive=button(text,()=>{},shortcut,'gold');inactive.disabled=true;
+    }else{
+      const y=link(text,youtube,shortcut);y.className='gold youtube-link';
+      y.addEventListener('click',event=>{if(!navigator.onLine){event.preventDefault();shortcut.lastElementChild.textContent=t('Internet required.','Requiere conexión a internet.');return;}player?.pause();});
+    }
+    el('small',preview?t('Preview only.','Solo vista previa.'):online?t('Opens YouTube outside VIP.','Abre YouTube fuera de VIP.'):t('Internet required.','Requiere conexión a internet.'),shortcut);
+  }
   const list=video?c.videos:c.music;
   if(!list.length){el('p',t('No content available right now.','No hay contenido disponible ahora.'));return;}
   if(sourceIndex>=list.length)sourceIndex=0;

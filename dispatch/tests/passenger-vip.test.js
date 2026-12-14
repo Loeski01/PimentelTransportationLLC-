@@ -76,3 +76,14 @@ test('production mounts VIP before the legacy single-file gate, preserving both 
     assert.match(await next.text(),/Pimentel VIP Entertainment/);
   }finally{await new Promise(resolve=>server.close(resolve));}
 });
+
+test('YouTube follows screen settings and old settings inherit the default', () => {
+  const older = structuredClone(defaults);
+  delete older.flags.youtube;
+  assert.equal(publicConfig(older).flags.youtube,true);
+  assert.equal(Object.hasOwn(older.flags,'youtube'),false);
+  const off=structuredClone(defaults);
+  off.flags.youtube=false;
+  assert.equal(validSettings(off),true);
+  assert.equal(publicConfig(off,{mode:'partner'}).flags.youtube,false);
+});
