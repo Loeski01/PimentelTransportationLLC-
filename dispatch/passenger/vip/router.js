@@ -9,7 +9,8 @@ const commercial = new Set(['suburban.webp','suburban1-meet-cesar.webp','suburba
 const scenic = new Set(['seaport.webp','logan.webp','new-hampshire.webp','rhode-island.webp','faneuil-hall.webp','skyline.webp','back-bay.webp','suburban1-fenway-park.webp','suburban1-td-garden.webp','old-state-house.webp','uss-constitution.webp']);
 const vehicles={'vehicle-1':'Pantalla 1 · Suburban propia','vehicle-2':'Pantalla 2 · Otra compañía','ipad-backup':'iPad de respaldo'};
 const defaultFor=id=>({...defaults,mode:id==='vehicle-1'?'pimentel':id==='vehicle-2'?'partner':'inherit'});
-const meta = {flags:Object.keys(defaults.flags),commercial:[...commercial],scenic:[...scenic],music:defaults.music,videos:defaults.videos,games:defaults.games};
+const welcomeLanguages=Object.keys(defaults.welcome);
+const meta = {welcomeLanguages,flags:Object.keys(defaults.flags),commercial:[...commercial],scenic:[...scenic],music:defaults.music,videos:defaults.videos,games:defaults.games};
 const bookOrigin='https://loeski01.github.io/PimentelTransportationLLC-/';
 const safeReview = url => typeof url==='string' && /^https:\/\/g\.page\/r\/[a-zA-Z0-9_-]{8,64}\/review$/.test(url);
 const qrLink=(settings,key,id)=>key==='reviews'?(settings.links?.reviews??defaults.links.reviews):bookOrigin+'?vehicle='+id+'#'+(settings.links?.booking??'reserva');
@@ -20,7 +21,7 @@ function validSettings(c) {
   return !!(c && Object.keys(c).length===Object.keys(defaults).length &&
     ['pimentel','partner','inherit'].includes(c.mode) && bools(c.flags,meta.flags) && bools(c.qr,['reviews','booking']) &&
     c.links && Object.keys(c.links).length===2 && safeReview(c.links.reviews) && c.links.booking==='reserva' &&
-    c.welcome && Object.keys(c.welcome).length===2 && ['en','es'].every(k=>typeof c.welcome[k]==='string' && c.welcome[k].trim().length>0 && c.welcome[k].length<=64) &&
+    c.welcome && ['en','es'].every(k=>Object.hasOwn(c.welcome,k)) && Object.entries(c.welcome).every(([k,v])=>welcomeLanguages.includes(k) && typeof v==='string' && v.trim().length>0 && v.length<=64) &&
     allowed(c.slides,[...commercial,...scenic],10) && c.slides.length===10 && c.slides.every((s,i)=>(i%2?scenic:commercial).has(s)) &&
     Number.isInteger(c.idleSeconds) && c.idleSeconds>=60 && c.idleSeconds<=1800 &&
     allowed(c.music,meta.music) && allowed(c.videos,meta.videos) && allowed(c.games,meta.games));
@@ -28,6 +29,7 @@ function validSettings(c) {
 function withFlagDefaults(settings) {
   const c=structuredClone(settings);
   c.flags={...defaults.flags,...c.flags};
+  c.welcome={...defaults.welcome,...c.welcome};
   return c;
 }
 function publicConfig(settings, row) {
@@ -137,7 +139,7 @@ function createVipRouter({db,requireAdmin}) {
     const base='/passenger/'+req.params.vehicle+'/vip/';
     res.type('application/manifest+json').json({id:base,start_url:base,scope:base,name:'Pimentel VIP Entertainment',short_name:'VIP Entertainment',display:'standalone',orientation:'landscape',theme_color:'#11100e',background_color:'#11100e',icons:[192,512].map(n=>({src:'/passenger-assets/passenger-green-'+n+'.png',sizes:n+'x'+n,type:'image/png'}))});
   });
-  const staticFiles=new Set(['app.mjs','games.mjs','games.css','tour.mjs','vip.css','sw.js','media/latin.mp3','media/jazz.mp3','media/instrumental.mp3','media/pop.mp3','media/relax.mp3','media/logan-film.mp4','media/new-england-film.mp4']);
+  const staticFiles=new Set(['app.mjs','locale.mjs','games.mjs','games.css','tour.mjs','vip.css','sw.js','media/latin.mp3','media/jazz.mp3','media/instrumental.mp3','media/pop.mp3','media/relax.mp3','media/logan-film.mp4','media/new-england-film.mp4']);
   for(const file of staticFiles) {
     r.get([start+'/'+file,start+'/preview/'+file],(req,res,next)=>{
       res.set('Cache-Control','no-cache');

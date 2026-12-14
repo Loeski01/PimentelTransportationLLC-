@@ -87,3 +87,36 @@ test('YouTube follows screen settings and old settings inherit the default', () 
   assert.equal(validSettings(off),true);
   assert.equal(publicConfig(off,{mode:'partner'}).flags.youtube,false);
 });
+
+test('VIP welcomes new locales without changing old saved welcome messages', () => {
+  assert.deepEqual(Object.keys(defaults.welcome),['en','es','pt-BR','fr','it','zh-Hans']);
+  const old=structuredClone(defaults);
+  old.welcome={en:'Custom welcome',es:'Hola'};
+  assert.equal(validSettings(old),true);
+  assert.equal(publicConfig(old).welcome.en,'Custom welcome');
+  assert.equal(publicConfig(old).welcome.es,'Hola');
+  assert.equal(publicConfig(old).welcome['zh-Hans'],'欢迎乘车');
+  assert.equal(Object.hasOwn(old.welcome,'fr'),false);
+  old.welcome.fr='   ';
+  assert.equal(validSettings(old),false);
+});
+test('VIP active template strings and tour destinations are available in all six languages', async () => {
+  const {languages,hasTranslation,translate,welcome}=await import('../passenger/vip/locale.mjs');
+  const {tour,localizeTour}=await import('../passenger/vip/tour.mjs');
+  const app=fs.readFileSync(require.resolve('../passenger/vip/app.mjs'),'utf8');
+  const keys=[...app.matchAll(/\bt\('([^']+)'\s*,/g)].map(hit=>hit[1]);
+  assert.ok(keys.length>35);
+  for(const key of keys) assert.ok(hasTranslation(key),key);
+  for(const key of ['Home','Music','Games','Language','Latin','Jazz','Instrumental','Pop','Relaxing','Ride in style','New England views','Logan Airport','Pickups and drop-offs at BOS.','Executive transportation','Corporate rides and private transfers.','Hourly chauffeur','Flexible service for meetings and special events.']) assert.ok(hasTranslation(key),key);
+  assert.equal(translate('es','Language','Idioma'),'Idioma');
+  for(const [locale] of languages){
+    assert.equal(welcome[locale],defaults.welcome[locale]);
+    assert.equal(tour.length,10);
+    for(const row of tour){
+      const place=localizeTour(row,locale);
+      assert.ok(place.title && place.detail);
+      assert.equal(place.photo,row[2]);
+      assert.equal(place.url,row[5]);
+    }
+  }
+});

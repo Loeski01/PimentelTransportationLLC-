@@ -3,6 +3,7 @@ const by=id=>document.getElementById(id);
 const select=by('screen'),form=by('form'),status=by('status'),frame=by('frame');
 const actions=by('actions'), publish=by('publish'), restore=by('restore'), prev=by('preview');
 let catalog,data,active,previewPending,epoch=0;
+const languageNames={en:'Inglés',es:'Español','pt-BR':'Portugués (Brasil)',fr:'Francés',it:'Italiano','zh-Hans':'Chino simplificado'};
 const names={music:'Música',youtube:'Acceso externo a YouTube',videos:'Videos',games:'Juegos',explore:'Turismo',services:'Servicios',booking:'Reservas',tips:'Propinas',rating:'Calificación de viaje',reviews:'Reseñas Google',latin:'Latina',jazz:'Jazz',instrumental:'Instrumental',pop:'Pop',relax:'Relajante','logan-film':'Viaja con estilo','new-england-film':'Vistas de Nueva Inglaterra',boston:'Trivia Boston',general:'Trivia general',memory:'Memoria',star:'Estrella',puzzle:'Rompecabezas',tic:'Tres en raya',riddles:'Adivinanzas'};
 const el=(tag,txt,parent)=>{const node=document.createElement(tag);if(txt)node.textContent=txt;parent.append(node);return node};
 async function api(path,method='GET',body){
@@ -19,8 +20,8 @@ function render(){
  const w=field('Modo, bienvenida y tiempo de inactividad');
  const mode=el('select','',el('label','Modo VIP · la app anterior no cambia',w));mode.name='mode';
  for(const [value,label] of [['pimentel','Pimentel'],['partner','Otra compañía'],['inherit','Usar el modo de la pantalla anterior']]){const option=el('option',label,mode);option.value=value;option.selected=s.mode===value;}
- for(const lang of ['en','es']){
-   const l=el('label',lang==='en'?'Inglés':'Español',w);const n=el('input','',l);n.name='welcome.'+lang;n.required=true;n.maxLength=64;n.value=s.welcome[lang];
+ for(const lang of catalog.meta.welcomeLanguages){
+   const l=el('label',languageNames[lang],w);const n=el('input','',l);n.name='welcome.'+lang;n.required=true;n.maxLength=64;n.value=s.welcome[lang];
  }
  const timeout=el('input','',el('label','Volver al inicio tras (segundos)',w));timeout.type='number';timeout.min='60';timeout.max='1800';timeout.required=true;timeout.name='idle';timeout.value=s.idleSeconds;
  const f=field('Funciones');for(const key of catalog.meta.flags)check(names[key], 'flags',key,s.flags[key],f);
@@ -43,10 +44,10 @@ function render(){
 function formData(){
  if(!form.reportValidity())return null;
  const n=form.elements, get=k=>n.namedItem(k);
- const cfg={mode:get('mode').value,flags:{},welcome:{en:get('welcome.en').value.trim(),es:get('welcome.es').value.trim()},slides:[],idleSeconds:Number(get('idle').value),music:[],videos:[],games:[],links:{booking:'reserva',reviews:get('reviewsLink').value.trim()},qr:{}};
+ const cfg={mode:get('mode').value,flags:{},welcome:Object.fromEntries(catalog.meta.welcomeLanguages.map(lang=>[lang,get('welcome.'+lang).value.trim()])),slides:[],idleSeconds:Number(get('idle').value),music:[],videos:[],games:[],links:{booking:'reserva',reviews:get('reviewsLink').value.trim()},qr:{}};
  for(const key of catalog.meta.flags)cfg.flags[key]=get('flags.'+key).checked;
  for(let i=0;i<10;i++)cfg.slides.push(get('slide.'+i).value);
- if(new Set(cfg.slides).size!==10||!cfg.welcome.en||!cfg.welcome.es){status.textContent='Elige diez fotos diferentes y escribe ambos mensajes de bienvenida.';return null;}
+ if(new Set(cfg.slides).size!==10||Object.values(cfg.welcome).some(value=>!value)){status.textContent='Elige diez fotos diferentes y completa todos los mensajes de bienvenida.';return null;}
  for(const group of ['music','videos','games'])cfg[group]=catalog.meta[group].filter(key=>get(group+'.'+key).checked);
  for(const key of ['booking','reviews'])cfg.qr[key]=get('qr.'+key).checked;
  return cfg;
