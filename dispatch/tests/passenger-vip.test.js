@@ -3,6 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const {createVipRouter, validSettings, publicConfig} = require('../passenger/vip/router');
+const fs = require('node:fs');
+const {createPassengerRouter} = require('../passenger/router');
 const defaults = require('../passenger/vip/config.json');
 test('VIP defaults interleave five commercial and five scenic slides', () => {
   assert.equal(validSettings(defaults),true);
@@ -53,4 +55,24 @@ test('VIP public routes cannot act as admin; no config or preview auth bypass', 
     assert.match(shell.headers.get('content-security-policy'),/frame-ancestors 'none'/);
     assert.match(await shell.text(),/Pimentel VIP Entertainment/);
   }finally{await new Promise(resolve=>server.close(resolve))}
+});
+
+test('production mounts VIP before the legacy single-file gate, preserving both entry points', async () => {
+  const wiring=fs.readFileSync(require.resolve('../app'),'utf8');
+  const vip=wiring.indexOf("app.use(require('./passenger/vip/router')");
+  const legacy=wiring.indexOf("app.use(require('./passenger/router')");
+  assert.ok(vip>=0 && legacy>vip);
+  const app=express();
+  const options={db:{query:async()=>({rows:[]})},requireAdmin:(_q,r)=>r.sendStatus(403)};
+  app.use(createVipRouter(options));app.use(createPassengerRouter(options));
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  try{
+    const root='http://127.0.0.1:'+server.address().port+'/passenger/vehicle-1/';
+    const old=await fetch(root);
+    const next=await fetch(root+'vip/');
+    assert.equal(old.status,200);
+    assert.equal(next.status,200);
+    assert.match(await next.text(),/Pimentel VIP Entertainment/);
+  }finally{await new Promise(resolve=>server.close(resolve));}
 });
