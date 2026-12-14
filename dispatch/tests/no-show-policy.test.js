@@ -14,10 +14,10 @@ test('no-show denied for invalid arrival',()=>assert.equal(canMarkNoShow({status
 
 const {pickupWaitMinutes}=require('../no-show-policy');
 test('airport pickup policy recognizes airport names, codes and Logan terminal aliases',()=>{
- for(const address of ['Boston Logan International Airport','BOS Terminal E','Terminal C, Boston','1 Harborside Dr, East Boston, MA 02128','PVD','T.F. Green','Aeropuerto de Boston Logan','Manchester-Boston Regional Airport','JFK, Terminal 4','Worcester Regional Airport, 375 Airport Drive','Hampton Airfield']){
+ for(const address of ['Boston Logan International Airport','BOS Terminal E','Terminal C, Boston','Terminal C (BOS)','1 Harborside Drive','1 Harborside Dr.','1 Harborside Dr, East Boston, MA 02128','PVD','T.F. Green','Aeropuerto de Boston Logan','Manchester-Boston Regional Airport','JFK, Terminal 4','Worcester Regional Airport, 375 Airport Drive','Hampton Airfield']){
   assert.equal(pickupWaitMinutes(address),60,address);
  }
- for(const address of ['10 Airport Road, Boston','Hilton Boston Logan Airport','Airport Hotel','Hotel en el aeropuerto de Boston','Boston, MA','12 Boswell St','']){
+ for(const address of ['10 Airport Road, Boston','Hilton Boston Logan Airport','Airport Hotel','Hotel en el aeropuerto de Boston','Boston, MA','12 Boswell St','1 Harborside Drive, Providence, RI','11 Harborside Drive','Terminal C (Bostonville)','']){
   assert.equal(pickupWaitMinutes(address),15,address);
  }
 });
