@@ -198,7 +198,7 @@ function createPassengerRouter({ db, requireAdmin }) {
     if (['cash-app.png', 'venmo.png', 'zelle.png'].includes(file)) {
       return res.sendFile(path.join(__dirname, 'payments', file));
     }
-    if (slides.has(file)) return res.sendFile(path.join(__dirname, 'slides', file));
+    if (['vip-boston-public-market.webp', 'vip-union-oyster-house.webp', 'vip-neptune-oyster.webp'].includes(file) || slides.has(file)) return res.sendFile(path.join(__dirname, 'slides', file));
     if (!Object.hasOwn(assets, file)) return res.sendStatus(404);
     res.sendFile(path.join(__dirname, '../../assets', assets[file]));
   });
