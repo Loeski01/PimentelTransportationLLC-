@@ -395,6 +395,7 @@ test('suggestions accept Boston and its neighborhood labels but reject mismatche
    const q=n+' '+street+', Boston, MA '+zip;
    const p={housenumber:n,street,city:neighborhood,state:'Massachusetts',postcode:zip};
    assert.equal(matchesRequestedAddress(q,p),true);
+   assert.equal(matchesRequestedAddress(q,{...p,city:neighborhood+';Boston'}),true);
    assert.equal(matchesRequestedAddress(n+' '+street+', '+neighborhood+', MA '+zip,{...p,city:'Boston'}),true);
    for(const wrong of [{housenumber:'99999'},{street:'Different Rd'},{state:'New York'},{city:'Cambridge'},{postcode:'02222'}])
      assert.equal(matchesRequestedAddress(q,{...p,...wrong}),false,JSON.stringify(wrong));
@@ -438,7 +439,7 @@ test('form suggests the exact house after a neighborhood lookup returns no match
  const inputAddress='149 Dudley St, Roxbury, MA 02119';
  const fallback='149 Dudley St, Boston, MA 02119';
  const suggestions=fs.readFileSync('assets/address-suggestions.js','utf8');
- for (const field of ['origen','destino']) {
+ for (const [field,found] of [['origen',true],['destino',true],['origen',false]]) {
    let document,scheduled;
    const requests=[];
    class Element {
@@ -458,7 +459,7 @@ test('form suggests the exact house after a neighborhood lookup returns no match
      setTimeout(fn){scheduled=fn;},clearTimeout(){scheduled=null;},
      async fetch(url){
        const q=new URL(url).searchParams.get('q');requests.push(q);
-       return {ok:true,json:async()=>({features:q===fallback?[{properties:{
+       return {ok:true,json:async()=>({features:q===fallback&&found?[{properties:{
          housenumber:'149',street:'Dudley Street',city:'Roxbury',state:'Massachusetts',postcode:'02119'
        }}]:[]})};
      }
@@ -470,9 +471,10 @@ test('form suggests the exact house after a neighborhood lookup returns no match
    const [,panel]=input.wrapper.children;
    assert.equal(panel.hidden,false);
    const button=panel.children[0].children[0];
-   assert.match(button.textContent,/149 Dudley Street, Roxbury/);
+   if(found) assert.match(button.textContent,/149 Dudley Street, Roxbury/);
+   else assert.equal(button.textContent,'Use address as entered');
    button.events.click();
-   assert.equal(input.value,button.textContent);
+   assert.equal(input.value,found?button.textContent:inputAddress);
    assert.equal(panel.hidden,true);
  }
 });

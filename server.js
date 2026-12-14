@@ -262,10 +262,10 @@ async function locateWithPhoton(address, signal) {
     if (zip && String(fields.postcode || "").slice(0,5)!==zip) continue;
     if (streetNumber) {
       const street = normalizedStreet(fields.street);
-      const placeName = normalizedStreet(fields.city || fields.town || fields.village || fields.locality);
+      const placeNames = String(fields.city || fields.town || fields.village || fields.locality || "").split(";").map(normalizedStreet).filter(Boolean);
       if (String(fields.housenumber || "").toLowerCase() !== streetNumber || !street || !input.includes(" "+street+" ")) continue;
-      if (/\bboston\b/i.test(address) && placeName &&
-          !BOSTON_PLACES.has(placeName)) continue;
+      if (/\bboston\b/i.test(address) && placeNames.length &&
+          !placeNames.every(name => BOSTON_PLACES.has(name))) continue;
     }
     if (needsLoganAirport && (fields.osm_value !== "aerodrome" || !/\blogan\b/i.test(fields.name || ""))) continue;
     if (!streetNumber && !["house","street","city","town","village","locality"].includes(fields.type) && fields.osm_value !== "aerodrome") continue;

@@ -113,29 +113,48 @@ function addAddressSuggestions(input) {
       const addresses = new Set(results);
       for (const address of addresses) {
         if (!address || address.length > 200) continue;
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = address;
-        button.addEventListener('pointerdown', event => event.preventDefault());
-        button.addEventListener('click', () => {
-          selectedAddress = input.value = address;
-          input.focus();
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-          input.dispatchEvent(new Event('change', { bubbles: true }));
-        });
-        choices.append(button);
+        addChoice(address, address);
+      }
+      if (!choices.childElementCount && alternate) {
+        // The suggestion provider may not index a valid house. Keep the typed
+        // address for the separate, server-verified fare lookup.
+        const spanish = document.documentElement.lang === 'es';
+        addChoice(spanish ? 'Usar la dirección escrita' : 'Use address as entered', query);
+        attribution.hidden = true;
+      } else {
+        attribution.hidden = false;
       }
       panel.hidden = !choices.childElementCount;
     } catch {
-      // Manual address entry remains available if the search fails.
+      if (current() && alternateBostonStreet(query)) {
+        const spanish = document.documentElement.lang === 'es';
+        addChoice(spanish ? 'Usar la dirección escrita' : 'Use address as entered', query);
+        attribution.hidden = true;
+        panel.hidden = false;
+      }
     }
+  }
+
+  function addChoice(label, address) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.addEventListener('pointerdown', event => event.preventDefault());
+    button.addEventListener('click', () => {
+      selectedAddress = input.value = address;
+      input.focus();
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    choices.append(button);
   }
 }
 
 function formatAddress({ name, housenumber, street, city, town, village, locality, state, postcode, type }) {
   const streetAddress = [housenumber, street].filter(Boolean).join(' ');
   const label = streetAddress || name;
-  return [...new Set([label, streetAddress, city || town || village || locality, state, postcode]
+  const place = String(city || town || village || locality || '').split(';')[0].trim();
+  return [...new Set([label, streetAddress, place, state, postcode]
     .filter(Boolean))].join(', ');
 }
 
@@ -150,13 +169,13 @@ function matchesRequestedAddress(query, properties) {
   if (number && String(properties.housenumber || '').toLowerCase() !== number.toLowerCase()) return false;
   const street = normalize(properties.street);
   if (number && (!street || !input.includes(street))) return false;
-  const place = normalize(properties.city || properties.town || properties.village || properties.locality);
+  const places = String(properties.city || properties.town || properties.village || properties.locality || '').split(';').map(normalize).filter(Boolean);
   const state = normalize(properties.state);
   const zip = query.match(/(?:^|[ ,])(\d{5})(?:-\d{4})?(?:[ ,]+(?:USA|US|United States))?\s*$/i)?.[1];
   if (zip && String(properties.postcode || '').slice(0, 5) !== zip) return false;
   const bostonLocality = /(?:^|[ ,])Boston(?:[ ,]+(?:MA|Massachusetts))?(?:[ ,]+\d{5}(?:-\d{4})?)?(?:[ ,]+(?:USA|US|United States))?\s*$/i.test(query);
   if (alternateBostonStreet(query) || bostonLocality) {
-    if (!BOSTON_PLACES.has(place) || !['ma', 'massachusetts'].includes(state)) return false;
+    if (!places.length || !places.every(place => BOSTON_PLACES.has(place)) || !['ma', 'massachusetts'].includes(state)) return false;
   }
   return true;
 }
