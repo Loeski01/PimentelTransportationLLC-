@@ -134,6 +134,7 @@ async function getJSON(url, signal, options = {}) {
 // Amtrak/MBTA's public street address for the Westwood station.
 const WESTWOOD_STATION = "50 University Ave, Westwood, MA 02090";
 const WESTWOOD_STATION_ALIAS = /^route 128(?: (?:train )?station)?(?: university (?:ave|avenue))? westwood (?:ma|massachusetts)(?: 02090)?(?: (?:usa|us|united states))?$/i;
+const {alternateBostonStreet, BOSTON_PLACES} = require("./assets/address-suggestions");
 async function locate(address, signal) {
   // Match only this station in Westwood, not arbitrary Route 128 addresses.
   const alias = address.trim().replace(/[,.]/g, " ").replace(/\s+/g, " ").trim();
@@ -142,7 +143,22 @@ async function locate(address, signal) {
   const cached = addressCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.place;
   if (signal.aborted) throw signal.reason;
-  return shareMapRequest(addressInFlight, key, () => locateUncached(address, signal, key));
+  return shareMapRequest(addressInFlight, key, async () => {
+    try {
+      return await locateUncached(address, signal, key);
+    } catch (error) {
+      const alternate = alternateBostonStreet(address);
+      if (signal.aborted || error.code !== "ADDRESS_NOT_FOUND" || !alternate) throw error;
+      // Keep the customer-entered address and use Boston only as a lookup fallback.
+      const place = await locate(alternate, signal);
+      const resolved = addressCache.get(alternate.toLowerCase().replace(/\s+/g, " "));
+      if (resolved?.place === place) {
+        if (addressCache.size >= 1000) addressCache.delete(addressCache.keys().next().value);
+        addressCache.set(key, resolved);
+      }
+      return place;
+    }
+  });
 }
 async function locateUncached(address, signal, key) {
   let place;
@@ -246,10 +262,10 @@ async function locateWithPhoton(address, signal) {
     if (zip && String(fields.postcode || "").slice(0,5)!==zip) continue;
     if (streetNumber) {
       const street = normalizedStreet(fields.street);
-      const placeName = normalizedStreet(fields.city || fields.town || fields.village || fields.locality);
+      const placeNames = String(fields.city || fields.town || fields.village || fields.locality || "").split(";").map(normalizedStreet).filter(Boolean);
       if (String(fields.housenumber || "").toLowerCase() !== streetNumber || !street || !input.includes(" "+street+" ")) continue;
-      if (/\bboston\b/i.test(address) && placeName &&
-          !["boston","east boston","south boston","jamaica plain","west roxbury","roxbury","dorchester","charlestown","hyde park","mattapan","roslindale","brighton","allston","south end"].includes(placeName)) continue;
+      if (/\bboston\b/i.test(address) && placeNames.length &&
+          !placeNames.every(name => BOSTON_PLACES.has(name))) continue;
     }
     if (needsLoganAirport && (fields.osm_value !== "aerodrome" || !/\blogan\b/i.test(fields.name || ""))) continue;
     if (!streetNumber && !["house","street","city","town","village","locality"].includes(fields.type) && fields.osm_value !== "aerodrome") continue;

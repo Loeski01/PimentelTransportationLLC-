@@ -371,3 +371,110 @@ test('Luxury Sedan quotes Logan at $85 in each direction with no surcharge or di
  const round=await quote({from:airport,to:city,tier:'sedan',date:'2026-12-18',time:'10:00',returnDate:'2026-12-18',returnTime:'16:00'},'/api/round-trip-quote');
  assert.equal(round.status,200);assert.equal(round.data.totalCents,17000);
 });
+
+test('Boston locality fallbacks preserve street number, ZIP and original input scope',()=>{
+ const {alternateBostonStreet}=require('./assets/address-suggestions');
+ for(const [input,expected] of [
+   ['149 Dudley St, Roxbury, MA','149 Dudley St, Boston, MA'],
+   ['1961 Centre St West Roxbury MA 02132','1961 Centre St, Boston, MA 02132'],
+   ['1350 Blue Hill Ave, Mattapan, Boston, Massachusetts','1350 Blue Hill Ave, Boston, MA'],
+   ['690 Adams St, Dorchester, MA 02122-1234, USA','690 Adams St, Boston, MA 02122-1234, USA'],
+   ['12 Sample St, Roxbury, NY',null],['Roxbury, MA',null],
+   ['12 Roxbury Rd, Cambridge, MA',null],['12 Sample St, Boston, MA',null],
+ ]) assert.equal(alternateBostonStreet(input),expected,input);
+});
+
+test('suggestions accept Boston and its neighborhood labels but reject mismatched addresses',()=>{
+ const {matchesRequestedAddress}=require('./assets/address-suggestions');
+ for(const [n,street,neighborhood,zip] of [
+   ['149','Dudley St','Roxbury','02119'],
+   ['1961','Centre St','West Roxbury','02132'],
+   ['1350','Blue Hill Ave','Mattapan','02126'],
+   ['690','Adams St','Dorchester','02122'],
+ ]) {
+   const q=n+' '+street+', Boston, MA '+zip;
+   const p={housenumber:n,street,city:neighborhood,state:'Massachusetts',postcode:zip};
+   assert.equal(matchesRequestedAddress(q,p),true);
+   assert.equal(matchesRequestedAddress(q,{...p,city:neighborhood+';Boston'}),true);
+   assert.equal(matchesRequestedAddress(n+' '+street+', '+neighborhood+', MA '+zip,{...p,city:'Boston'}),true);
+   for(const wrong of [{housenumber:'99999'},{street:'Different Rd'},{state:'New York'},{city:'Cambridge'},{postcode:'02222'}])
+     assert.equal(matchesRequestedAddress(q,{...p,...wrong}),false,JSON.stringify(wrong));
+ }
+ assert.equal(matchesRequestedAddress('10 Boston Post Rd, Weston, MA',{housenumber:'10',street:'Boston Post Road',city:'Weston',state:'Massachusetts'}),true);
+});
+
+test('quote retries known Massachusetts neighborhoods only after address-not-found, in either field',async()=>{
+ const seen=[];
+ const makeQuote=()=>backend(async url=>{
+   const u=new URL(url),q=u.searchParams.get('q');
+   if(u.hostname==='nominatim.openstreetmap.org'){
+     seen.push(q);
+     return {ok:true,json:async()=>q?.includes('Roxbury')?[]:[place]};
+   }
+   return {ok:true,json:async()=>({code:'Ok',routes:[{distance:16093.44,duration:1200}]})};
+ });
+ const quote=makeQuote();
+ const original='149 Dudley St, Roxbury, MA', alt='149 Dudley St, Boston, MA';
+ assert.equal((await quote({from:original,to:'Woburn'})).data.amount,8000);
+ assert.equal((await quote({from:'Woburn',to:original})).data.amount,8000);
+ assert.deepEqual(seen,[original,alt,'Woburn']);
+ const attempts=seen.length;
+ assert.equal((await makeQuote()({from:'12 Sample St, Roxbury, NY',to:'Woburn'})).data.code,'ADDRESS_NOT_FOUND');
+ assert.equal(seen.length,attempts+1);
+});
+
+test('manual quote does not replace a neighborhood that the provider already recognizes',async()=>{
+ const seen=[];
+ const makeQuote=()=>backend(async url=>{
+   const u=new URL(url),q=u.searchParams.get('q');
+   if(q) seen.push(q);
+   return {ok:true,json:async()=>q?[place]:{code:'Ok',routes:[{distance:16093.44,duration:1200}]}};
+ });
+ for(const from of ['1961 Centre St, West Roxbury, MA','1350 Blue Hill Ave, Mattapan, MA','690 Adams St, Dorchester, MA'])
+   assert.equal((await makeQuote()({from,to:'Woburn'})).status,200);
+ assert.deepEqual(seen,['1961 Centre St, West Roxbury, MA','Woburn','1350 Blue Hill Ave, Mattapan, MA','Woburn','690 Adams St, Dorchester, MA','Woburn']);
+});
+
+test('form suggests the exact house after a neighborhood lookup returns no matches, on both fields',async()=>{
+ const inputAddress='149 Dudley St, Roxbury, MA 02119';
+ const fallback='149 Dudley St, Boston, MA 02119';
+ const suggestions=fs.readFileSync('assets/address-suggestions.js','utf8');
+ for (const [field,found] of [['origen',true],['destino',true],['origen',false]]) {
+   let document,scheduled;
+   const requests=[];
+   class Element {
+     constructor() {this.events={};this.children=[];this.value='';this.hidden=false;}
+     before(wrapper) {this.wrapper=wrapper;}
+     append(...nodes){this.children.push(...nodes);}
+     replaceChildren(){this.children.length=0;}
+     get childElementCount(){return this.children.length;}
+     setAttribute(){}
+     addEventListener(event,fn){this.events[event]=fn;}
+     dispatchEvent(event){this.events[event.type]?.(event);}
+     focus(){document.activeElement=this;}
+   }
+   const input=new Element();
+   document={activeElement:input,documentElement:{lang:'en'},getElementById:id=>id===field?input:null,createElement:()=>new Element()};
+   vm.runInNewContext(suggestions,{document,AbortController,Event,URLSearchParams,
+     setTimeout(fn){scheduled=fn;},clearTimeout(){scheduled=null;},
+     async fetch(url){
+       const q=new URL(url).searchParams.get('q');requests.push(q);
+       return {ok:true,json:async()=>({features:q===fallback&&found?[{properties:{
+         housenumber:'149',street:'Dudley Street',city:'Roxbury',state:'Massachusetts',postcode:'02119'
+       }}]:[]})};
+     }
+   });
+   input.value=inputAddress;
+   input.dispatchEvent(new Event('input'));
+   await scheduled();
+   assert.deepEqual(requests,[inputAddress,fallback]);
+   const [,panel]=input.wrapper.children;
+   assert.equal(panel.hidden,false);
+   const button=panel.children[0].children[0];
+   if(found) assert.match(button.textContent,/149 Dudley Street, Roxbury/);
+   else assert.equal(button.textContent,'Use address as entered');
+   button.events.click();
+   assert.equal(input.value,found?button.textContent:inputAddress);
+   assert.equal(panel.hidden,true);
+ }
+});

@@ -1,8 +1,35 @@
 'use strict';
 
-for (const id of ['origen', 'destino', 'from', 'to']) {
-  const input = document.getElementById(id);
-  if (input) addAddressSuggestions(input);
+const BOSTON_NEIGHBORHOODS = [
+  'west roxbury', 'east boston', 'south boston', 'jamaica plain', 'south end',
+  'roxbury', 'dorchester', 'mattapan', 'charlestown', 'hyde park', 'roslindale',
+  'brighton', 'allston', 'back bay', 'beacon hill', 'fenway', 'mission hill'
+];
+const BOSTON_PLACES = new Set(['boston', ...BOSTON_NEIGHBORHOODS]);
+const BOSTON_LOCALITY_SUFFIX = new RegExp(
+  '(?:,\\s*|\\s+)(' + BOSTON_NEIGHBORHOODS.join('|') +
+  ')(?:[ ,]+Boston)?[ ,]+(?:MA|Massachusetts)(?=$|[ ,])' +
+  '((?:[ ,]+\\d{5}(?:-\\d{4})?)?(?:[ ,]+(?:USA|US|United States))?)$', 'i'
+);
+
+// Only retry a numbered street explicitly addressed to Massachusetts.
+function alternateBostonStreet(address) {
+  if (!/^\s*\d+[a-z]?\s+\S/i.test(address)) return null;
+  const match = BOSTON_LOCALITY_SUFFIX.exec(address.trim());
+  if (!match) return null;
+  const street = address.trim().slice(0, match.index).trim();
+  if (!/^\d+[a-z]?\s+\S/i.test(street)) return null;
+  return street + ', Boston, MA' + match[2];
+}
+
+if (typeof module === 'object' && module.exports) {
+  module.exports = {alternateBostonStreet, matchesRequestedAddress, BOSTON_PLACES};
+}
+if (typeof document !== 'undefined') {
+  for (const id of ['origen', 'destino', 'from', 'to']) {
+    const input = document.getElementById(id);
+    if (input) addAddressSuggestions(input);
+  }
 }
 
 function addAddressSuggestions(input) {
@@ -66,42 +93,68 @@ function addAddressSuggestions(input) {
   async function search(query) {
     request = new AbortController();
     const { signal } = request;
-    const params = new URLSearchParams({
-      q: query, countrycode: 'US', limit: '6', lat: '42.36', lon: '-71.06', zoom: '8'
-    });
-    try {
+    async function fetchAddresses(lookup) {
+      const params = new URLSearchParams({
+        q: lookup, countrycode: 'US', limit: '6', lat: '42.36', lon: '-71.06', zoom: '8'
+      });
       const response = await fetch('https://photon.komoot.io/api/?' + params, { signal });
-      if (!response.ok) return;
+      if (!response.ok) return [];
       const { features } = await response.json();
-      if (signal.aborted || input.value.trim() !== query || document.activeElement !== input) return;
-      const addresses = new Set((Array.isArray(features) ? features : [])
-        .filter(({ properties }) => matchesRequestedAddress(query, properties || {}))
-        .map(({ properties }) => formatAddress(properties)));
+      return (Array.isArray(features) ? features : [])
+        .filter(({ properties }) => matchesRequestedAddress(lookup, properties || {}))
+        .map(({ properties }) => formatAddress(properties));
+    }
+    const current = () => !signal.aborted && input.value.trim() === query && document.activeElement === input;
+    try {
+      let results = await fetchAddresses(query);
+      const alternate = alternateBostonStreet(query);
+      if (!results.length && alternate && current()) results = await fetchAddresses(alternate);
+      if (!current()) return;
+      const addresses = new Set(results);
       for (const address of addresses) {
         if (!address || address.length > 200) continue;
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = address;
-        button.addEventListener('pointerdown', event => event.preventDefault());
-        button.addEventListener('click', () => {
-          selectedAddress = input.value = address;
-          input.focus();
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-          input.dispatchEvent(new Event('change', { bubbles: true }));
-        });
-        choices.append(button);
+        addChoice(address, address);
+      }
+      if (!choices.childElementCount && alternate) {
+        // The suggestion provider may not index a valid house. Keep the typed
+        // address for the separate, server-verified fare lookup.
+        const spanish = document.documentElement.lang === 'es';
+        addChoice(spanish ? 'Usar la dirección escrita' : 'Use address as entered', query);
+        attribution.hidden = true;
+      } else {
+        attribution.hidden = false;
       }
       panel.hidden = !choices.childElementCount;
     } catch {
-      // Manual address entry remains available if the search fails.
+      if (current() && alternateBostonStreet(query)) {
+        const spanish = document.documentElement.lang === 'es';
+        addChoice(spanish ? 'Usar la dirección escrita' : 'Use address as entered', query);
+        attribution.hidden = true;
+        panel.hidden = false;
+      }
     }
+  }
+
+  function addChoice(label, address) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.addEventListener('pointerdown', event => event.preventDefault());
+    button.addEventListener('click', () => {
+      selectedAddress = input.value = address;
+      input.focus();
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    choices.append(button);
   }
 }
 
 function formatAddress({ name, housenumber, street, city, town, village, locality, state, postcode, type }) {
   const streetAddress = [housenumber, street].filter(Boolean).join(' ');
   const label = streetAddress || name;
-  return [...new Set([label, streetAddress, city || town || village || locality, state, postcode]
+  const place = String(city || town || village || locality || '').split(';')[0].trim();
+  return [...new Set([label, streetAddress, place, state, postcode]
     .filter(Boolean))].join(', ');
 }
 
@@ -116,10 +169,13 @@ function matchesRequestedAddress(query, properties) {
   if (number && String(properties.housenumber || '').toLowerCase() !== number.toLowerCase()) return false;
   const street = normalize(properties.street);
   if (number && (!street || !input.includes(street))) return false;
-  const place = normalize(properties.city || properties.town || properties.village || properties.locality);
-  // Photon can label an address in Boston by neighborhood instead of city.
-  const jamaicaPlainInBoston = place === 'jamaica plain' &&
-    ['massachusetts', 'ma'].includes(normalize(properties.state));
-  if (/\bboston\b/i.test(query) && place && place !== 'boston' && !jamaicaPlainInBoston) return false;
+  const places = String(properties.city || properties.town || properties.village || properties.locality || '').split(';').map(normalize).filter(Boolean);
+  const state = normalize(properties.state);
+  const zip = query.match(/(?:^|[ ,])(\d{5})(?:-\d{4})?(?:[ ,]+(?:USA|US|United States))?\s*$/i)?.[1];
+  if (zip && String(properties.postcode || '').slice(0, 5) !== zip) return false;
+  const bostonLocality = /(?:^|[ ,])Boston(?:[ ,]+(?:MA|Massachusetts))?(?:[ ,]+\d{5}(?:-\d{4})?)?(?:[ ,]+(?:USA|US|United States))?\s*$/i.test(query);
+  if (alternateBostonStreet(query) || bostonLocality) {
+    if (!places.length || !places.every(place => BOSTON_PLACES.has(place)) || !['ma', 'massachusetts'].includes(state)) return false;
+  }
   return true;
 }
