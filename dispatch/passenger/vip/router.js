@@ -3,10 +3,12 @@ const express = require('express');
 const QRCode = require('qrcode');
 const { rateLimit } = require('express-rate-limit');
 const path = require('node:path');
-const { vehicles, vehicleLabel } = require('../../../booking/vehicle-source');
+const { vehicleLabel } = require('../../../booking/vehicle-source');
 const defaults = require('./config.json');
 const commercial = new Set(['suburban.webp','suburban1-meet-cesar.webp','suburban1-escalade-exterior.webp','suburban1-logan-cesar.webp','suburban1-fleet-detail.webp','suburban1-executive-cesar.webp','suburban1-hourly-cesar.webp','suburban1-fleet-night.webp','suburban1-comfort-ride.webp','pimentel-hotel-ad.webp','pimentel-waterfront-ad.webp']);
 const scenic = new Set(['seaport.webp','logan.webp','new-hampshire.webp','rhode-island.webp','faneuil-hall.webp','skyline.webp','back-bay.webp','suburban1-fenway-park.webp','suburban1-td-garden.webp','old-state-house.webp','uss-constitution.webp']);
+const vehicles={'vehicle-1':'Pantalla 1 · Suburban propia','vehicle-2':'Pantalla 2 · Otra compañía','ipad-backup':'iPad de respaldo'};
+const defaultFor=id=>({...defaults,mode:id==='vehicle-1'?'pimentel':id==='vehicle-2'?'partner':'inherit'});
 const meta = {flags:Object.keys(defaults.flags),commercial:[...commercial],scenic:[...scenic],music:defaults.music,videos:defaults.videos,games:defaults.games};
 const bookOrigin='https://loeski01.github.io/PimentelTransportationLLC-/';
 const safeReview = url => typeof url==='string' && /^https:\/\/g\.page\/r\/[a-zA-Z0-9_-]{8,64}\/review$/.test(url);
@@ -16,7 +18,7 @@ function validSettings(c) {
   const allowed = (list, items, max = items.length) => Array.isArray(list) && list.length <= max && new Set(list).size === list.length && list.every(x=>items.includes(x));
   const bools = (o, keys) => o && Object.keys(o).length === keys.length && keys.every(k=>typeof o[k]==='boolean');
   return !!(c && Object.keys(c).length===Object.keys(defaults).length &&
-    bools(c.flags,meta.flags) && bools(c.qr,['reviews','booking']) &&
+    ['pimentel','partner','inherit'].includes(c.mode) && bools(c.flags,meta.flags) && bools(c.qr,['reviews','booking']) &&
     c.links && Object.keys(c.links).length===2 && safeReview(c.links.reviews) && c.links.booking==='reserva' &&
     c.welcome && Object.keys(c.welcome).length===2 && ['en','es'].every(k=>typeof c.welcome[k]==='string' && c.welcome[k].trim().length>0 && c.welcome[k].length<=64) &&
     allowed(c.slides,[...commercial,...scenic],10) && c.slides.length===10 && c.slides.every((s,i)=>(i%2?scenic:commercial).has(s)) &&
@@ -24,8 +26,8 @@ function validSettings(c) {
     allowed(c.music,meta.music) && allowed(c.videos,meta.videos) && allowed(c.games,meta.games));
 }
 function publicConfig(settings, row) {
-  const mode = row?.mode==='pimentel'?'pimentel':'partner';
   const c = structuredClone(settings??defaults);
+  const mode=c.mode==='inherit'?(row?.mode==='pimentel'?'pimentel':'partner'):c.mode;
   if(mode==='partner') {
     forbiddenPartner.forEach(k=>{c.flags[k]=false});
     c.slides=c.slides.filter(s=>scenic.has(s));
@@ -33,7 +35,7 @@ function publicConfig(settings, row) {
     delete c.links.booking;
     c.videos=c.videos.filter(v=>v==='new-england-film'); // No fleet advertisements in partner mode.
   }
-  c.flags.tips &&= mode==='pimentel'?row?.tips===true:row?.partner_tips!==false;
+  if(c.mode==='inherit')c.flags.tips &&= mode==='pimentel'?row?.tips===true:row?.partner_tips!==false;
   return {...c,mode};
 }
 function createVipRouter({db,requireAdmin}) {
@@ -57,7 +59,8 @@ function createVipRouter({db,requireAdmin}) {
       const id=req.params.vehicle;
       const {rows:[data]}=await db.query(sqlActive,[id]);
       const mode=await getMode(id);
-      res.set('Cache-Control','no-store').json({settings:data?.settings??defaults,revision:data?.revision??0,canRestore:!!data?.previous,lastSeen:lastSeen.get(id)??null,mode:mode?.mode??'partner',tipsAllowed:mode?.mode==='pimentel'?mode.tips===true:mode?.partner_tips!==false});
+      const settings=data?.settings??defaultFor(id);
+      res.set('Cache-Control','no-store').json({settings,revision:data?.revision??0,canRestore:!!data?.previous,lastSeen:lastSeen.get(id)??null,mode:publicConfig(settings,mode).mode});
     }catch(e){next(e)}
   });
   r.post(admin+'/:vehicle/preview',requireAdmin,async(req,res,next)=>{
@@ -78,7 +81,7 @@ function createVipRouter({db,requireAdmin}) {
     try{
       const id=req.params.vehicle;
       const data=revision===0
-        ? await db.query('INSERT INTO passenger_vip_settings(vehicle_id,settings,previous,revision) VALUES($1,$2,$3,1) ON CONFLICT DO NOTHING RETURNING revision',[id,settings,defaults])
+        ? await db.query('INSERT INTO passenger_vip_settings(vehicle_id,settings,previous,revision) VALUES($1,$2,$3,1) ON CONFLICT DO NOTHING RETURNING revision',[id,settings,defaultFor(id)])
         : await db.query('UPDATE passenger_vip_settings SET previous=settings, settings=$2, revision=revision+1 WHERE vehicle_id=$1 AND revision=$3 RETURNING revision',[id,settings,revision]);
       if(!data.rowCount)return res.sendStatus(409);
       res.json(data.rows[0]);
@@ -107,7 +110,7 @@ function createVipRouter({db,requireAdmin}) {
       const id=req.params.vehicle;
       const row=await getMode(id);
       const {rows:[data]}=await db.query(sqlActive,[id]);
-      res.set('Cache-Control','no-store').json(publicConfig(data?.settings,row));
+      res.set('Cache-Control','no-store').json(publicConfig(data?.settings??defaultFor(id),row));
     }catch(e){next(e)}
   });
   const publicLimit=rateLimit({windowMs:60000,limit:90,standardHeaders:'draft-7',legacyHeaders:false});
@@ -116,7 +119,7 @@ function createVipRouter({db,requireAdmin}) {
       const id=req.params.vehicle;
       const {rows:[data]}=await db.query(sqlActive,[id]);
       const key=req.params.type==='qr-booking'?'booking':'reviews';
-      const config=publicConfig(data?.settings,await getMode(id));
+      const config=publicConfig(data?.settings??defaultFor(id),await getMode(id));
       if(!config.qr[key]||(key==='booking'&&!config.flags.booking))return res.sendStatus(404);
       res.set('Cache-Control','no-store').type('png').send(await QRCode.toBuffer(qrLink(config,key,id),{width:360,margin:4,errorCorrectionLevel:'M'}));
     }catch(e){next(e)}

@@ -16,7 +16,9 @@ function check(title,group,key,on,parent){
 }
 function render(){
  form.replaceChildren();const s=data.settings;
- const w=field('Bienvenida y tiempo de inactividad');
+ const w=field('Modo, bienvenida y tiempo de inactividad');
+ const mode=el('select','',el('label','Modo VIP · la app anterior no cambia',w));mode.name='mode';
+ for(const [value,label] of [['pimentel','Pimentel'],['partner','Otra compañía'],['inherit','Usar el modo de la pantalla anterior']]){const option=el('option',label,mode);option.value=value;option.selected=s.mode===value;}
  for(const lang of ['en','es']){
    const l=el('label',lang==='en'?'Inglés':'Español',w);const n=el('input','',l);n.name='welcome.'+lang;n.required=true;n.maxLength=64;n.value=s.welcome[lang];
  }
@@ -41,7 +43,7 @@ function render(){
 function formData(){
  if(!form.reportValidity())return null;
  const n=form.elements, get=k=>n.namedItem(k);
- const cfg={flags:{},welcome:{en:get('welcome.en').value.trim(),es:get('welcome.es').value.trim()},slides:[],idleSeconds:Number(get('idle').value),music:[],videos:[],games:[],links:{booking:'reserva',reviews:get('reviewsLink').value.trim()},qr:{}};
+ const cfg={mode:get('mode').value,flags:{},welcome:{en:get('welcome.en').value.trim(),es:get('welcome.es').value.trim()},slides:[],idleSeconds:Number(get('idle').value),music:[],videos:[],games:[],links:{booking:'reserva',reviews:get('reviewsLink').value.trim()},qr:{}};
  for(const key of catalog.meta.flags)cfg.flags[key]=get('flags.'+key).checked;
  for(let i=0;i<10;i++)cfg.slides.push(get('slide.'+i).value);
  if(new Set(cfg.slides).size!==10||!cfg.welcome.en||!cfg.welcome.es){status.textContent='Elige diez fotos diferentes y escribe ambos mensajes de bienvenida.';return null;}

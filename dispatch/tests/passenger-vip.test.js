@@ -10,7 +10,7 @@ test('VIP defaults interleave five commercial and five scenic slides', () => {
     c=>c.slides[0]=c.slides[1], c=>[c.slides[0],c.slides[1]]=[c.slides[1],c.slides[0]],
     c=>c.music.push('unapproved.mp3'), c=>c.idleSeconds=5, c=>c.welcome.en='',
     c=>c.links.reviews='https://example.com/review', c=>c.links.booking='https://example.com',
-    c=>c.flags.ratings='true', c=>c.qr.reviews='yes'
+    c=>c.mode='admin', c=>c.flags.ratings='true', c=>c.qr.reviews='yes'
   ]) {
     const copy=structuredClone(defaults);modify(copy);assert.equal(validSettings(copy),false);
   }
@@ -45,7 +45,7 @@ test('VIP public routes cannot act as admin; no config or preview auth bypass', 
     }
     assert.equal(reads,0);
     assert.equal((await fetch(root+'/passenger/not-a-vehicle/vip/')).status,404);
-    assert.equal((await fetch(root+'/passenger/vehicle-1/vip/qr-booking.png')).status,404);
+    assert.equal((await fetch(root+'/passenger/vehicle-2/vip/qr-booking.png')).status,404);
     const review=await fetch(root+'/passenger/vehicle-1/vip/qr-reviews.png');
     assert.equal(review.status,200);assert.equal(review.headers.get('content-type'),'image/png');
     const shell=await fetch(root+'/passenger/vehicle-1/vip/');
