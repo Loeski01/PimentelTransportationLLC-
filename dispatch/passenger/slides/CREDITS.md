@@ -36,3 +36,13 @@ Commercial images are existing Pimentel Transportation LLC passenger and fleet a
 | [USS Constitution sails into Boston Harbor](https://commons.wikimedia.org/wiki/File:US_Navy_100604-N-9582D-867_USS_Constitution_sails_into_Boston_Harbor.jpg) | James Devine, U.S. Navy | [Public domain in the United States](https://creativecommons.org/publicdomain/mark/1.0/) |
 
 The owner/driver cards use the original portrait supplied by César Pimentel, with graphic layout and text around the photograph.
+
+## VIP Explore Boston: market and restaurants
+
+These three photos were resized and encoded as WebP; the cards may crop them for display. The redistributed images are available under the licenses shown.
+
+| Photo | Credit | License |
+| --- | --- | --- |
+| [Hanover Street, Haymarket, and Boston Public Market](https://commons.wikimedia.org/wiki/File:Hanover_Street,_Haymarket,_and_Boston_Public_Market.JPG) | NewtonCourt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| [Union Oyster House 2025](https://commons.wikimedia.org/wiki/File:Union_Oyster_House_2025.jpg) | Seasider53 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [Neptune Oyster](https://commons.wikimedia.org/wiki/File:Neptune_Oyster_(4076035383).jpg) | Tim Sackton | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) |

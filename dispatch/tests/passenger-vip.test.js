@@ -120,3 +120,28 @@ test('VIP active template strings and tour destinations are available in all six
     }
   }
 });
+
+test('every Explore Boston card has a served photo and the three new photos are precached and credited',async()=>{
+  const {tour}=await import('../passenger/vip/tour.mjs');
+  const sw=fs.readFileSync(require.resolve('../passenger/vip/sw.js'),'utf8');
+  const newPhotos=['vip-boston-public-market.webp','vip-union-oyster-house.webp','vip-neptune-oyster.webp'];
+  assert.deepEqual(tour.slice(-3).map(row=>row[2]),newPhotos);
+  const app=express();
+  app.use(createPassengerRouter({db:{query:async()=>({rows:[]})},requireAdmin:(_q,r)=>r.sendStatus(403)}));
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  try{
+    const root='http://127.0.0.1:'+server.address().port;
+    for(const [,,photo] of tour){
+      assert.ok(photo);
+      const res=await fetch(root+'/passenger-assets/'+photo);
+      assert.equal(res.status,200,photo);
+      assert.equal(res.headers.get('content-type'),'image/webp',photo);
+      const bytes=Buffer.from(await res.arrayBuffer());
+      assert.equal(bytes.subarray(8,12).toString(),'WEBP',photo);
+    }
+    for(const filename of newPhotos)assert.ok(sw.includes(filename));
+    const credits=await (await fetch(root+'/passenger-photo-credits')).text();
+    for(const author of ['NewtonCourt','Seasider53','Tim Sackton'])assert.ok(credits.includes(author),author);
+  }finally{await new Promise(resolve=>server.close(resolve));}
+});

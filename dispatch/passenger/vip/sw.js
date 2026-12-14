@@ -1,12 +1,13 @@
 'use strict';
 const base=new URL('./',self.location.href).pathname;
 const device=base.split('/')[2];
-const name='pimentel-vip-'+device+'-v3';
+const name='pimentel-vip-'+device+'-v4';
 const app=['','app.mjs','locale.mjs','vip.css','games.mjs','games.css','tour.mjs','manifest.webmanifest'].map(p=>base+p);
 const extra=['logo.png','passenger-green-180.png','passenger-green-192.png','passenger-green-512.png',
  'suburban.webp','seaport.webp','logan.webp','new-hampshire.webp','rhode-island.webp','faneuil-hall.webp',
  'suburban1-fenway-park.webp','suburban1-td-garden.webp','suburban1-meet-cesar.webp','suburban1-meet-cesar-es.webp',
  'suburban1-logan-cesar.webp','suburban1-logan-cesar-es.webp','suburban1-escalade-exterior.webp','suburban1-fleet-detail.webp',
+ 'vip-boston-public-market.webp', 'vip-union-oyster-house.webp', 'vip-neptune-oyster.webp',
  'cash-app.png','venmo.png','zelle.png'].map(f=>'/passenger-assets/'+f);
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(name);
