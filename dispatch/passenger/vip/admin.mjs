@@ -3,7 +3,7 @@ const by=id=>document.getElementById(id);
 const select=by('screen'),form=by('form'),status=by('status'),frame=by('frame');
 const actions=by('actions'), publish=by('publish'), restore=by('restore'), prev=by('preview');
 let catalog,data,active,previewPending,epoch=0;
-const names={music:'Música',videos:'Videos',games:'Juegos',explore:'Turismo',services:'Servicios',booking:'Reservas',tips:'Propinas',rating:'Calificación de viaje',reviews:'Reseñas Google',latin:'Latina',jazz:'Jazz',instrumental:'Instrumental',pop:'Pop',relax:'Relajante','logan-film':'Viaja con estilo','new-england-film':'Vistas de Nueva Inglaterra',boston:'Trivia Boston',general:'Trivia general',memory:'Memoria',star:'Estrella',puzzle:'Rompecabezas',tic:'Tres en raya',riddles:'Adivinanzas'};
+const names={music:'Música',youtube:'Acceso externo a YouTube',videos:'Videos',games:'Juegos',explore:'Turismo',services:'Servicios',booking:'Reservas',tips:'Propinas',rating:'Calificación de viaje',reviews:'Reseñas Google',latin:'Latina',jazz:'Jazz',instrumental:'Instrumental',pop:'Pop',relax:'Relajante','logan-film':'Viaja con estilo','new-england-film':'Vistas de Nueva Inglaterra',boston:'Trivia Boston',general:'Trivia general',memory:'Memoria',star:'Estrella',puzzle:'Rompecabezas',tic:'Tres en raya',riddles:'Adivinanzas'};
 const el=(tag,txt,parent)=>{const node=document.createElement(tag);if(txt)node.textContent=txt;parent.append(node);return node};
 async function api(path,method='GET',body){
  const r=await fetch(base+path,{method,cache:'no-store',...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});

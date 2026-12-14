@@ -25,8 +25,13 @@ function validSettings(c) {
     Number.isInteger(c.idleSeconds) && c.idleSeconds>=60 && c.idleSeconds<=1800 &&
     allowed(c.music,meta.music) && allowed(c.videos,meta.videos) && allowed(c.games,meta.games));
 }
+function withFlagDefaults(settings) {
+  const c=structuredClone(settings);
+  c.flags={...defaults.flags,...c.flags};
+  return c;
+}
 function publicConfig(settings, row) {
-  const c = structuredClone(settings??defaults);
+  const c = withFlagDefaults(settings??defaults);
   const mode=c.mode==='inherit'?(row?.mode==='pimentel'?'pimentel':'partner'):c.mode;
   if(mode==='partner') {
     forbiddenPartner.forEach(k=>{c.flags[k]=false});
@@ -59,7 +64,7 @@ function createVipRouter({db,requireAdmin}) {
       const id=req.params.vehicle;
       const {rows:[data]}=await db.query(sqlActive,[id]);
       const mode=await getMode(id);
-      const settings=data?.settings??defaultFor(id);
+      const settings=withFlagDefaults(data?.settings??defaultFor(id));
       res.set('Cache-Control','no-store').json({settings,revision:data?.revision??0,canRestore:!!data?.previous,lastSeen:lastSeen.get(id)??null,mode:publicConfig(settings,mode).mode});
     }catch(e){next(e)}
   });

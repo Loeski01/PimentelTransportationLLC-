@@ -1,6 +1,6 @@
 {
   "mode":"inherit",
-  "flags": {"music":true,"videos":true,"games":true,"explore":true,"services":true,"booking":true,"tips":true,"rating":true},
+  "flags": {"music":true,"youtube":true,"videos":true,"games":true,"explore":true,"services":true,"booking":true,"tips":true,"rating":true},
   "welcome": {"en":"Welcome aboard","es":"Bienvenido a bordo"},
   "slides": ["suburban.webp","seaport.webp","suburban1-meet-cesar.webp","logan.webp","suburban1-escalade-exterior.webp","new-hampshire.webp","suburban1-logan-cesar.webp","rhode-island.webp","suburban1-fleet-detail.webp","faneuil-hall.webp"],
   "idleSeconds":120,
