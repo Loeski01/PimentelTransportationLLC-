@@ -137,7 +137,11 @@ function createVipRouter({db,requireAdmin}) {
     r.get([start+'/'+file,start+'/preview/'+file],(req,res,next)=>{
       res.set('Cache-Control','no-cache');
       if(file.endsWith('.mjs'))res.type('text/javascript');
-      res.sendFile(path.join(__dirname,file),e=>e?(e.status===404?res.sendStatus(404):next(e)):undefined);
+      res.sendFile(path.join(__dirname,file),e=>{
+        if(!e||e.code==='ECONNABORTED'||req.aborted||res.destroyed)return;
+        if(e.status===404&&!res.headersSent)return res.sendStatus(404);
+        next(e);
+      });
     });
   }
   return r;
