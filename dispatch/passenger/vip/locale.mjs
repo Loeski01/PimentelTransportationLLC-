@@ -58,6 +58,7 @@ Corporate rides and private transfers.|Viagens corporativas e traslados privativ
 Hourly chauffeur|Motorista por hora|Chauffeur à l’heure|Autista a ore|按小时预订司机
 Flexible service for meetings and special events.|Serviço flexível para reuniões e eventos especiais.|Service flexible pour vos réunions et événements privés.|Servizio flessibile per riunioni ed eventi speciali.|为会议和特别活动提供灵活用车服务。
 Choose what to play. Sound starts only when you press Play.|Escolha o que reproduzir. O som só começa quando você toca em Reproduzir.|Choisissez un titre. Le son ne démarre que lorsque vous touchez Lecture.|Scegli cosa riprodurre. L’audio parte solo quando tocchi Riproduci.|请选择播放内容。轻触播放后才会有声音。
+Music info|Informações da música|Infos musique|Info sulla musica|音乐信息
 Open YouTube|Abrir YouTube|Ouvrir YouTube|Apri YouTube|打开 YouTube
 Preview only.|Apenas prévia.|Aperçu uniquement.|Solo anteprima.|仅供预览。
 Opens YouTube outside VIP.|Abre o YouTube fora do VIP.|Ouvre YouTube en dehors de VIP.|Apre YouTube fuori da VIP.|将在 VIP 应用之外打开 YouTube。

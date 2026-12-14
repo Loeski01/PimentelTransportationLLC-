@@ -187,35 +187,41 @@ function services(){
   if(visible('booking'))bookingLink(label('booking'),main).className='gold booking-link';
 }
 function media(video){
-  headline(label(route),t('Choose what to play. Sound starts only when you press Play.','Elige qué reproducir. El sonido empieza solo al tocar Reproducir.'));
+  headline(label(route),video?t('Choose what to play. Sound starts only when you press Play.','Elige qué reproducir. El sonido empieza solo al tocar Reproducir.'):null);
   if(!video&&c.flags.youtube){
     const shortcut=el('div','',main,'youtube-shortcut');
     const text=t('Open YouTube','Abrir YouTube');
+    const note=el('small',preview?t('Preview only.','Solo vista previa.'):t('Internet required.','Requiere conexión a internet.'),shortcut);
+    note.hidden=!preview&&online;
     if(preview || !online){
-      const inactive=button(text,()=>{},shortcut,'gold');inactive.disabled=true;
+      const inactive=button('YouTube ↗',()=>{},shortcut,'gold');inactive.disabled=true;inactive.setAttribute('aria-label',text);
     }else{
-      const y=link(text,youtube,shortcut);y.className='gold youtube-link';
-      y.addEventListener('click',event=>{if(!navigator.onLine){event.preventDefault();shortcut.lastElementChild.textContent=t('Internet required.','Requiere conexión a internet.');return;}player?.pause();});
+      const y=link('YouTube ↗',youtube,shortcut);y.className='gold youtube-link';y.setAttribute('aria-label',text);
+      y.addEventListener('click',event=>{if(!navigator.onLine){event.preventDefault();note.hidden=false;return;}player?.pause();});
     }
-    el('small',preview?t('Preview only.','Solo vista previa.'):online?t('Opens YouTube outside VIP.','Abre YouTube fuera de VIP.'):t('Internet required.','Requiere conexión a internet.'),shortcut);
+    shortcut.append(note);
   }
   const list=video?c.videos:c.music;
   if(!list.length){el('p',t('No content available right now.','No hay contenido disponible ahora.'));return;}
   if(sourceIndex>=list.length)sourceIndex=0;
   const title=el('h2');
   const picker=el('div','',main,'row');
-  const playStatus=el('p');playStatus.setAttribute('role','status');
+  if(!video){picker.classList.add('music-genres');picker.after(title);}
+  const playStatus=el('p');playStatus.setAttribute('role','status');if(!video)playStatus.classList.add('music-status');
   player=el(video?'video':'audio','',main,video?'film':'');
   player.preload='none';player.controls=true;if(video){player.playsInline=true;player.poster=asset('logan.webp');}
-  const options=el('div','',main,'row');
+  const infoPanel=video?main:el('details','',main,'music-info');
+  if(!video)el('summary',t('Music info','Información de música'),infoPanel);
+  const options=el('div','',infoPanel,'row');
+  const deviceVolume=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   let vol=null;
-  if(!/iPad|iPhone|iPod/.test(navigator.userAgent) && !(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)){
+  if(!deviceVolume){
     const volumeLabel=el('label',t('Volume','Volumen'),options);
     vol=el('input','',volumeLabel);vol.type='range';vol.min='0';vol.max='1';vol.step='0.05';vol.value='1';vol.addEventListener('input',()=>{player.volume=Number(vol.value)});
   }
   const mute=button(t('Mute','Silenciar'),()=>{player.muted=!player.muted;mute.textContent=player.muted?t('Unmute','Activar sonido'):t('Mute','Silenciar')},options);
-  el('p',t('On iPad, use the device volume buttons.','En el iPad, usa los botones de volumen del equipo.'));
-  const credit=el('small');
+  if(video||deviceVolume)el('p',t('On iPad, use the device volume buttons.','En el iPad, usa los botones de volumen del equipo.'),infoPanel);
+  const credit=el('small','',infoPanel);
   const setTrack=(n)=>{
     sourceIndex=(n+list.length)%list.length;
     const key=list[sourceIndex],info=video?catalog[films[key][2]]:catalog[key];

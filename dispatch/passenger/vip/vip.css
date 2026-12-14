@@ -17,3 +17,6 @@ main{overflow:auto;position:relative;min-height:0;border:1px solid var(--line);b
 .language-choices button{min-height:62px;text-align:center;font-size:clamp(1rem,2vw,1.35rem)}
 .localized-slide-title{font-size:clamp(1.4rem,3.5vw,3rem);color:#fff2d1}
 html:is([lang="fr"],[lang="pt-BR"],[lang="it"]) nav :is(button,a){white-space:normal;line-height:1.15}
+
+.music-genres{margin-bottom:.7rem}.music-genres button[aria-pressed="true"]{border-color:var(--gold);background:#3a2c17;color:#fff1c7}
+.music-status:empty{display:none}.music-info{margin-top:.55rem;color:var(--muted)}.music-info summary{min-height:44px;padding:.65rem 0;cursor:pointer;color:var(--gold);touch-action:manipulation}.music-info summary:focus-visible{outline:3px solid #8fffe1;outline-offset:2px}.music-info small{display:inline-block;margin-top:.35rem}
