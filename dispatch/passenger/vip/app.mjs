@@ -1,5 +1,6 @@
 import {mountGames} from './games.mjs';
-import {tour} from './tour.mjs';
+import {tour,localizeTour} from './tour.mjs';
+import {languages,welcome,translate} from './locale.mjs';
 const main=document.querySelector('#main'), menu=document.querySelector('#menu'), brand=document.querySelector('#brand'), dock=document.querySelector('#dock'), network=document.querySelector('#network');
 const segments=location.pathname.split('/');
 const id=segments[2], preview=segments.includes('preview'), base='/passenger/'+id+'/', vip=base+'vip/';
@@ -21,11 +22,11 @@ const films={
  'new-england-film':['New England views','Vistas de Nueva Inglaterra','relax','seaport.webp']
 };
 const spanishFilms=new Map(['meet','logan','hourly','executive'].map(k=>['suburban1-'+k+'-cesar.webp','suburban1-'+k+'-cesar-es.webp']));
-const fallback={mode:'partner',welcome:{en:'Welcome aboard',es:'Bienvenido a bordo'},flags:{games:true,explore:true},qr:{reviews:true},links:{reviews:'https://g.page/r/CX3wBE94TpFqEBI/review'},slides:['seaport.webp','logan.webp','new-hampshire.webp','rhode-island.webp','faneuil-hall.webp'],idleSeconds:120,games:['boston','general','memory','star','puzzle','tic','riddles'],music:[],videos:[]};
+const fallback={mode:'partner',welcome,flags:{games:true,explore:true},qr:{reviews:true},links:{reviews:'https://g.page/r/CX3wBE94TpFqEBI/review'},slides:['seaport.webp','logan.webp','new-hampshire.webp','rhode-island.webp','faneuil-hall.webp'],idleSeconds:120,games:['boston','general','memory','star','puzzle','tic','riddles'],music:[],videos:[]};
 let c=fallback,lang='en',route='home',slide=-1,idleTimer,cycleTimer,gameActive=false,cleanup=()=>{},player=null,sourceIndex=0,submission=null,pending;
 let stateSignature='',online=navigator.onLine;
-const t=(en,es)=>lang==='es'?es:en;
-const label=k=>labels[k][lang==='es'?2:1];
+const t=(en,es)=>translate(lang,en,es);
+const label=k=>t(labels[k][1],labels[k][2]);
 const asset=file=>'/passenger-assets/'+file;
 const qrSrc=key=>preview?(c.previewCodes?.[key]??base+(key==='reviews'?'review':'booking')+'-qr.png'):vip+'qr-'+key+'.png';
 const el=(tag,text,parent=main,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;parent.append(n);return n;};
@@ -50,9 +51,18 @@ function homeView(){
   if(current)photo(asset(lang==='es'?spanishFilms.get(current)??current:current),'',frame);
   if(!inSlides){
     el('span',c.mode==='pimentel'?'Pimentel VIP Entertainment':t('VIP Passenger Lounge','Sala VIP de pasajeros'),frame,'eyebrow');
-    el('h1',c.welcome[lang],frame);
+    el('h1',c.welcome[lang]??welcome[lang],frame);
     el('span',t('Make yourself comfortable.','Ponte cómodo.'),frame,'hint');
   }else{
+    if(lang!=='en'&&lang!=='es'){
+      const copy={
+        'suburban1-meet-cesar.webp':['Meet César','Conoce a César'],
+        'suburban1-logan-cesar.webp':['To and from Logan Airport','Hacia y desde el aeropuerto Logan'],
+        'suburban1-hourly-cesar.webp':['Hourly chauffeur','Chofer por horas'],
+        'suburban1-executive-cesar.webp':['Executive transportation','Transporte ejecutivo']
+      }[current];
+      if(copy)el('strong',t(...copy),frame,'localized-slide-title');
+    }
     el('span',t('Tap to return to Home','Toca para volver al inicio'),frame,'hint');
   }
 }
@@ -67,10 +77,12 @@ function nextSlide(){
 }
 function paintMenu(){
   document.documentElement.lang=lang;
+  menu.parentElement.setAttribute('aria-label',t('Main menu','Menú principal'));
+  status();
   document.title=c.mode==='pimentel'?'Pimentel VIP Entertainment':t('VIP Entertainment','Entretenimiento VIP');
   menu.replaceChildren();brand.replaceChildren();dock.replaceChildren();
   if(c.mode==='pimentel')photo(asset('logo.png'),'Pimentel Transportation LLC',brand);
-  else el('strong','VIP • LOUNGE',brand);
+  else el('strong',lang==='en'?'VIP • LOUNGE':t('VIP Passenger Lounge','Sala VIP de pasajeros'),brand);
   for(const k of Object.keys(labels)){
     if(!visible(k))continue;
     const b=button('',()=>open(k),menu);el('span',labels[k][0],b,'icon').setAttribute('aria-hidden','true');el('span',label(k),b);
@@ -140,20 +152,25 @@ function rating(){
 }
 function language(){
   headline(t('Choose a language','Elige un idioma'));
-  for(const [v,txt] of [['en','English'],['es','Español']])button(txt,()=>{lang=v;open('home')},main,v===lang?'gold':'');
+  const choices=el('div','',main,'cards language-choices');
+  for(const [v,txt] of languages){
+    const option=button(txt,()=>{lang=v;open('home')},choices,v===lang?'gold':'');
+    option.lang=v;option.setAttribute('aria-pressed',String(v===lang));
+  }
 }
 function explore(chosen){
   main.replaceChildren();
   if(chosen){
-    const j=lang==='es'?1:0;headline(chosen[j],chosen[j+3]);
-    if(chosen[2])photo(asset(chosen[2]),chosen[j]).className='tour-photo';
+    const {title,photo:file,detail,url}=localizeTour(chosen,lang);
+    headline(title,detail);
+    if(file)photo(asset(file),title).className='tour-photo';
     const actions=el('div','',main,'row');button(t('All destinations','Todos los destinos'),()=>explore(),actions);
-    if(!preview)link(t('Official visitor information','Información turística oficial'),chosen[5],actions);
+    if(!preview)link(t('Official visitor information','Información turística oficial'),url,actions);
     return;
   }
   headline(label('explore'),t('Pick a stop to discover more.','Elige un lugar para conocer más.'));
   const cards=el('div','',main,'cards');
-  for(const item of tour){const title=item[lang==='es'?1:0];const b=button('',()=>explore(item),cards);if(item[2])photo(asset(item[2]),'',b);el('strong',title,b);}
+  for(const item of tour){const {title,photo:file}=localizeTour(item,lang);const b=button('',()=>explore(item),cards);if(file)photo(asset(file),'',b);el('strong',title,b);}
   link(t('Photo credits','Créditos de fotografías'),'/passenger-photo-credits');
 }
 function services(){
@@ -211,7 +228,7 @@ function media(video){
     credit.append(video?t(' · Edited soundtrack excerpt.',' · Extracto editado de la música.'):t(' · Re-encoded for playback.',' · Archivo convertido para reproducción.'));
     if(video&&key==='new-england-film'){credit.append(' · ');link(t('Photo credits','Créditos de fotografías'),'/passenger-photo-credits',credit);}
   }
-  for(const [j,key] of list.entries())button(video?t(films[key][0],films[key][1]):catalog[key][lang==='es'?2:1],()=>setTrack(j),picker);
+  for(const [j,key] of list.entries())button(video?t(films[key][0],films[key][1]):t(catalog[key][1],catalog[key][2]),()=>setTrack(j),picker);
   if(list.length>1){button(t('Previous','Anterior'),()=>setTrack(sourceIndex-1),options);button(t('Next','Siguiente'),()=>setTrack(sourceIndex+1),options);}
   player.addEventListener('play',restartIdle);
   player.addEventListener('pause',restartIdle);

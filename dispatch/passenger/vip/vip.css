@@ -13,3 +13,7 @@ main{overflow:auto;position:relative;min-height:0;border:1px solid var(--line);b
 @media(max-width:550px) and (orientation:portrait){#shell{grid-template-columns:104px minmax(0,1fr)}aside{padding-left:.3rem;padding-right:.3rem}nav button{white-space:normal}nav .icon{display:none}#dock{flex-wrap:wrap;justify-content:center}.dock-copy{display:none}#stage{padding:.35rem}.qr-control{padding:.25rem;gap:.3rem}.qr-control img{width:38px}}
 
 .youtube-shortcut{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem;margin:.65rem 0 1rem}.youtube-link{display:inline-flex;align-items:center;min-height:44px;padding:.55rem .85rem;border:1px solid var(--gold);border-radius:12px;text-decoration:none;font-weight:700}
+
+.language-choices button{min-height:62px;text-align:center;font-size:clamp(1rem,2vw,1.35rem)}
+.localized-slide-title{font-size:clamp(1.4rem,3.5vw,3rem);color:#fff2d1}
+html:is([lang="fr"],[lang="pt-BR"],[lang="it"]) nav button{white-space:normal;line-height:1.15}
