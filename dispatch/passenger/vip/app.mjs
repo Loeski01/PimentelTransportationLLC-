@@ -5,6 +5,7 @@ const main=document.querySelector('#main'), menu=document.querySelector('#menu')
 const segments=location.pathname.split('/');
 const id=segments[2], preview=segments.includes('preview'), base='/passenger/'+id+'/', vip=base+'vip/';
 const web='https://loeski01.github.io/PimentelTransportationLLC-/';
+const bookingUrl=web+'?vehicle='+id+'#reserva';
 const youtube='https://www.youtube.com/';
 const labels={
 home:['⌂','Home','Inicio'],music:['♫','Music','Música'],videos:['▸','Videos','Videos'],
@@ -31,6 +32,7 @@ const asset=file=>'/passenger-assets/'+file;
 const qrSrc=key=>preview?(c.previewCodes?.[key]??base+(key==='reviews'?'review':'booking')+'-qr.png'):vip+'qr-'+key+'.png';
 const el=(tag,text,parent=main,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;parent.append(n);return n;};
 const button=(txt,fn,parent=main,cls)=>{const n=el('button',txt,parent,cls);n.type='button';n.addEventListener('click',fn);return n};
+const bookingLink=(txt,parent)=>preview?button(txt,()=>open('booking'),parent):link(txt,bookingUrl,parent);
 const photo=(src,alt,parent=main)=>{const n=el('img','',parent);n.src=src;n.alt=alt;return n};
 const link=(txt,url,parent=main)=>{const n=el('a',txt,parent);n.href=url;n.rel='noopener noreferrer';n.target='_blank';return n};
 const headline=(title,detail)=>{el('h1',title);if(detail)el('p',detail)};
@@ -85,7 +87,7 @@ function paintMenu(){
   else el('strong',lang==='en'?'VIP • LOUNGE':t('VIP Passenger Lounge','Sala VIP de pasajeros'),brand);
   for(const k of Object.keys(labels)){
     if(!visible(k))continue;
-    const b=button('',()=>open(k),menu);el('span',labels[k][0],b,'icon').setAttribute('aria-hidden','true');el('span',label(k),b);
+    const b=k==='booking'?bookingLink('',menu):button('',()=>open(k),menu);el('span',labels[k][0],b,'icon').setAttribute('aria-hidden','true');el('span',label(k),b);
     b.setAttribute('aria-label',label(k));if(route===k)b.setAttribute('aria-current','page');
   }
   if(c.qr.reviews||(c.qr.booking&&visible('booking')))el('span',t('Thank you for riding with us','Gracias por viajar con nosotros'),dock,'dock-copy');
@@ -105,7 +107,7 @@ function open(k){
    games:()=>{headline(label(k));cleanup=mountGames(main,{lang,allowed:c.games,onActive:active=>{gameActive=active;restartIdle();}})},
    explore:explore,
    services:services,
-   booking:()=>qrPage(label(k),qrSrc('booking'),web+'?vehicle='+id+'#reserva'),
+   booking:()=>qrPage(label(k),qrSrc('booking'),bookingUrl),
    reviews:()=>qrPage(t('Review us on Google','Déjanos una reseña en Google'),qrSrc('reviews'),c.links?.reviews),
    tips:()=>tips(),
    rating:rating,
@@ -182,7 +184,7 @@ function services(){
     ['Hourly chauffeur','Chofer por horas','Flexible service for meetings and special events.','Servicio flexible para reuniones y eventos especiales.']]){
     const card=el('article','',list,'callout');el('h2',t(en,es),card);el('p',t(d1,d2),card);
   }
-  if(visible('booking'))button(label('booking'),()=>open('booking'),main,'gold');
+  if(visible('booking'))bookingLink(label('booking'),main).className='gold booking-link';
 }
 function media(video){
   headline(label(route),t('Choose what to play. Sound starts only when you press Play.','Elige qué reproducir. El sonido empieza solo al tocar Reproducir.'));
