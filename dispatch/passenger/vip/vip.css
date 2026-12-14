@@ -20,3 +20,5 @@ html:is([lang="fr"],[lang="pt-BR"],[lang="it"]) nav :is(button,a){white-space:no
 
 .music-genres{margin-bottom:.7rem}.music-genres button[aria-pressed="true"]{border-color:var(--gold);background:#3a2c17;color:#fff1c7}
 .music-status:empty{display:none}.music-info{margin-top:.55rem;color:var(--muted)}.music-info summary{min-height:44px;padding:.65rem 0;cursor:pointer;color:var(--gold);touch-action:manipulation}.music-info summary:focus-visible{outline:3px solid #8fffe1;outline-offset:2px}.music-info small{display:inline-block;margin-top:.35rem}
+
+a.qr-control{min-height:44px;color:inherit;background:#211a12;border:1px solid var(--line);border-radius:12px;padding:.55rem .75rem;font-weight:650;text-decoration:none}a.qr-control:hover{border-color:var(--gold)}@media(max-width:550px) and (orientation:portrait){a.qr-control{padding:.25rem}}

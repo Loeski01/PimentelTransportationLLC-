@@ -94,7 +94,10 @@ function paintMenu(){
   if(c.qr.booking&&visible('booking'))qrDock(t('Book a ride','Reservar'),qrSrc('booking'),'booking');
   if(c.qr.reviews)qrDock(t('Google reviews','Reseñas de Google'),qrSrc('reviews'),'reviews');
 }
-function qrDock(txt,src,k){const b=button('',()=>open(k),dock,'qr-control');photo(src,'',b);el('span',txt,b);}
+function qrDock(txt,src,k){
+  const b=k==='booking'?bookingLink('',dock):button('',()=>open(k),dock);
+  b.className='qr-control';photo(src,'',b);el('span',txt,b);
+}
 function open(k){
   if(!visible(k))k='home';
   clearTimeout(cycleTimer);clearTimeout(idleTimer);
