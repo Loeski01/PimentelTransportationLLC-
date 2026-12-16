@@ -478,3 +478,17 @@ test('form suggests the exact house after a neighborhood lookup returns no match
    assert.equal(panel.hidden,true);
  }
 });
+
+test('the verified South Boston house never offers the map provider’s Springfield-area ZIP', () => {
+ const {knownBostonStreetZipConflict,repairSuggestedAddress,formatAddress,matchesRequestedAddress}=require('./assets/address-suggestions');
+ const raw={housenumber:'8',street:'Boston Street',city:'Boston',state:'Massachusetts',postcode:'01125'};
+ const fixed=repairSuggestedAddress(raw);
+ assert.equal(formatAddress(fixed),'8 Boston Street, South Boston, MA, 02127');
+ assert.equal(matchesRequestedAddress('8 Boston Street, Boston, MA 02127',fixed),true);
+ assert.equal(knownBostonStreetZipConflict('8 Boston Street, Boston, Massachusetts, 01125'),true);
+ assert.equal(knownBostonStreetZipConflict('8 Boston Street, Boston, Massachusetts, 011'),true);
+ assert.equal(knownBostonStreetZipConflict('8 Boston St, South Boston, MA 02127'),false);
+ assert.equal(knownBostonStreetZipConflict('8 Boston St, Springfield, MA 01125'),false);
+ assert.equal(repairSuggestedAddress({...raw,housenumber:'10'}).postcode,'');
+ assert.equal(repairSuggestedAddress({...raw,city:'Springfield'}).postcode,'01125');
+});
