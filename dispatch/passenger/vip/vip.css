@@ -117,9 +117,10 @@ a.qr-control{min-height:44px;color:inherit;background:#211a12;border:1px solid v
 .fleet-services,.fleet-vehicles{display:grid;gap:clamp(.3rem,.8vw,.7rem)}
 .fleet-services{grid-template-columns:repeat(3,minmax(0,1fr))}
 .fleet-vehicles{grid-template-columns:repeat(4,minmax(0,1fr))}
-.suburban-fleet button[aria-pressed="true"]{border-color:#f8d17e;background:#3c2a15;box-shadow:0 0 0 1px #eac16a;color:#fff2ca}
+.suburban-fleet :is(button[aria-pressed="true"],a[aria-current="true"]){border-color:#f8d17e;background:#3c2a15;box-shadow:0 0 0 1px #eac16a;color:#fff2ca}
 .fleet-services button{padding:.35rem;font-size:clamp(.78rem,1.45vw,1.03rem)}
 .fleet-vehicle{display:grid;grid-template-rows:auto 1fr;padding:0;overflow:hidden;text-align:left}
+a.fleet-vehicle{border:1px solid var(--line);border-radius:12px;background:#211a12;color:inherit;text-decoration:none}
 .fleet-vehicle img{display:block;width:100%;height:clamp(62px,15dvh,175px);object-fit:cover;background:#090806}
 .fleet-vehicle-name{display:grid;align-content:center;gap:.13rem;padding:.42rem .5rem;font-size:clamp(.78rem,1.45vw,1.08rem)}
 .fleet-vehicle-name small,.fleet-status small{font-size:clamp(.73rem,1.12vw,.92rem)}
