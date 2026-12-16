@@ -8,6 +8,7 @@ export const welcome={
 };
 const rows = `
 Choose a service|Escolha um serviço|Choisissez un service|Scegli un servizio|选择服务
+Open the booking website with this vehicle selected|Abra o site de reservas com este veículo selecionado|Ouvrir le site de réservation avec ce véhicule sélectionné|Apri il sito con questo veicolo selezionato|打开预订网站并预选此车型
 Choose a vehicle|Escolha um veículo|Choisissez un véhicule|Scegli un veicolo|选择车型
 Executive SUV|SUV executiva|SUV de prestige|SUV executive|行政级 SUV
 Premium SUV|SUV premium|SUV haut de gamme|SUV premium|豪华 SUV
