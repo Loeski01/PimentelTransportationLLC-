@@ -146,9 +146,26 @@ a.fleet-vehicle{border:1px solid var(--line);border-radius:12px;background:#211a
 .youtube-trial{border:1px solid var(--line);border-radius:12px;padding:.6rem;margin:0 0 1rem;background:#211a12}
 .youtube-trial>summary{cursor:pointer;color:var(--gold);font-weight:750;padding:.35rem}
 .youtube-trial input{width:min(100%,25rem);min-height:44px;padding:.45rem .6rem;border:1px solid var(--line);border-radius:8px;background:#110e0b;color:#fff7e6}
-.youtube-trial-player{display:block;width:min(100%,640px);height:clamp(200px,46dvh,360px);border:0;background:#000;margin:.45rem 0}
+/* Reserve space for the visible YouTube player; neither overlay nor detach it on navigation. */
+.youtube-docked #stage{grid-template-rows:minmax(0,1fr) auto auto}
+.youtube-docked #stage>main{grid-row:1}
+.youtube-docked #dock{grid-row:3}
+.youtube-view{grid-row:2;display:grid;grid-template-rows:auto auto;align-content:center;gap:.2rem;padding:.25rem;min-width:0;background:#0b0908;border:1px solid var(--line)}
+.youtube-view>button{justify-self:end;width:44px;padding:0;font-size:1.5rem;line-height:1}
+.youtube-trial-player{display:block;width:100%;min-width:200px;height:clamp(200px,32dvh,270px);border:0;background:#000}
+@media(min-width:480px) and (orientation:landscape){
+  .youtube-docked #stage{grid-template-columns:minmax(0,1fr) minmax(248px,min(40%,480px));grid-template-rows:minmax(0,1fr) auto}
+  .youtube-docked #stage>main,.youtube-docked #dock{grid-column:1}
+  .youtube-docked #dock{grid-row:2}
+  .youtube-view{grid-row:1/3;grid-column:2;align-content:start}
+}
+@media(min-width:480px) and (max-height:410px) and (orientation:landscape){
+  .youtube-docked nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .youtube-view{grid-template-columns:minmax(200px,1fr) auto;grid-template-rows:auto;align-items:start}
+  .youtube-view>button{grid-column:2;grid-row:1;width:38px}
+  .youtube-trial-player{grid-column:1;grid-row:1}
+}
 .youtube-trial-status:empty{display:none}
-.youtube-trial button[hidden]{display:none}
 
 /* The partner carousel fills its panel while keeping that screen's menu and review QR. */
 .partner-vip-tour main{padding:0;background:#090807;isolation:isolate}
