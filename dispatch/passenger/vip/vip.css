@@ -63,23 +63,26 @@ a.qr-control{min-height:44px;color:inherit;background:#211a12;border:1px solid v
   .suburban-vip-wide .suburban-vip-cover img{inset:-10% 0 auto;height:120%}
 }
 
-/* Reuse César’s exact sunset image. A local shade behind the logo leaves
-   the sky and harbor lettering clear on the right of a wide tablet. */
-.suburban-vip-wide .suburban-vip-cover{isolation:isolate}
+/* Use the top of César's original photograph so the sunset gets more room.
+   The rendered viewport stops above the large caption baked into the photo. */
+.suburban-vip-wide .suburban-vip-cover{isolation:isolate;container-type:size;--logo-shade-x:50%}
 .suburban-vip-wide .suburban-vip-cover::before{
   content:"";position:absolute;inset:0;pointer-events:none;
   background:
-    radial-gradient(ellipse 42% 76% at 50% 54%,#050403de 0%,#090604ab 40%,transparent 100%),
-    linear-gradient(180deg,#090d1912 0%,transparent 57%,#05040445 100%),
-    url("/passenger-assets/suburban1-vip-boston-02.jpg") center 70%/cover no-repeat;
+    radial-gradient(ellipse 40% 88% at var(--logo-shade-x) 57%,#070504e8 0%,#100906ad 45%,transparent 100%),
+    linear-gradient(180deg,#f29b6a28 0%,#a4447020 26%,transparent 65%,#06050738 100%),
+    url("/passenger-assets/suburban1-vip-boston-02.jpg") center top/cover no-repeat;
+  background-size:auto,auto,max(100%,263cqh) auto;
 }
 @media (min-width:700px) and (orientation:landscape){
-  .suburban-vip-wide .suburban-vip-cover::before{
-    background:radial-gradient(ellipse 36% 82% at 33% 55%,#050403ec 0%,#090604ac 43%,transparent 100%),
-      linear-gradient(180deg,#090d1912 0%,transparent 57%,#05040438 100%),
-      url("/passenger-assets/suburban1-vip-boston-02.jpg") center 70%/cover no-repeat;
-  }
-  .suburban-vip-wide .suburban-vip-cover img{object-position:25% center}
+  .suburban-vip-wide .suburban-vip-cover{--logo-shade-x:25%}
+  .suburban-vip-wide .suburban-vip-cover img{inset:-5% 0 auto;height:110%;object-position:13% center}
+}
+.suburban-vip-wide .suburban-vip-cover .home-location{
+  position:absolute;inset:auto max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) auto;
+  z-index:2;padding:.34em .68em;border:1px solid #e2be765e;border-radius:5px;
+  background:#0e0a08d9;color:#fff0cd;font-weight:650;font-size:clamp(.68rem,1.15vw,.86rem);
+  letter-spacing:.05em;white-space:nowrap
 }
 .suburban-vip-wide .suburban-vip-cover img{mix-blend-mode:screen}
 .suburban-vip-wide .suburban-vip-cover::after{
