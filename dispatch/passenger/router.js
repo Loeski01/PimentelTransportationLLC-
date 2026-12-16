@@ -202,7 +202,7 @@ function createPassengerRouter({ db, requireAdmin }) {
     if (['passenger-green-180.png', 'passenger-green-192.png', 'passenger-green-512.png'].includes(file)) {
       return res.sendFile(path.join(__dirname, 'icons', file));
     }
-    if (file === 'pimentel-welcome-cover.jpg' || file === 'suburban1-vip-home.jpg') return res.sendFile(path.join(__dirname, 'slides', file));
+    if (['pimentel-welcome-cover.jpg', 'suburban1-vip-home.jpg', 'suburban1-vip-final-cover.jpg'].includes(file)) return res.sendFile(path.join(__dirname, 'slides', file));
     if (['cash-app.png', 'venmo.png', 'zelle.png'].includes(file)) {
       return res.sendFile(path.join(__dirname, 'payments', file));
     }
