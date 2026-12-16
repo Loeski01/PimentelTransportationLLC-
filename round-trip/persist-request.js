@@ -5,7 +5,7 @@ const {validReturnSchedule}=require('./pricing');
 
 async function persistRoundTripRequest({db, booking}) {
   const {reference, name, email, phone, passengers, from, to, date, time,
-    returnDate, returnTime, tier, fareCents, extrasCents, tipCents, sourceVehicle, stripePaid, payment=null}=booking;
+    returnDate, returnTime, tier, fareCents, extrasCents, tipCents, sourceVehicle, stripePaid, seatLegs, payment=null}=booking;
   const validText=(value,max)=>typeof value==='string' && value.trim().length>0 && value.length<=max;
   if ((payment!==null && !['later','coordinate'].includes(payment)) || (sourceVehicle != null && !vehicleLabel(sourceVehicle)) || typeof reference!=='string' || !/^PT-[A-Z0-9-]{4,64}$/.test(reference) ||
       !validText(name,100) || !validText(phone,40) || !validText(email,254) ||
@@ -18,8 +18,12 @@ async function persistRoundTripRequest({db, booking}) {
       extrasCents>fareCents) {
     throw new RangeError('Invalid round-trip request');
   }
-  const outbound=JSON.stringify({from,to,date,time,...(stripePaid===true?{payment:"stripe_paid"}:{})});
-  const inbound=JSON.stringify({date:returnDate,time:returnTime});
+  if(seatLegs!==undefined && (!seatLegs || typeof seatLegs!=='object' ||
+      ![seatLegs.outbound,seatLegs.inbound].some(value=>typeof value==='string'&&value.trim()) ||
+      [seatLegs.outbound,seatLegs.inbound].some(value=>value!==undefined&&!validText(value,1200))))
+    throw new RangeError('Invalid round-trip seat notes');
+  const outbound=JSON.stringify({from,to,date,time,...(seatLegs?.outbound?{seatNotes:seatLegs.outbound}:{}),...(stripePaid===true?{payment:"stripe_paid"}:{})});
+  const inbound=JSON.stringify({date:returnDate,time:returnTime,...(seatLegs?.inbound?{seatNotes:seatLegs.inbound}:{})});
   const result=await db.query(`INSERT INTO pt_customer_bookings
     (reference,customer_name,customer_email,customer_phone,passengers,trip_type,tier,
      outbound,return_leg,fare_cents,extras_cents,tip_cents,source_vehicle,payment_preference)

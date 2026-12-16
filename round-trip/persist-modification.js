@@ -7,7 +7,7 @@
 const { buildModificationEvent } = require('./modification');
 const { consumeEditGrant } = require('./consume-edit-grant');
 
-async function persistBookingChange({ client, bookingId, expectedVersion, before, patch, previousFareCents, newFareCents, notificationEmail, editGrant, requiredStatus = null }) {
+async function persistBookingChange({ client, bookingId, expectedVersion, before, patch, previousFareCents, newFareCents, notificationEmail, editGrant, requiredStatus = null, seatLegs }) {
   if (!client || typeof client.query !== 'function') throw new TypeError('Database client required');
   if (!Number.isSafeInteger(bookingId) || bookingId <= 0 || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
     throw new RangeError('Invalid booking ID or version');
@@ -17,8 +17,10 @@ async function persistBookingChange({ client, bookingId, expectedVersion, before
   const { after } = event;
   // Require the database row to match the snapshot used for validation and pricing.
   // Prevent stale fare/schedule data from being overwritten even if a caller supplies an old version.
-  const snapshotOutbound = JSON.stringify({from:before.from,to:before.to,date:before.date,time:before.time});
-  const snapshotReturn = before.tripType === 'round_trip' ? JSON.stringify({date:before.returnDate,time:before.returnTime}) : null;
+  const outboundSeats=seatLegs?.outbound?{seatNotes:seatLegs.outbound}:{};
+  const inboundSeats=seatLegs?.inbound?{seatNotes:seatLegs.inbound}:{};
+  const snapshotOutbound = JSON.stringify({from:before.from,to:before.to,date:before.date,time:before.time,...outboundSeats});
+  const snapshotReturn = before.tripType === 'round_trip' ? JSON.stringify({date:before.returnDate,time:before.returnTime,...inboundSeats}) : null;
   await client.query('BEGIN');
   try {
     // An authorized production caller must pass an editGrant; consuming it inside
@@ -44,8 +46,8 @@ async function persistBookingChange({ client, bookingId, expectedVersion, before
        AND passengers IS NOT DISTINCT FROM $15
        RETURNING id,version,reference`,
       [
-        JSON.stringify({from:after.from,to:after.to,date:after.date,time:after.time}),
-        after.tripType === 'round_trip' ? JSON.stringify({date:after.returnDate,time:after.returnTime}) : null,
+        JSON.stringify({from:after.from,to:after.to,date:after.date,time:after.time,...outboundSeats}),
+        after.tripType === 'round_trip' ? JSON.stringify({date:after.returnDate,time:after.returnTime,...inboundSeats}) : null,
         newFareCents,bookingId,expectedVersion,before.reference,previousFareCents,snapshotOutbound,snapshotReturn,
         after.phone ?? null,after.email ?? null,after.passengers ?? null,
         before.phone ?? null,before.email ?? null,before.passengers ?? null,requiredStatus
