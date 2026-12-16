@@ -145,3 +145,38 @@ test('every Explore Boston card has a served photo and the three new photos are 
     for(const author of ['NewtonCourt','Seasider53','Tim Sackton'])assert.ok(credits.includes(author),author);
   }finally{await new Promise(resolve=>server.close(resolve));}
 });
+
+test('Suburban 1 VIP splits all 17 new Boston photos and keeps everyone’s existing slides', async()=>{
+  const {campaignBlocks,bostonSets,bostonSlides}=await import('../passenger/vip/boston-carousel.mjs');
+  assert.deepEqual(bostonSets.map(group=>group.length),[9,8]);
+  const old=defaults.slides;
+  const result=campaignBlocks(old).flat();
+  const known=new Set(bostonSlides.map(image=>image.file));
+  assert.equal(known.size,17);
+  assert.deepEqual(result.filter(file=>!known.has(file)),old);
+  assert.deepEqual(result.filter(file=>known.has(file)),bostonSlides.map(x=>x.file));
+  const app=express();
+  const options={db:{query:async()=>({rows:[]})},requireAdmin:(_q,r)=>r.sendStatus(403)};
+  app.use(createVipRouter(options));app.use(createPassengerRouter(options));
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  try{
+    const root='http://127.0.0.1:'+server.address().port;
+    for(const slide of bostonSlides){
+      assert.ok(slide.en&&slide.es&&slide.place&&slide.detail&&slide.detailEs);
+      const res=await fetch(root+'/passenger-assets/'+slide.file);
+      assert.equal(res.status,200,slide.file);
+      assert.equal(res.headers.get('content-type'),slide.file.endsWith('.jpg')?'image/jpeg':'image/webp');
+      assert.ok((await res.arrayBuffer()).byteLength>100_000);
+    }
+    assert.equal((await fetch(root+'/passenger-assets/suburban1-vip-boston-18.webp')).status,404);
+    const home=await fetch(root+'/passenger-assets/suburban1-vip-home.jpg');
+    assert.equal(home.status,200);
+    assert.equal(home.headers.get('content-type'),'image/jpeg');
+    const base=root+'/passenger/vehicle-1/vip/';
+    assert.equal((await fetch(base+'boston-carousel.mjs')).status,200);
+    const worker=await (await fetch(base+'sw.js')).text();
+    assert.match(worker,/length:17/);
+    assert.match(worker,/device==='vehicle-1'/);
+  }finally{await new Promise(resolve=>server.close(resolve));}
+});

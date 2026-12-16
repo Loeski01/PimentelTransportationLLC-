@@ -1,8 +1,8 @@
 'use strict';
 const base=new URL('./',self.location.href).pathname;
 const device=base.split('/')[2];
-const name='pimentel-vip-'+device+'-v7';
-const app=['','app.mjs','locale.mjs','vip.css','games.mjs','games.css','tour.mjs','manifest.webmanifest'].map(p=>base+p);
+const name='pimentel-vip-'+device+(device==='vehicle-1'?'-v8':'-v7');
+const app=['','app.mjs','locale.mjs','vip.css','games.mjs','games.css','tour.mjs','manifest.webmanifest',...(device==='vehicle-1'?['boston-carousel.mjs']:[])].map(p=>base+p);
 const extra=['logo.png','passenger-green-180.png','passenger-green-192.png','passenger-green-512.png',
  'suburban.webp','seaport.webp','logan.webp','new-hampshire.webp','rhode-island.webp','faneuil-hall.webp',
  'suburban1-fenway-park.webp','suburban1-td-garden.webp','suburban1-meet-cesar.webp','suburban1-meet-cesar-es.webp',
@@ -12,7 +12,8 @@ const extra=['logo.png','passenger-green-180.png','passenger-green-192.png','pas
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(name);
  await cache.addAll(app);
- await Promise.allSettled([...extra,base+'qr-booking.png',base+'qr-reviews.png','/passenger-photo-credits'].map(p=>cache.add(p)));
+ const photos=device==='vehicle-1'?['/passenger-assets/suburban1-vip-home.jpg',...Array.from({length:17},(_,i)=>'/passenger-assets/suburban1-vip-boston-'+String(i+1).padStart(2,'0')+(i<2?'.jpg':'.webp'))]:[];
+ await Promise.allSettled([...extra,...photos,base+'qr-booking.png',base+'qr-reviews.png','/passenger-photo-credits'].map(p=>cache.add(p)));
  await self.skipWaiting();
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{

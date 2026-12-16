@@ -78,11 +78,20 @@ Meet César|Conheça César|Rencontrez César|Conosci César|认识塞萨尔
 To and from Logan Airport|Traslados de ida e volta ao aeroporto Logan|Transferts depuis et vers l’aéroport Logan|Trasferimenti da e per l’aeroporto Logan|洛根机场接送
 `.trim().split('\n').map(row=>row.split('|'));
 const translationIndex=new Map(rows.map(([key,...values])=>[key,values]));
+const extraCarouselCopy={
+ 'Play slideshow':['Reproduzir apresentação','Lancer le diaporama','Riproduci presentazione','播放幻灯片'],
+ 'Pause slideshow':['Pausar apresentação','Mettre en pause','Metti in pausa','暂停幻灯片'],
+ 'Boston Carousel 1':['Carrossel de Boston 1','Diaporama de Boston 1','Carosello di Boston 1','波士顿轮播 1'],
+ 'Boston Carousel 2':['Carrossel de Boston 2','Diaporama de Boston 2','Carosello di Boston 2','波士顿轮播 2']
+};
 export function translate(lang,en,es=en) {
+  const entry=Object.hasOwn(extraCarouselCopy,en)?extraCarouselCopy[en]:null;
+  const extraIndex=['pt-BR','fr','it','zh-Hans'].indexOf(lang);
+  if(entry&&extraIndex>=0)return entry[extraIndex];
  if(lang==='es')return es;
  const index=languages.findIndex(([code])=>code===lang)-2;
  return index>=0?(translationIndex.get(en)?.[index]??en):en;
 }
 export function hasTranslation(en) {
- return translationIndex.get(en)?.length===4 && translationIndex.get(en).every(Boolean);
+ return Object.hasOwn(extraCarouselCopy,en) || translationIndex.get(en)?.length===4 && translationIndex.get(en).every(Boolean);
 }
