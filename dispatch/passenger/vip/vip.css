@@ -56,3 +56,9 @@ a.qr-control{min-height:44px;color:inherit;background:#211a12;border:1px solid v
 .suburban-vip-wide .suburban-vip-cover{background:#030303;padding:0}
 .suburban-vip-wide .suburban-vip-cover img{object-fit:contain;object-position:center}
 .suburban-vip-wide .suburban-vip-cover::after{display:none}
+
+/* The portrait source has blank black margins above and below the artwork.
+   In landscape, clip only those margins so the original logo reads larger. */
+@media (orientation:landscape){
+  .suburban-vip-wide .suburban-vip-cover img{inset:-10% 0 auto;height:120%}
+}
