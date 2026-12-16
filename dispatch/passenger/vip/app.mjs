@@ -271,10 +271,10 @@ const serviceOptions=[
     ['Hourly chauffeur','Chofer por horas','Flexible service for meetings and special events.','Servicio flexible para reuniones y eventos especiales.']
 ];
 const fleetOptions=[
-  ['suburban','Chevrolet Suburban','Executive SUV','SUV ejecutiva'],
-  ['escalade','Cadillac Escalade','Premium SUV','SUV premium'],
-  ['mercedes','Mercedes-Benz','Luxury Sedan','Sedán de lujo'],
-  ['highlander','Toyota Highlander','Comfort','Comfort']
+  ['suburban','Chevrolet Suburban','Executive SUV','SUV ejecutiva','luxury'],
+  ['escalade','Cadillac Escalade','Premium SUV','SUV premium','cadillac'],
+  ['mercedes','Mercedes-Benz','Luxury Sedan','Sedán de lujo','sedan'],
+  ['highlander','Toyota Highlander','Comfort','Comfort','comfort']
 ];
 function services(){
   headline(label('services'),t('Private transportation in Boston and across New England.','Transporte privado en Boston y por Nueva Inglaterra.'));
@@ -297,8 +297,15 @@ function fleetServices(){
   vehicleTitle.id='fleet-vehicles-title';
   const vehicles=el('div','',main,'fleet-vehicles');
   vehicles.setAttribute('role','group');vehicles.setAttribute('aria-labelledby',vehicleTitle.id);
-  const vehicleButtons=fleetOptions.map(([image,name,category,categoryEs],i)=>{
-    const b=button('',()=>{vehicle=i;sync();},vehicles,'fleet-vehicle');
+  const direct=visible('booking')&&!preview;
+  const vehicleButtons=fleetOptions.map(([image,name,category,categoryEs,tier],i)=>{
+    const select=()=>{vehicle=i;sync();};
+    const target=new URL(bookingUrl);
+    target.searchParams.set('fleetTier',tier);
+    const b=direct?link('',target.href,vehicles):button('',select,vehicles);
+    b.className='fleet-vehicle';
+    if(direct){b.title=t('Open the booking website with this vehicle selected','Abrir la web de reservas con este vehículo seleccionado');b.addEventListener('click',select);}
+
     photo(asset('vip-fleet-'+image+'.webp'),'',b);
     const caption=el('span','',b,'fleet-vehicle-name');
     el('strong',name,caption);el('small',t(category,categoryEs),caption);
@@ -315,7 +322,7 @@ function fleetServices(){
   }
   function sync(){
     serviceButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===service)));
-    vehicleButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===vehicle)));
+    vehicleButtons.forEach((b,i)=>b.setAttribute(direct?'aria-current':'aria-pressed',String(i===vehicle)));
     const [en,es,d1,d2]=serviceOptions[service],serviceName=t(en,es),fleet=fleetOptions[vehicle];
     selection.textContent=fleet?serviceName+' · '+fleet[1]:serviceName;
     description.textContent=fleet?t('Vehicle subject to availability.','Vehículo sujeto a disponibilidad.'):t(d1,d2);
