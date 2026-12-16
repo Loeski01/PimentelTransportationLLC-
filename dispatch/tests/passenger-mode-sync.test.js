@@ -12,7 +12,7 @@ test('main panel applies partner mode and restores branded VIP without dropping 
  const db=new PGlite();
  await db.exec(`CREATE TABLE passenger_screens(vehicle_id text primary key,mode text,tips boolean,partner_tips boolean);
  CREATE TABLE passenger_vip_settings(vehicle_id text primary key,settings jsonb,previous jsonb,revision integer);
- INSERT INTO passenger_screens VALUES ('vehicle-1','pimentel',true,true),('vehicle-2','partner',false,true);`);
+ INSERT INTO passenger_screens VALUES ('vehicle-1','pimentel',true,true),('vehicle-2','pimentel',false,true);`);
  await db.query('INSERT INTO passenger_vip_settings VALUES ($1,$2,NULL,1)',['vehicle-1',{...defaults,mode:'pimentel',idleSeconds:731}]);
  const app=express();
  app.use(express.json());
@@ -29,6 +29,9 @@ test('main panel applies partner mode and restores branded VIP without dropping 
    assert.equal(r.status,200);
  };
  const independent=await read('vehicle-2');
+ assert.equal(independent.mode,'partner');
+ assert.equal(independent.flags.booking,false);
+ assert.equal(independent.qr.booking,false);
  assert.equal((await read('vehicle-1')).mode,'pimentel');
  await save('partner',false);
  let state=await read('vehicle-1');

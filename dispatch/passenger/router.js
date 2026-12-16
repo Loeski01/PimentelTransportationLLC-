@@ -7,6 +7,7 @@ const QRCode = require('qrcode');
 const { rateLimit } = require('express-rate-limit');
 const { vehicles, vehicleLabel } = require('../../booking/vehicle-source');
 
+const vipDefaults = require('./vip/config.json');
 const website = 'https://loeski01.github.io/PimentelTransportationLLC-/';
 
 function bookingLink(vehicle) {
@@ -50,12 +51,13 @@ function createPassengerRouter({ db, requireAdmin }) {
           tips = CASE WHEN EXCLUDED.mode = 'pimentel' THEN EXCLUDED.tips ELSE passenger_screens.tips END,
           partner_tips = CASE WHEN EXCLUDED.mode = 'partner' THEN EXCLUDED.partner_tips ELSE passenger_screens.partner_tips END
         RETURNING vehicle_id)
-        UPDATE passenger_vip_settings AS vip
+        INSERT INTO passenger_vip_settings AS vip (vehicle_id, settings, revision)
+        SELECT vehicle_id, $4::jsonb, 1 FROM saved
+        ON CONFLICT (vehicle_id) DO UPDATE
         SET settings = jsonb_set(vip.settings, '{mode}', '"inherit"'::jsonb),
             revision = vip.revision + 1
-        FROM saved WHERE vip.vehicle_id = saved.vehicle_id
-          AND vip.settings->>'mode' IS DISTINCT FROM 'inherit'`,
-      [vehicle, mode, tips]);
+        WHERE vip.settings->>'mode' IS DISTINCT FROM 'inherit'`,
+      [vehicle, mode, tips, { ...vipDefaults, mode: 'inherit' }]);
       res.json({ mode, tips });
     } catch (error) { next(error); }
   });
