@@ -206,6 +206,8 @@ function qrPage(title,src,url){
 }
 function tips(selected){
   main.replaceChildren();
+  main.classList.toggle('suburban-tips',brandedSuburban());
+  main.classList.toggle('suburban-tips-single',brandedSuburban()&&Boolean(selected));
   headline(label('tips'),t('Scan this code with your phone. Tipping is optional.','Escanea el código con tu teléfono. La propina es opcional.'));
   const grid=el('div','',main,selected?'row':'cards');
   for(const [key,title] of [['venmo','Venmo'],['zelle','Zelle'],['cash-app','Cash App']]){
