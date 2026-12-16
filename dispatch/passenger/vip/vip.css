@@ -80,3 +80,31 @@ a.qr-control{min-height:44px;color:inherit;background:#211a12;border:1px solid v
     radial-gradient(ellipse at 50% -28%,#f8bb4924,transparent 59%),
     linear-gradient(90deg,transparent,#e5ac5266,transparent) top/100% 1px no-repeat;
 }
+
+/* Let tip cards and their existing QR images use the whole tablet panel. */
+@media (orientation:landscape) and (min-width:700px) and (min-height:440px){
+  .suburban-vip-wide main.suburban-tips{
+    display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:.4rem;
+    padding:clamp(.7rem,1.7vw,1.35rem);
+    background:radial-gradient(ellipse at 18% 0,#effbb8,#d8ef87 53%,#bcd968);
+    color:#1b2609;
+  }
+  .suburban-vip-wide main.suburban-tips-single{grid-template-rows:auto auto minmax(0,1fr) auto}
+  .suburban-tips :is(h1,p){margin:0;color:#1b2609}
+  .suburban-tips>.cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.45rem,1.1vw,1rem)}
+  .suburban-tips>.row{display:grid;justify-items:center;align-items:stretch}
+  .suburban-tips .tip-card{
+    container-type:size;min-width:0;min-height:0;max-width:none;
+    justify-content:center;gap:clamp(.3rem,1vh,.8rem);padding:clamp(.5rem,1.35vw,1rem);
+    text-align:center;font-size:clamp(1rem,1.95vw,1.5rem);
+  }
+  .suburban-tips .tip-card img{
+    width:min(100%,clamp(125px,30dvh,285px));
+    width:min(100%,68cqh,285px);height:auto;aspect-ratio:1;object-fit:contain;margin:0;
+  }
+  .suburban-tips .tip-card.selected{width:min(100%,530px)}
+  .suburban-tips .tip-card.selected img{
+    width:min(100%,clamp(130px,34dvh,350px));width:min(100%,92cqh,350px);
+  }
+  .suburban-tips-single>button{justify-self:center}
+}
