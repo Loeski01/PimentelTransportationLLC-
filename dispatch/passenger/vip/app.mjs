@@ -25,7 +25,7 @@ const films={
 const spanishFilms=new Map(['meet','logan','hourly','executive'].map(k=>['suburban1-'+k+'-cesar.webp','suburban1-'+k+'-cesar-es.webp']));
 const fallback={mode:'partner',welcome,flags:{games:true,explore:true},qr:{reviews:true},links:{reviews:'https://g.page/r/CX3wBE94TpFqEBI/review'},slides:['seaport.webp','logan.webp','new-hampshire.webp','rhode-island.webp','faneuil-hall.webp'],idleSeconds:120,games:['boston','general','memory','star','puzzle','tic','riddles'],music:[],videos:[]};
 let c=fallback,lang='en',route='home',slide=-1,idleTimer,cycleTimer,gameActive=false,cleanup=()=>{},player=null,sourceIndex=0,submission=null,pending;
-let stateSignature='',online=navigator.onLine,youtubeTrialOpen=false;
+let stateSignature='',online=navigator.onLine,youtubeDock=null;
 const shell=document.querySelector('#shell');
 const brandedSuburban=()=>id==='vehicle-1'&&c.mode==='pimentel';
 const partnerBoston=()=>['vehicle-1','vehicle-2'].includes(id)&&c.mode==='partner';
@@ -74,7 +74,7 @@ const photo=(src,alt,parent=main)=>{const n=el('img','',parent);n.src=src;n.alt=
 const link=(txt,url,parent=main)=>{const n=el('a',txt,parent);n.href=url;n.rel='noopener noreferrer';n.target='_blank';return n};
 const headline=(title,detail)=>{el('h1',title);if(detail)el('p',detail)};
 function visible(k){return !labels[k]||['home','language'].includes(k)||Boolean(c.flags[k]);}
-function protectedActivity(){return gameActive || youtubeTrialOpen || (player && !player.paused && !player.ended);}
+function protectedActivity(){return gameActive || youtubeDock || (player && !player.paused && !player.ended);}
 function restartIdle(){
   clearTimeout(idleTimer);
   if(route==='home'||protectedActivity())return;
@@ -198,8 +198,9 @@ function open(k){
   if(!visible(k))k='home';
   clearTimeout(cycleTimer);clearTimeout(idleTimer);
   if(player){player.pause();player.removeAttribute('src');player.load();player=null;}
-  cleanup();cleanup=()=>{};gameActive=false;youtubeTrialOpen=false;route=k;main.replaceChildren();main.className='';main.scrollTop=0;
+  cleanup();cleanup=()=>{};gameActive=false;route=k;main.replaceChildren();main.className='';main.scrollTop=0;
   shell.classList.remove('suburban-vip-slide','partner-vip-tour');shell.classList.toggle('suburban-vip-wide',wideVip());paintMenu();
+  if(youtubeDock)labelYouTubeDock();
   ({
    home:showHome,
    music:()=>media(false),
@@ -384,31 +385,45 @@ function youtubeTrial(){
   },choose);
   field.addEventListener('keydown',e=>{if(e.key==='Enter')use.click();});
   const status=el('p','',panel,'youtube-trial-status');status.setAttribute('role','status');
-  const holder=el('div','',panel);
-  const stop=button(t('Close player','Cerrar reproductor'),close,panel);
-  stop.hidden=true;
-  function close(){
-    holder.replaceChildren();stop.hidden=true;youtubeTrialOpen=false;status.textContent='';restartIdle();
-  }
   function load(id){
     if(!navigator.onLine){status.textContent=t('Internet required.','Requiere conexión a internet.');return;}
-    holder.replaceChildren();player?.pause();youtubeTrialOpen=true;restartIdle();
-    const iframe=el('iframe','',holder,'youtube-trial-player');
-    iframe.title=t('YouTube video player','Reproductor de YouTube');
-    iframe.referrerPolicy='strict-origin-when-cross-origin';
-    iframe.allow='encrypted-media; fullscreen; picture-in-picture';
-    iframe.allowFullscreen=true;
-    const embed=new URL('https://www.youtube-nocookie.com/embed/'+id);
-    embed.search=new URLSearchParams({playsinline:'1',origin:location.origin,widget_referrer:location.origin});
-    iframe.src=embed.href;
-    stop.hidden=false;
-    status.textContent=t('Tap Play in the player.','Toca Reproducir dentro del reproductor.');
+    showYouTubeDock(id);
+    status.textContent=t('Tap Play in the player.', 'Toca Reproducir dentro del reproductor.');
+    youtubeDock.querySelector('iframe').focus({preventScroll:true});
   }
-  panel.addEventListener('toggle',()=>{if(!panel.open)close();});
-  return close;
+}
+function labelYouTubeDock(){
+  youtubeDock.querySelector('iframe').title=t('YouTube video player','Reproductor de YouTube');
+  const stop=youtubeDock.querySelector('button');
+  const text=t('Close player','Cerrar reproductor');
+  stop.setAttribute('aria-label',text);stop.title=text;
+}
+function closeYouTubeDock(){
+  if(!youtubeDock)return;
+  youtubeDock.remove();youtubeDock=null;
+  shell.classList.remove('youtube-docked');
+  const note=main.querySelector('.youtube-trial-status');if(note)note.textContent='';
+  restartIdle();
+}
+function showYouTubeDock(id){
+  // Keep this iframe out of main: navigation redraws main and would unload the player.
+  closeYouTubeDock();player?.pause();
+  youtubeDock=el('section','',dock.parentElement,'youtube-view');
+  dock.before(youtubeDock);
+  youtubeDock.setAttribute('aria-label','YouTube');
+  button('×',()=>{closeYouTubeDock();main.focus({preventScroll:true});},youtubeDock);
+  const iframe=el('iframe','',youtubeDock,'youtube-trial-player');
+  iframe.referrerPolicy='strict-origin-when-cross-origin';
+  iframe.allow='encrypted-media; fullscreen';
+  iframe.allowFullscreen=true;
+  const embed=new URL('https://www.youtube-nocookie.com/embed/'+id);
+  embed.search=new URLSearchParams({playsinline:'1',origin:location.origin,widget_referrer:location.origin});
+  shell.classList.add('youtube-docked');
+  labelYouTubeDock();
+  iframe.src=embed.href;
+  restartIdle();
 }
 function media(video){
-  let closeYouTubeTrial;
   headline(label(route),video?t('Choose what to play. Sound starts only when you press Play.','Elige qué reproducir. El sonido empieza solo al tocar Reproducir.'):null);
   if(!video&&c.flags.youtube){
     const shortcut=el('div','',main,'youtube-shortcut');
@@ -419,10 +434,10 @@ function media(video){
       const inactive=button('YouTube ↗',()=>{},shortcut,'gold');inactive.disabled=true;inactive.setAttribute('aria-label',text);
     }else{
       const y=link('YouTube ↗',youtube,shortcut);y.className='gold youtube-link';y.setAttribute('aria-label',text);
-      y.addEventListener('click',event=>{if(!navigator.onLine){event.preventDefault();note.hidden=false;return;}player?.pause();});
+      y.addEventListener('click',event=>{if(!navigator.onLine){event.preventDefault();note.hidden=false;return;}closeYouTubeDock();player?.pause();});
     }
     shortcut.append(note);
-    if(brandedSuburban()&&!preview)closeYouTubeTrial=youtubeTrial();
+    if(brandedSuburban()&&!preview)youtubeTrial();
   }
   const list=video?c.videos:c.music;
   if(!list.length){el('p',t('No content available right now.','No hay contenido disponible ahora.'));return;}
@@ -466,7 +481,7 @@ function media(video){
   }
   for(const [j,key] of list.entries())button(video?t(films[key][0],films[key][1]):t(catalog[key][1],catalog[key][2]),()=>setTrack(j),picker);
   if(list.length>1){button(t('Previous','Anterior'),()=>setTrack(sourceIndex-1),options);button(t('Next','Siguiente'),()=>setTrack(sourceIndex+1),options);}
-  player.addEventListener('play',()=>{if(youtubeTrialOpen)closeYouTubeTrial?.();restartIdle();});
+  player.addEventListener('play',()=>{closeYouTubeDock();restartIdle();});
   player.addEventListener('pause',restartIdle);
   player.addEventListener('ended',restartIdle);
   player.addEventListener('error',()=>{playStatus.textContent=t('Playback unavailable. Check the connection and try again.','Reproducción no disponible. Comprueba la conexión e inténtalo otra vez.');restartIdle();});
@@ -477,6 +492,7 @@ function adopt(state){
   const signature=JSON.stringify(state);
   if(signature===stateSignature)return;
   const modeChanged=c.mode!==state.mode;
+  if(youtubeDock&&(state.mode!=='pimentel'||!state.flags?.youtube||!state.flags?.music))closeYouTubeDock();
   if(protectedActivity()&&!modeChanged&&state.flags?.[route]!==false){pending=state;return}
   if(modeChanged)block=0;
   c=state;stateSignature=signature;pending=null;open(visible(route)?route:'home');
@@ -517,7 +533,7 @@ if(!preview){
   addEventListener('offline',()=>{online=false;status();});
 }
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden)clearTimeout(cycleTimer);
+  if(document.hidden){clearTimeout(cycleTimer);closeYouTubeDock();}
   else {if(route==='home')showHome();if(!preview)refresh();}
 });
 for(const evt of ['pointerdown','keydown'])document.addEventListener(evt,()=>{
