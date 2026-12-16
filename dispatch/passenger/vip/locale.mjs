@@ -7,6 +7,15 @@ export const welcome={
  fr:'Bienvenue à bord',it:'Benvenuti a bordo','zh-Hans':'欢迎乘车'
 };
 const rows = `
+Choose a service|Escolha um serviço|Choisissez un service|Scegli un servizio|选择服务
+Choose a vehicle|Escolha um veículo|Choisissez un véhicule|Scegli un veicolo|选择车型
+Executive SUV|SUV executiva|SUV de prestige|SUV executive|行政级 SUV
+Premium SUV|SUV premium|SUV haut de gamme|SUV premium|豪华 SUV
+Luxury Sedan|Sedã de luxo|Berline de luxe|Berlina di lusso|豪华轿车
+Book on website|Reserve no site|Réservez sur le site|Prenota sul sito|前往网站预订
+Ask on WhatsApp|Consulte pelo WhatsApp|Demandez sur WhatsApp|Chiedi su WhatsApp|通过 WhatsApp 咨询
+Vehicle subject to availability.|Veículo sujeito à disponibilidade.|Véhicule sous réserve de disponibilité.|Veicolo soggetto a disponibilità.|车辆供应视实际情况而定。
+Hello, I’d like a quote for this service and vehicle:|Olá, gostaria de um orçamento para este serviço e veículo:|Bonjour, je souhaiterais un devis pour ce service et ce véhicule :|Salve, vorrei un preventivo per questo servizio e veicolo:|您好，我想咨询以下服务和车型的报价：
 Main menu|Menu principal|Menu principal|Menu principale|主菜单
 Home|Início|Accueil|Home|首页
 Music|Música|Musique|Musica|音乐

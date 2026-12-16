@@ -265,16 +265,67 @@ function explore(chosen){
   for(const item of tour){const {title,photo:file}=localizeTour(item,lang);const b=button('',()=>explore(item),cards);if(file)photo(asset(file),'',b);el('strong',title,b);}
   link(t('Photo credits','Créditos de fotografías'),'/passenger-photo-credits');
 }
-function services(){
-  headline(label('services'),t('Private transportation in Boston and across New England.','Transporte privado en Boston y por Nueva Inglaterra.'));
-  const list=el('div','',main,'cards');
-  for(const [en,es,d1,d2] of [
+const serviceOptions=[
     ['Logan Airport','Aeropuerto Logan','Pickups and drop-offs at BOS.','Recogidas y traslados a BOS.'],
     ['Executive transportation','Transporte ejecutivo','Corporate rides and private transfers.','Viajes corporativos y traslados privados.'],
-    ['Hourly chauffeur','Chofer por horas','Flexible service for meetings and special events.','Servicio flexible para reuniones y eventos especiales.']]){
+    ['Hourly chauffeur','Chofer por horas','Flexible service for meetings and special events.','Servicio flexible para reuniones y eventos especiales.']
+];
+const fleetOptions=[
+  ['suburban','Chevrolet Suburban','Executive SUV','SUV ejecutiva'],
+  ['escalade','Cadillac Escalade','Premium SUV','SUV premium'],
+  ['mercedes','Mercedes-Benz','Luxury Sedan','Sedán de lujo'],
+  ['highlander','Toyota Highlander','Comfort','Comfort']
+];
+function services(){
+  headline(label('services'),t('Private transportation in Boston and across New England.','Transporte privado en Boston y por Nueva Inglaterra.'));
+  if(brandedSuburban()){fleetServices();return;}
+  const list=el('div','',main,'cards');
+  for(const [en,es,d1,d2] of serviceOptions){
     const card=el('article','',list,'callout');el('h2',t(en,es),card);el('p',t(d1,d2),card);
   }
   if(visible('booking'))bookingLink(label('booking'),main).className='gold booking-link';
+}
+function fleetServices(){
+  main.classList.add('suburban-fleet');
+  let service=0,vehicle=null;
+  const servicesTitle=el('h2',t('Choose a service','Elige un servicio'),main,'fleet-heading');
+  servicesTitle.id='fleet-services-title';
+  const serviceList=el('div','',main,'fleet-services');
+  serviceList.setAttribute('role','group');serviceList.setAttribute('aria-labelledby',servicesTitle.id);
+  const serviceButtons=serviceOptions.map(([en,es],i)=>button(t(en,es),()=>{service=i;sync();},serviceList));
+  const vehicleTitle=el('h2',t('Choose a vehicle','Elige un vehículo'),main,'fleet-heading');
+  vehicleTitle.id='fleet-vehicles-title';
+  const vehicles=el('div','',main,'fleet-vehicles');
+  vehicles.setAttribute('role','group');vehicles.setAttribute('aria-labelledby',vehicleTitle.id);
+  const vehicleButtons=fleetOptions.map(([image,name,category,categoryEs],i)=>{
+    const b=button('',()=>{vehicle=i;sync();},vehicles,'fleet-vehicle');
+    photo(asset('vip-fleet-'+image+'.webp'),'',b);
+    const caption=el('span','',b,'fleet-vehicle-name');
+    el('strong',name,caption);el('small',t(category,categoryEs),caption);
+    return b;
+  });
+  const footer=el('div','',main,'fleet-footer');
+  const status=el('div','',footer,'fleet-status');status.setAttribute('role','status');
+  const selection=el('strong','',status);const description=el('small','',status);
+  let whatsapp;
+  if(visible('booking')){
+    const actions=el('div','',footer,'fleet-actions');
+    bookingLink(t('Book on website','Reserva en la web'),actions).className='booking-link';
+    if(!preview){whatsapp=link(t('Ask on WhatsApp','Consulta por WhatsApp'),'https://wa.me/16177855657',actions);whatsapp.className='gold booking-link';whatsapp.hidden=true;}
+  }
+  function sync(){
+    serviceButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===service)));
+    vehicleButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===vehicle)));
+    const [en,es,d1,d2]=serviceOptions[service],serviceName=t(en,es),fleet=fleetOptions[vehicle];
+    selection.textContent=fleet?serviceName+' · '+fleet[1]:serviceName;
+    description.textContent=fleet?t('Vehicle subject to availability.','Vehículo sujeto a disponibilidad.'):t(d1,d2);
+    if(whatsapp&&fleet){
+      const draft=t('Hello, I’d like a quote for this service and vehicle:','Hola, quisiera una cotización para este servicio y vehículo:');
+      whatsapp.href='https://wa.me/16177855657?text='+encodeURIComponent(draft+' '+serviceName+' · '+fleet[1]+' ('+t(fleet[2],fleet[3])+').');
+      whatsapp.hidden=false;
+    }
+  }
+  sync();
 }
 function media(video){
   headline(label(route),video?t('Choose what to play. Sound starts only when you press Play.','Elige qué reproducir. El sonido empieza solo al tocar Reproducir.'):null);

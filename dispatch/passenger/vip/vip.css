@@ -108,3 +108,24 @@ a.qr-control{min-height:44px;color:inherit;background:#211a12;border:1px solid v
   }
   .suburban-tips-single>button{justify-self:center}
 }
+
+/* A compact showroom on the Pimentel passenger screen, independent of booking. */
+.suburban-vip-wide main.suburban-fleet{padding:clamp(.7rem,1.65vw,1.35rem);background:radial-gradient(ellipse at 50% 110%,#39240f,#12100d 72%)}
+.suburban-fleet h1{font-size:clamp(1.65rem,3.5vw,2.8rem);margin:0}
+.suburban-fleet>p{margin:.15rem 0 .5rem}
+.suburban-fleet .fleet-heading{font-size:.8rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#efcb81;margin:.55rem 0 .3rem}
+.fleet-services,.fleet-vehicles{display:grid;gap:clamp(.3rem,.8vw,.7rem)}
+.fleet-services{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fleet-vehicles{grid-template-columns:repeat(4,minmax(0,1fr))}
+.suburban-fleet button[aria-pressed="true"]{border-color:#f8d17e;background:#3c2a15;box-shadow:0 0 0 1px #eac16a;color:#fff2ca}
+.fleet-services button{padding:.35rem;font-size:clamp(.78rem,1.45vw,1.03rem)}
+.fleet-vehicle{display:grid;grid-template-rows:auto 1fr;padding:0;overflow:hidden;text-align:left}
+.fleet-vehicle img{display:block;width:100%;height:clamp(62px,15dvh,175px);object-fit:cover;background:#090806}
+.fleet-vehicle-name{display:grid;align-content:center;gap:.13rem;padding:.42rem .5rem;font-size:clamp(.78rem,1.45vw,1.08rem)}
+.fleet-vehicle-name small,.fleet-status small{font-size:clamp(.73rem,1.12vw,.92rem)}
+.fleet-footer,.fleet-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .65rem}
+.fleet-footer{margin-top:.55rem;justify-content:space-between}
+.fleet-status{display:grid;gap:.12rem}
+.fleet-actions .booking-link{font-size:.86rem}
+.fleet-actions [hidden]{display:none}
+@media (max-width:630px){.fleet-vehicles{grid-template-columns:repeat(2,minmax(0,1fr))}.fleet-vehicle img{height:clamp(72px,16vh,126px)}}
