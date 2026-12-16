@@ -75,7 +75,7 @@ Test playback without opening another app. Internet required.|Teste a reproduç�
 Load test video|Carregar vídeo de teste|Charger une vidéo de test|Carica video di prova|加载测试视频
 YouTube video link|Link do vídeo do YouTube|Lien de la vidéo YouTube|Link del video YouTube|YouTube 视频链接
 Load link|Carregar link|Charger le lien|Carica link|加载链接
-Paste a valid YouTube video link.|Cole um link válido de um vídeo do YouTube.|Collez un lien vidéo YouTube valide.|Incolla un link valido a un video YouTube.|请粘贴有效的 YouTube 视频链接。
+Paste a YouTube video link, not a song or artist name.|Cole o link de um vídeo do YouTube, não o nome da música ou do artista.|Collez un lien YouTube, pas le nom du titre ou de l’artiste.|Incolla un link YouTube, non il nome della canzone o dell’artista.|请粘贴 YouTube 视频链接，而不是歌名或艺人名字。
 Close player|Fechar o reprodutor|Fermer le lecteur|Chiudi lettore|关闭播放器
 YouTube video player|Reprodutor de vídeo do YouTube|Lecteur vidéo YouTube|Lettore video YouTube|YouTube 视频播放器
 Tap Play in the player.|Toque em Reproduzir no reprodutor.|Touchez Lecture dans le lecteur.|Tocca Riproduci nel lettore.|请在播放器中点击播放。

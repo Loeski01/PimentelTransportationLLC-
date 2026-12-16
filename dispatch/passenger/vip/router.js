@@ -51,8 +51,8 @@ function createVipRouter({db,requireAdmin}) {
   const admin='/admin/passenger-vip';
   const start='/passenger/:vehicle/vip';
   const screenPolicy="default-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors ";
-  function headers(res, policy) {
-    res.set({'Cache-Control':'no-store','Content-Security-Policy':policy,'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});
+  function headers(res, policy, referrerPolicy='no-referrer') {
+    res.set({'Cache-Control':'no-store','Content-Security-Policy':policy,'Referrer-Policy':referrerPolicy,'X-Content-Type-Options':'nosniff'});
   }
   const sqlActive='SELECT settings, revision, previous FROM passenger_vip_settings WHERE vehicle_id=$1';
   const getMode=async id=>(await db.query('SELECT mode, tips, partner_tips FROM passenger_screens WHERE vehicle_id=$1',[id])).rows[0];
@@ -110,7 +110,8 @@ function createVipRouter({db,requireAdmin}) {
   r.get(start+'/',(req,res)=>{
     if(!req.path.endsWith('/'))return res.redirect(req.path+'/');
     const youtubeFrame=req.params.vehicle==='vehicle-1'?"; frame-src https://www.youtube-nocookie.com":"";
-    headers(res,screenPolicy+"'none'"+youtubeFrame);
+    // The embedded player requires an origin referrer, not the screen path or query.
+    headers(res,screenPolicy+"'none'"+youtubeFrame,youtubeFrame?"strict-origin-when-cross-origin":undefined);
     res.sendFile(path.join(__dirname,'index.html'));
   });
   r.get(start+'/state',async(req,res,next)=>{
