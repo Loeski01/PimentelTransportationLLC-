@@ -43,12 +43,18 @@ function createPassengerRouter({ db, requireAdmin }) {
       return res.sendStatus(400);
     }
     try {
-      await db.query(`INSERT INTO passenger_screens (vehicle_id, mode, tips, partner_tips)
+      await db.query(`WITH saved AS (INSERT INTO passenger_screens (vehicle_id, mode, tips, partner_tips)
         VALUES ($1, $2, CASE WHEN $2 = 'pimentel' THEN $3 ELSE FALSE END,
           CASE WHEN $2 = 'partner' THEN $3 ELSE TRUE END)
         ON CONFLICT (vehicle_id) DO UPDATE SET mode = EXCLUDED.mode,
           tips = CASE WHEN EXCLUDED.mode = 'pimentel' THEN EXCLUDED.tips ELSE passenger_screens.tips END,
-          partner_tips = CASE WHEN EXCLUDED.mode = 'partner' THEN EXCLUDED.partner_tips ELSE passenger_screens.partner_tips END`,
+          partner_tips = CASE WHEN EXCLUDED.mode = 'partner' THEN EXCLUDED.partner_tips ELSE passenger_screens.partner_tips END
+        RETURNING vehicle_id)
+        UPDATE passenger_vip_settings AS vip
+        SET settings = jsonb_set(vip.settings, '{mode}', '"inherit"'::jsonb),
+            revision = vip.revision + 1
+        FROM saved WHERE vip.vehicle_id = saved.vehicle_id
+          AND vip.settings->>'mode' IS DISTINCT FROM 'inherit'`,
       [vehicle, mode, tips]);
       res.json({ mode, tips });
     } catch (error) { next(error); }
