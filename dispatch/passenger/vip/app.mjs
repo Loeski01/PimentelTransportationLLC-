@@ -87,6 +87,7 @@ function homeView(){
   if(!inSlides&&brandedSuburban()){
     frame.classList.add('suburban-vip-cover');
     photo(asset(cover),'Pimentel Transportation LLC · Black Car Services',frame);
+    el('small','Boston, Massachusetts',frame,'home-location');
     return;
   }
   if(current)photo(asset(lang==='es'?spanishFilms.get(current)??current:current),'',frame);
