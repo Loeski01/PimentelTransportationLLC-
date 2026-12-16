@@ -8,7 +8,7 @@ const defaults = require('./config.json');
 const commercial = new Set(['suburban.webp','suburban1-meet-cesar.webp','suburban1-escalade-exterior.webp','suburban1-logan-cesar.webp','suburban1-fleet-detail.webp','suburban1-executive-cesar.webp','suburban1-hourly-cesar.webp','suburban1-fleet-night.webp','suburban1-comfort-ride.webp','pimentel-hotel-ad.webp','pimentel-waterfront-ad.webp']);
 const scenic = new Set(['seaport.webp','logan.webp','new-hampshire.webp','rhode-island.webp','faneuil-hall.webp','skyline.webp','back-bay.webp','suburban1-fenway-park.webp','suburban1-td-garden.webp','old-state-house.webp','uss-constitution.webp']);
 const vehicles={'vehicle-1':'Pantalla 1 · Suburban propia','vehicle-2':'Pantalla 2 · Otra compañía','ipad-backup':'iPad de respaldo'};
-const defaultFor=id=>({...defaults,mode:id==='vehicle-1'?'pimentel':id==='vehicle-2'?'partner':'inherit'});
+const defaultFor=(id,row)=>({...defaults,mode:row?'inherit':id==='vehicle-1'?'pimentel':id==='vehicle-2'?'partner':'inherit'});
 const welcomeLanguages=Object.keys(defaults.welcome);
 const meta = {welcomeLanguages,flags:Object.keys(defaults.flags),commercial:[...commercial],scenic:[...scenic],music:defaults.music,videos:defaults.videos,games:defaults.games};
 const bookOrigin='https://loeski01.github.io/PimentelTransportationLLC-/';
@@ -66,7 +66,7 @@ function createVipRouter({db,requireAdmin}) {
       const id=req.params.vehicle;
       const {rows:[data]}=await db.query(sqlActive,[id]);
       const mode=await getMode(id);
-      const settings=withFlagDefaults(data?.settings??defaultFor(id));
+      const settings=withFlagDefaults(data?.settings??defaultFor(id,mode));
       res.set('Cache-Control','no-store').json({settings,revision:data?.revision??0,canRestore:!!data?.previous,lastSeen:lastSeen.get(id)??null,mode:publicConfig(settings,mode).mode});
     }catch(e){next(e)}
   });
@@ -88,7 +88,7 @@ function createVipRouter({db,requireAdmin}) {
     try{
       const id=req.params.vehicle;
       const data=revision===0
-        ? await db.query('INSERT INTO passenger_vip_settings(vehicle_id,settings,previous,revision) VALUES($1,$2,$3,1) ON CONFLICT DO NOTHING RETURNING revision',[id,settings,defaultFor(id)])
+        ? await db.query('INSERT INTO passenger_vip_settings(vehicle_id,settings,previous,revision) VALUES($1,$2,$3,1) ON CONFLICT DO NOTHING RETURNING revision',[id,settings,defaultFor(id,await getMode(id))])
         : await db.query('UPDATE passenger_vip_settings SET previous=settings, settings=$2, revision=revision+1 WHERE vehicle_id=$1 AND revision=$3 RETURNING revision',[id,settings,revision]);
       if(!data.rowCount)return res.sendStatus(409);
       res.json(data.rows[0]);
@@ -118,7 +118,7 @@ function createVipRouter({db,requireAdmin}) {
       const id=req.params.vehicle;
       const row=await getMode(id);
       const {rows:[data]}=await db.query(sqlActive,[id]);
-      res.set('Cache-Control','no-store').json(publicConfig(data?.settings??defaultFor(id),row));
+      res.set('Cache-Control','no-store').json(publicConfig(data?.settings??defaultFor(id,row),row));
     }catch(e){next(e)}
   });
   const publicLimit=rateLimit({windowMs:60000,limit:90,standardHeaders:'draft-7',legacyHeaders:false});
@@ -127,7 +127,8 @@ function createVipRouter({db,requireAdmin}) {
       const id=req.params.vehicle;
       const {rows:[data]}=await db.query(sqlActive,[id]);
       const key=req.params.type==='qr-booking'?'booking':'reviews';
-      const config=publicConfig(data?.settings??defaultFor(id),await getMode(id));
+      const row=await getMode(id);
+      const config=publicConfig(data?.settings??defaultFor(id,row),row);
       if(!config.qr[key]||(key==='booking'&&!config.flags.booking))return res.sendStatus(404);
       res.set('Cache-Control','no-store').type('png').send(await QRCode.toBuffer(qrLink(config,key,id),{width:360,margin:4,errorCorrectionLevel:'M'}));
     }catch(e){next(e)}
