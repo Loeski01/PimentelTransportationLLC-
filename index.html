@@ -391,7 +391,8 @@ document.documentElement.lang = siteLanguage;
 <div id="standardSchedule"><div id="pickupSchedule"><label for="fecha"><span data-es="Pickup date / Fecha *">Pickup date *</span></label><input id="fecha" type="date" required>
 <label for="hora"><span data-es="Pickup time / Hora *">Pickup time *</span></label><input id="hora" type="time" required>
 </div></div>
-<label for="pasajeros"><span data-es="Pasajeros">Passengers</span></label><select id="pasajeros"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option value="6 or more / 6 o más">6 or more</option></select>
+<label for="pasajeros"><span data-es="Pasajeros">Passengers</span></label><select id="pasajeros" required aria-describedby="passengerCapacity"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
+<p id="passengerCapacity" role="status"></p>
 <div id="tipFields"><label for="tip"><span data-es="Propina voluntaria">Optional tip</span></label><select id="tip"><option value="0">No tip</option><option value="10">10%</option><option value="15">15%</option><option value="20">20%</option><option value="custom">Custom amount</option></select>
 <div id="customTipBox" hidden><label for="tipAmount"><span data-es="Propina en USD">Tip amount in USD</span></label><input id="tipAmount" type="number" min="0" max="1000" step="0.01"></div></div>
 
@@ -490,7 +491,24 @@ const promotionText=(original,discount,limited=false)=>siteText("Original fare: 
 let quote=null;
 const selectedTier=()=>document.querySelector('input[name="tier"]:checked').value;
 const tierName=()=>selectedTier()==='comfort'?siteText("Comfort Private Ride", "Viaje privado Comfort"):selectedTier()==='cadillac'?'Cadillac Premium':selectedTier()==='sedan'?siteText('Luxury Sedan','Sedán de lujo'):siteText("Executive Black SUV · Suburban", "SUV ejecutiva · Suburban");
+const passengerLimit=()=>selectedTier()==='sedan'?4:6;
+function updatePassengerOptions(){
+ const select=el('pasajeros'), current=select.value, maximum=passengerLimit();
+ const keep=/^[1-6]$/.test(current)&&Number(current)<=maximum;
+ const prompt=new Option(siteText("Choose the number of passengers","Elige el número de pasajeros"),'');
+ prompt.disabled=true;
+ select.replaceChildren(prompt,...Array.from({length:maximum},(_,i)=>new Option(String(i+1),String(i+1))));
+ select.value=keep?current:'';
+ el('passengerCapacity').textContent=siteText("Maximum for this vehicle: ","Máximo para este vehículo: ")+maximum+
+  (keep?'.':siteText(". Choose a new passenger count.",". Elige una cantidad de pasajeros válida."));
+}
+el('pasajeros').addEventListener('change',()=>{
+ const maximum=passengerLimit();
+ el('passengerCapacity').textContent=siteText("Maximum for this vehicle: ","Máximo para este vehículo: ")+maximum+'.';
+});
+updatePassengerOptions();
 for(const radio of document.querySelectorAll('input[name="tier"]'))radio.addEventListener('change',()=>{
+ updatePassengerOptions();
  el('selectedTierLabel').textContent=siteText("Selected service: ", "Categoría seleccionada: ")+tierName();
  quote=null;el('quoteResult').hidden=true;el('quoteStatus').textContent=siteText("Updating the fare for ", "Actualizando tarifa de ")+tierName()+'.';
  updateTotals();el('serviceType').dispatchEvent(new Event('change'));
@@ -512,6 +530,7 @@ const params=new URLSearchParams(location.search);
  function choose(){
   if(!target||target.disabled||target.closest('[hidden]'))return false;
   target.checked=true;
+  updatePassengerOptions();
   el('selectedTierLabel').textContent=siteText("Selected service: ", "Categoría seleccionada: ")+tierName();
   say('Vehicle selected from the tablet. You can change it above.','Vehículo seleccionado desde la tablet. Puedes cambiarlo arriba.');
   return true;
@@ -942,6 +961,12 @@ acceptCancellationPolicy.addEventListener('click',()=>{
 });
 el('unifiedForm').addEventListener('submit',async event=>{
  event.preventDefault();
+ const passengers=el('pasajeros').value;
+ if(!/^[1-6]$/.test(passengers)||Number(passengers)>passengerLimit()){
+  updatePassengerOptions();
+  el('pasajeros').reportValidity();
+  return;
+ }
  const val=id=>el(id).value.trim();
  const payment=val('pago');
  if(el('submitBooking').disabled)return;
