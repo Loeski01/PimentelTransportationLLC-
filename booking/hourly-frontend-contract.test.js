@@ -31,7 +31,7 @@ test('hourly booking has only one active form submission path',()=>{
 test('hourly quotes and submission use the full hourly amount, not the transfer promotion',()=>{
  assert.match(html,/hourlyPolicyReady=data\?\.hourlyPromotion===false/);
  assert.match(html,/sedanHourlyAvailable=data\?\.sedanHourly===true/);
- assert.match(html,/const amount=hourlyAmount\(\),tip=tipData\(\)/);
+ assert.match(html,/const amount=hourlyAmount\(\);currentHourlySeatBase=amount;[\s\S]*?const tip=tipData\(\)/);
  assert.match(html,/expectedFareCents=hourlyAmount\(\)/);
  assert.doesNotMatch(html,/loadHourlyPromotion/);
 });
