@@ -22,3 +22,37 @@ html:is([lang="fr"],[lang="pt-BR"],[lang="it"]) nav :is(button,a){white-space:no
 .music-status:empty{display:none}.music-info{margin-top:.55rem;color:var(--muted)}.music-info summary{min-height:44px;padding:.65rem 0;cursor:pointer;color:var(--gold);touch-action:manipulation}.music-info summary:focus-visible{outline:3px solid #8fffe1;outline-offset:2px}.music-info small{display:inline-block;margin-top:.35rem}
 
 a.qr-control{min-height:44px;color:inherit;background:#211a12;border:1px solid var(--line);border-radius:12px;padding:.55rem .75rem;font-weight:650;text-decoration:none}a.qr-control:hover{border-color:var(--gold)}@media(max-width:550px) and (orientation:portrait){a.qr-control{padding:.25rem}}
+
+/* Large-tablet presentation is limited to Pimentel's own Suburban 1 VIP. */
+#shell.suburban-vip-wide{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.suburban-vip-wide>aside{grid-row:2;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.45rem;border-right:0;border-top:1px solid var(--line);padding:.35rem max(.5rem,env(safe-area-inset-right)) max(.35rem,env(safe-area-inset-bottom)) max(.5rem,env(safe-area-inset-left))}
+.suburban-vip-wide #brand img{width:clamp(42px,7vw,86px);height:40px;max-height:none}
+.suburban-vip-wide #network{grid-column:1/-1;margin:0;min-height:0}.suburban-vip-wide #network:empty{display:none}
+.suburban-vip-wide nav{grid-template-columns:repeat(auto-fit,minmax(126px,1fr));scrollbar-width:none}
+.suburban-vip-wide nav :is(button,a){white-space:normal;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.1;color:#fff}
+.suburban-vip-wide nav button[aria-current]{background:#634517;color:#fff}
+.suburban-vip-wide #stage{grid-row:1;padding:0;gap:0}
+.suburban-vip-wide main{border-radius:0}
+.suburban-vip-wide #dock:not(:empty){padding:.25rem max(.5rem,env(safe-area-inset-right)) .25rem max(.5rem,env(safe-area-inset-left))}
+.suburban-vip-wide .qr-control img{width:clamp(42px,5vw,69px)}
+#shell.suburban-vip-slide{grid-template-rows:minmax(0,1fr)}
+.suburban-vip-slide>aside,.suburban-vip-slide #dock{display:none!important}
+.suburban-vip-slide main{border:0;padding:0;background:#090807;isolation:isolate}
+.boston-photo{position:absolute;inset:0;padding:0;border:0;border-radius:0;width:100%;height:100%;background:#0b0908;text-align:left;overflow:hidden;isolation:isolate}
+.boston-photo:focus-visible{outline-offset:-4px}
+.boston-photo img:first-child,.boston-photo .boston-backdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:-1}
+.boston-photo .boston-backdrop{object-fit:cover;filter:blur(24px) brightness(.36);transform:scale(1.08);z-index:-2}
+.boston-photo .boston-mark{position:absolute;inset:max(12px,env(safe-area-inset-top)) auto auto max(12px,env(safe-area-inset-left));width:clamp(76px,14vw,180px);max-height:clamp(46px,12vh,110px);object-fit:contain;filter:drop-shadow(0 2px 5px #000)}
+.boston-caption{position:absolute;inset:auto 0 0;display:grid;gap:.18rem;padding:1.65rem max(1rem,env(safe-area-inset-right)) calc(68px + env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left));background:linear-gradient(transparent,#0a0806c9 26%,#0a0806f5 92%);color:#fff}
+.boston-caption strong{font:700 clamp(1.5rem,4.5vw,3.65rem)/1.08 Georgia,serif;color:#fff4d4}
+.boston-caption small{color:var(--gold);font-size:clamp(.7rem,1.6vw,1rem);font-weight:750;letter-spacing:.06em}
+.boston-caption span{font-size:clamp(.82rem,2vw,1.3rem);font-weight:550}
+.boston-controls{position:absolute;z-index:1;bottom:max(.4rem,env(safe-area-inset-bottom));left:max(1rem,env(safe-area-inset-left));right:max(1rem,env(safe-area-inset-right));display:flex;gap:.35rem;align-items:center}
+.boston-controls button{white-space:normal;background:#211a12ef;color:#fff}
+.boston-controls span{color:#fff4d4;font-size:.78rem;text-align:center}
+.boston-picks{margin:0 0 .8rem}
+@media(max-width:620px){.suburban-vip-wide nav{grid-template-columns:repeat(3,minmax(0,1fr))}.suburban-vip-wide nav :is(button,a){padding:.3rem;min-height:44px}.suburban-vip-wide #brand img{max-width:52px}.boston-controls button{font-size:.73rem;padding:.38rem}}
+
+.suburban-vip-wide .suburban-vip-cover{background:#030303;padding:0}
+.suburban-vip-wide .suburban-vip-cover img{object-fit:contain;object-position:center}
+.suburban-vip-wide .suburban-vip-cover::after{display:none}

@@ -26,6 +26,36 @@ const spanishFilms=new Map(['meet','logan','hourly','executive'].map(k=>['suburb
 const fallback={mode:'partner',welcome,flags:{games:true,explore:true},qr:{reviews:true},links:{reviews:'https://g.page/r/CX3wBE94TpFqEBI/review'},slides:['seaport.webp','logan.webp','new-hampshire.webp','rhode-island.webp','faneuil-hall.webp'],idleSeconds:120,games:['boston','general','memory','star','puzzle','tic','riddles'],music:[],videos:[]};
 let c=fallback,lang='en',route='home',slide=-1,idleTimer,cycleTimer,gameActive=false,cleanup=()=>{},player=null,sourceIndex=0,submission=null,pending;
 let stateSignature='',online=navigator.onLine;
+const shell=document.querySelector('#shell');
+const brandedSuburban=()=>id==='vehicle-1'&&c.mode==='pimentel';
+let boston=null,block=0,paused=false,manual=false;
+if(id==='vehicle-1')import('./boston-carousel.mjs').then(data=>{boston=data;}).catch(()=>{});
+const carousel=()=>brandedSuburban()&&boston ? (manual?boston.bostonSets[block].map(x=>x.file):boston.campaignBlocks(c.slides)[block]) : c.slides;
+const reduced=()=>brandedSuburban()&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+const captionByFile={
+  'seaport.webp':['Boston Seaport','Distrito del Puerto de Boston'],
+  'logan.webp':['Boston Logan International Airport','Aeropuerto Internacional Boston Logan'],
+  'new-hampshire.webp':['New Hampshire','Nuevo Hampshire'],
+  'rhode-island.webp':['Newport, Rhode Island','Newport, Rhode Island'],
+  'faneuil-hall.webp':['Faneuil Hall, Boston','Faneuil Hall, Boston'],
+  'suburban.webp':['Pimentel Suburban','Suburban de Pimentel'],
+  'suburban1-fleet-detail.webp':['Pimentel fleet','Flota de Pimentel'],
+  'suburban1-escalade-exterior.webp':['Cadillac Escalade','Cadillac Escalade'],
+  'skyline.webp':['Boston Skyline','Panorama de Boston'],
+  'back-bay.webp':['Back Bay, Boston','Back Bay, Boston'],
+  'suburban1-fenway-park.webp':['Fenway Park','Fenway Park'],
+  'suburban1-td-garden.webp':['TD Garden','TD Garden'],
+  'old-state-house.webp':['Old State House','Antigua Casa del Estado'],
+  'uss-constitution.webp':['USS Constitution','USS Constitution'],
+  'suburban1-fleet-night.webp':['Pimentel fleet at night','Flota de Pimentel de noche'],
+  'suburban1-comfort-ride.webp':['Pimentel Comfort','Pimentel Comfort'],
+  'pimentel-hotel-ad.webp':['Hotel transfers','Traslados a hoteles'],
+  'pimentel-waterfront-ad.webp':['Reserve with Pimentel','Reserva con Pimentel'],
+  'suburban1-meet-cesar.webp':['Meet César','Conoce a César'],
+  'suburban1-logan-cesar.webp':['To and from Logan Airport','Hacia y desde el aeropuerto Logan'],
+  'suburban1-executive-cesar.webp':['Executive transportation','Transporte ejecutivo'],
+  'suburban1-hourly-cesar.webp':['Hourly chauffeur','Chofer por horas']
+};
 const t=(en,es)=>translate(lang,en,es);
 const label=k=>t(labels[k][1],labels[k][2]);
 const asset=file=>'/passenger-assets/'+file;
@@ -46,10 +76,19 @@ function restartIdle(){
 function homeView(){
   main.replaceChildren();main.className='home';
   const inSlides=slide>=0;
-  const cover=c.mode==='pimentel'?'suburban.webp':'seaport.webp';
-  const current=inSlides?c.slides[slide]:cover;
+  const cover=brandedSuburban()?'suburban1-vip-home.jpg':c.mode==='pimentel'?'suburban.webp':'seaport.webp';
+  const current=inSlides?carousel()[slide]:cover;
+  const immersive=inSlides&&brandedSuburban()&&!!boston;
+  shell.classList.toggle('suburban-vip-wide',brandedSuburban());
+  shell.classList.toggle('suburban-vip-slide',immersive);
+  if(immersive){showWidePhoto(current);return;}
   const frame=button('',()=>{if(inSlides)showHome();else open(visible('explore')?'explore':'home')},main,'hero');
   frame.setAttribute('aria-label',inSlides?t('Return to Home','Volver a Inicio'):t('Explore passenger entertainment','Explora el entretenimiento'));
+  if(!inSlides&&brandedSuburban()){
+    frame.classList.add('suburban-vip-cover');
+    photo(asset(cover),'Pimentel Transportation LLC · Black Car Services',frame);
+    return;
+  }
   if(current)photo(asset(lang==='es'?spanishFilms.get(current)??current:current),'',frame);
   if(!inSlides){
     el('span',c.mode==='pimentel'?'Pimentel VIP Entertainment':t('VIP Passenger Lounge','Sala VIP de pasajeros'),frame,'eyebrow');
@@ -68,14 +107,54 @@ function homeView(){
     el('span',t('Tap to return to Home','Toca para volver al inicio'),frame,'hint');
   }
 }
+function armSlide(){
+  clearTimeout(cycleTimer);
+  if(!paused&&!document.hidden)cycleTimer=setTimeout(nextSlide,brandedSuburban()&&boston?9500:7000);
+}
 function showHome(){
-  clearTimeout(cycleTimer);slide=-1;homeView();
-  if(c.slides.length)cycleTimer=setTimeout(nextSlide,60000);
+  clearTimeout(cycleTimer);slide=-1;manual=false;paused=false;homeView();
+  if(carousel().length&&!reduced())cycleTimer=setTimeout(nextSlide,60000);
 }
 function nextSlide(){
   if(route!=='home'||document.hidden)return;
-  if(++slide>=c.slides.length)return showHome();
-  homeView();cycleTimer=setTimeout(nextSlide,7000);
+  if(++slide>=carousel().length){
+    if(brandedSuburban()&&boston&&!manual)block=1-block;
+    return showHome();
+  }
+  homeView();armSlide();
+}
+function showWidePhoto(file){
+  const current=boston.bostonSlides.find(x=>x.file===file);
+  const next=carousel()[slide+1];if(next){const preload=new Image();preload.src=asset(next);}
+  const title=current?t(current.en,current.es):t(...(captionByFile[file]??['Pimentel Transportation LLC','Pimentel Transportation LLC']));
+  const frame=button('',()=>showHome(),main,'boston-photo');
+  frame.setAttribute('aria-label',t('Return to Home','Volver a Inicio'));
+  const display=photo(asset(lang==='es'?spanishFilms.get(file)??file:file),'',frame);
+  display.addEventListener('load',()=>{
+    if(!frame.isConnected)return;
+    photo(display.src,'',frame).className='boston-backdrop';
+  },{once:true});
+  photo(asset('logo.png'),'Pimentel Transportation LLC',frame).className='boston-mark';
+  const caption=el('span','',frame,'boston-caption');
+  if(current)el('small',lang==='es'?current.place:current.place.replace('Río Charles','Charles River').replace('Centro de Boston','Downtown Boston'),caption);
+  el('strong',title,caption);
+  if(current)el('span',t(current.detail,current.detailEs),caption);
+  const controls=el('div','',main,'boston-controls');
+  const move=(offset)=>{
+    slide=(slide+offset+carousel().length)%carousel().length;
+    homeView();armSlide();main.querySelector('.boston-controls button[data-step="'+offset+'"]')?.focus({preventScroll:true});
+  };
+  const prev=button(t('Previous','Anterior'),()=>move(-1),controls);prev.dataset.step='-1';
+  el('span',(block+1)+' / 2 · '+(slide+1)+' / '+carousel().length,controls);
+  const ahead=button(t('Next','Siguiente'),()=>move(1),controls);ahead.dataset.step='1';
+  const playback=button(paused?t('Play slideshow','Reproducir carrusel'):t('Pause slideshow','Pausar carrusel'),()=>{
+    paused=!paused;armSlide();playback.textContent=paused?t('Play slideshow','Reproducir carrusel'):t('Pause slideshow','Pausar carrusel');
+  },controls);
+}
+function openBoston(which){
+  open('home');clearTimeout(cycleTimer);
+  block=which;manual=true;paused=reduced();slide=0;homeView();armSlide();
+  main.focus({preventScroll:true});
 }
 function paintMenu(){
   document.documentElement.lang=lang;
@@ -102,7 +181,8 @@ function open(k){
   if(!visible(k))k='home';
   clearTimeout(cycleTimer);clearTimeout(idleTimer);
   if(player){player.pause();player.removeAttribute('src');player.load();player=null;}
-  cleanup();cleanup=()=>{};gameActive=false;route=k;main.replaceChildren();main.className='';main.scrollTop=0;paintMenu();
+  cleanup();cleanup=()=>{};gameActive=false;route=k;main.replaceChildren();main.className='';main.scrollTop=0;
+  shell.classList.remove('suburban-vip-slide');shell.classList.toggle('suburban-vip-wide',brandedSuburban());paintMenu();
   ({
    home:showHome,
    music:()=>media(false),
@@ -174,6 +254,11 @@ function explore(chosen){
     return;
   }
   headline(label('explore'),t('Pick a stop to discover more.','Elige un lugar para conocer más.'));
+  if(brandedSuburban()&&boston){
+    const picks=el('div','',main,'row boston-picks');
+    button(t('Boston Carousel 1','Carrusel de Boston 1'),()=>openBoston(0),picks);
+    button(t('Boston Carousel 2','Carrusel de Boston 2'),()=>openBoston(1),picks);
+  }
   const cards=el('div','',main,'cards');
   for(const item of tour){const {title,photo:file}=localizeTour(item,lang);const b=button('',()=>explore(item),cards);if(file)photo(asset(file),'',b);el('strong',title,b);}
   link(t('Photo credits','Créditos de fotografías'),'/passenger-photo-credits');
@@ -273,6 +358,13 @@ if(preview){
   });
   parent.postMessage({type:'vip-preview-ready'},location.origin);
 }
+document.addEventListener('visibilitychange',()=>{
+  if(!brandedSuburban()||route!=='home')return;
+  clearTimeout(cycleTimer);
+  if(!document.hidden){
+    if(slide>=0)armSlide();else showHome();
+  }
+});
 open('home');
 if(!preview){
   refresh();
