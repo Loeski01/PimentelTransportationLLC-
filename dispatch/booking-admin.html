@@ -57,6 +57,13 @@ function roundTripCard(b,editLinksAvailable){
    element('p','Return / Regreso · '+to+' → '+from+' · '+b.return_leg.date+' '+b.return_leg.time),
    element('p','Fare / Tarifa · $'+(Number(b.fare_cents)/100).toFixed(2)),
    element('p','Estado: '+b.status),element('p','Estado del correo: '+b.acceptance_notice_status));
+  for(const [leg, label] of [[b.outbound,'Ida'],[b.return_leg,'Regreso']]){
+   if(leg.seatNotes){
+    const seats=element('p','Sillas infantiles · '+label+'\n'+leg.seatNotes);
+    seats.style.whiteSpace='pre-line';
+    card.append(seats);
+   }
+  }
   appendPaymentDetails(card,b);
   if(b.source_vehicle_label)card.append(element('strong','Origen · '+b.source_vehicle_label));
   function action(label,path,success){
@@ -93,7 +100,11 @@ function standardCard(b,type){
    element('p','Estado: '+b.status));
   appendPaymentDetails(card,b);
   if(b.source_vehicle_label)card.append(element('strong','Origen · '+b.source_vehicle_label));
-  if(b.special_instructions)card.append(element('p',b.special_instructions));
+  if(b.special_instructions){
+   const instructions=element('p',b.special_instructions);
+   instructions.style.whiteSpace='pre-line';
+   card.append(instructions);
+  }
   const button=element('button',b.status==='received'?'Enviar a despacho':'Enviado a despacho');
   button.disabled=b.status!=='received'||b.fare_cents===null;
   button.onclick=async()=>{

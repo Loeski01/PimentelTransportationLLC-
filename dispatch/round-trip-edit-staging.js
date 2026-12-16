@@ -91,7 +91,8 @@ function registerStagingEdits(router,{db,requireAdmin,signingSecret,notification
       const result=await persistBookingChange({
         client,bookingId,expectedVersion:version,before,patch,
         previousFareCents:fareCents,newFareCents:fareCents,notificationEmail,
-        editGrant:{token,secret:signingSecret},requiredStatus:'pending'
+        editGrant:{token,secret:signingSecret},requiredStatus:'pending',
+        ...(row.outbound.seatNotes||row.return_leg.seatNotes?{seatLegs:{outbound:row.outbound.seatNotes,inbound:row.return_leg.seatNotes}}:{})
       });
       res.json(result);
     }catch(error){
