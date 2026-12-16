@@ -199,7 +199,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 </style>
 
 <link rel="stylesheet" href="./assets/address-suggestions.css?v=5686e4ad">
-<script defer src="./assets/address-suggestions.js"></script>
+<script defer src="./assets/address-suggestions.js?v=boston-zip"></script>
 <script defer src="./assets/fleet-gallery.js?v=20261205gallery"></script>
 <script defer src="./assets/passenger-update.js"></script>
 <style>
@@ -997,6 +997,14 @@ el('calcular').addEventListener('click',async()=>{
  try{
   const response=await fetch(API+(round?'/api/round-trip-quote':'/api/quote'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from,to,tier,...(round?timing:{})}),signal:controller.signal});
   const data=await response.json();
+  if(!response.ok&&data.code==='BOSTON_STREET_ZIP'){
+   if(!currentRoute())return;
+   el('quoteStatus').textContent=siteText(
+    "Check the ZIP code: use 8 Boston St, South Boston, MA 02127, then calculate again.",
+    "Revisa el código postal: usa 8 Boston St, South Boston, MA 02127 y vuelve a calcular."
+   );
+   return;
+  }
   if(!response.ok)throw new Error((data.error ? siteText("Unable to calculate the fare. You can request a quote.", "No se pudo calcular la tarifa. Puedes solicitar una cotización.") : siteText("Unable to calculate the fare.", "No se pudo calcular la tarifa.")));
   if(!currentRoute())return;
   if(round){

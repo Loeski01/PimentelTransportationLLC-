@@ -22,8 +22,25 @@ function alternateBostonStreet(address) {
   return street + ', Boston, MA' + match[2];
 }
 
+// The Census address match verifies 8 Boston St, Boston, MA 02127.
+const BOSTON_STREET_CORRECTION = '8 Boston St, South Boston, MA 02127';
+function knownBostonStreetZipConflict(address) {
+  return /^8\s+boston\s+st(?:reet)?\.?[ ,]+(?:south\s+)?boston[ ,]+(?:ma|massachusetts)[ ,]+011(?:25)?(?:[ ,]+(?:usa|us|united states))?$/i.test(address.trim());
+}
+function repairSuggestedAddress(properties) {
+  const city = String(properties.city || '').trim().toLowerCase();
+  const state = String(properties.state || '').trim().toLowerCase();
+  const postcode = String(properties.postcode || '').trim();
+  if (!['ma','massachusetts'].includes(state) || !BOSTON_PLACES.has(city) || !/^011\d{2}$/.test(postcode)) return properties;
+  if (postcode === '01125' && ['boston','south boston'].includes(city) &&
+      String(properties.housenumber) === '8' && /^boston\s+st(?:reet)?\.?$/i.test(String(properties.street || '').trim()))
+    return {...properties,city:'South Boston',state:'MA',postcode:'02127'};
+  // Do not copy a Springfield-area ZIP into a Boston suggestion. Never guess another ZIP.
+  return {...properties,postcode:''};
+}
+
 if (typeof module === 'object' && module.exports) {
-  module.exports = {alternateBostonStreet, matchesRequestedAddress, BOSTON_PLACES};
+  module.exports = {alternateBostonStreet, matchesRequestedAddress, BOSTON_PLACES, knownBostonStreetZipConflict, BOSTON_STREET_CORRECTION, repairSuggestedAddress, formatAddress};
 }
 if (typeof document !== 'undefined') {
   for (const id of ['origen', 'destino', 'from', 'to']) {
@@ -101,8 +118,15 @@ function addAddressSuggestions(input) {
       if (!response.ok) return [];
       const { features } = await response.json();
       return (Array.isArray(features) ? features : [])
-        .filter(({ properties }) => matchesRequestedAddress(lookup, properties || {}))
-        .map(({ properties }) => formatAddress(properties));
+        .map(({ properties }) => repairSuggestedAddress(properties || {}))
+        .filter(properties => matchesRequestedAddress(lookup, properties))
+        .map(properties => formatAddress(properties));
+    }
+    if (knownBostonStreetZipConflict(query)) {
+      addChoice(BOSTON_STREET_CORRECTION, BOSTON_STREET_CORRECTION);
+      attribution.hidden = true;
+      panel.hidden = false;
+      return;
     }
     const current = () => !signal.aborted && input.value.trim() === query && document.activeElement === input;
     try {
