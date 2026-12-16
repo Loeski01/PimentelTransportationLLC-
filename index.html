@@ -352,6 +352,7 @@ document.documentElement.lang = siteLanguage;
 <section id="cotizar" aria-labelledby="booking-title">
 <h2 id="booking-title"><span data-es="SOLICITA TU RESERVA">REQUEST A BOOKING</span></h2>
 <p id="selectedTierLabel" aria-live="polite"><span data-es="Categoría seleccionada: SUV ejecutiva negra">Selected service: Executive Black SUV</span></p>
+<p id="fleetTierNotice" role="status" hidden></p>
 <p><span data-es="Completa tu solicitud. La tarifa se calcula automáticamente al ingresar las direcciones. La reserva requiere aprobación.">Complete your request. Your fare is calculated automatically after you enter the addresses. Bookings require approval.</span></p>
 <div class="booking-steps" aria-label="Booking process" data-es-aria-label="Proceso de reserva"><span><span data-es="1 · Ruta">1 · Route</span></span><span><span data-es="2 · Tarifa">2 · Estimate</span></span><span><span data-es="3 · Solicitud">3 · Request</span></span><span><span data-es="4 · Aprobación">4 · Approval</span></span></div>
 <section id="paymentReturn" hidden tabindex="-1" aria-labelledby="paymentReturnTitle" style="max-width:650px;padding:16px;margin:0 auto 24px;border:1px solid #d4af37;border-radius:10px">
@@ -470,15 +471,16 @@ const stripePreflight=document.documentElement?.dataset?.stripePreflight==='true
 const API=stripePreflight?location.origin:'https://pimenteltransportationllc.onrender.com';
 // A new web build must not advertise this category against an older booking server.
 let hourlyPolicyReady=false, sedanHourlyAvailable=false;
-fetch(API+'/api/vehicle-options',{signal:AbortSignal.timeout(45000)})
+const vehicleOptionsRequest=fetch(API+'/api/vehicle-options',{signal:AbortSignal.timeout(45000)})
  .then(response=>response.ok?response.json():null)
   .then(data=>{
   if(data?.sedanTransfers===true)document.getElementById('sedanOption').hidden=false;
   hourlyPolicyReady=data?.hourlyPromotion===false;
   sedanHourlyAvailable=data?.sedanHourly===true;
   if(hourlyPolicyReady)document.getElementById('serviceType').dispatchEvent(new Event('hourly-policy-ready'));
+  return data;
  })
- .catch(()=>{});
+ .catch(()=>null);
 
 const el=id=>document.getElementById(id);
 const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
@@ -495,6 +497,52 @@ for(const radio of document.querySelectorAll('input[name="tier"]'))radio.addEven
  el('cotizar').scrollIntoView({behavior:'smooth'});
 });
 const params=new URLSearchParams(location.search);
+// Only a clean link from the Suburban tablet may suggest a category.
+// It does not touch the quote, payment, trip type, or reservation submission.
+(function preselectTabletVehicle(){
+ const keys=[...params.keys()];
+ const requested=params.get('fleetTier');
+ if(keys.length!==2||!keys.includes('vehicle')||!keys.includes('fleetTier')||
+    params.get('vehicle')!=='vehicle-1'||location.hash!=='#reserva'||
+    !['luxury','cadillac','sedan','comfort'].includes(requested))return;
+ const radios=[...document.querySelectorAll('input[name="tier"]')];
+ const target=radios.find(radio=>radio.value===requested);
+ const notice=el('fleetTierNotice');
+ function say(en,es){notice.textContent=siteText(en,es);notice.hidden=false;}
+ function choose(){
+  if(!target||target.disabled||target.closest('[hidden]'))return false;
+  target.checked=true;
+  el('selectedTierLabel').textContent=siteText("Selected service: ", "Categoría seleccionada: ")+tierName();
+  say('Vehicle selected from the tablet. You can change it above.','Vehículo seleccionado desde la tablet. Puedes cambiarlo arriba.');
+  return true;
+ }
+ function clear(){notice.hidden=true;}
+ if(requested!=='sedan'){
+  if(choose())radios.forEach(radio=>radio.addEventListener('change',clear));
+  return;
+ }
+ let pending=true;
+ const form=el('unifiedForm');
+ const dismiss=()=>{
+  if(pending)say('Please confirm your vehicle above before continuing.','Confirma tu vehículo arriba antes de continuar.');
+  pending=false;
+ };
+ for(const event of ['input','change','submit'])form.addEventListener(event,dismiss,{capture:true,once:true});
+ el('calcular').addEventListener('click',dismiss,{capture:true,once:true});
+ radios.forEach(radio=>radio.addEventListener('change',()=>{pending=false;clear();}));
+ say('Checking Luxury Sedan availability…','Consultando disponibilidad del sedán de lujo…');
+ vehicleOptionsRequest.then(data=>{
+  if(!pending)return;
+  pending=false;
+  if(data?.sedanTransfers===true&&choose()){
+   const hourly=el('serviceType').querySelector('[value="hourly"]');
+   if(hourly)hourly.disabled=!sedanHourlyAvailable;
+   return;
+  }
+  say('Luxury Sedan is not available for online selection right now. Please choose another vehicle above.','El sedán de lujo no está disponible para seleccionar en línea ahora. Elige otro vehículo arriba.');
+ });
+}());
+
 if(params.get('payment')==='after_trip')el('pago').value='later';
 const presetTip=params.get('tip');
 if(['0','10','15','20','custom'].includes(presetTip))el('tip').value=presetTip;
