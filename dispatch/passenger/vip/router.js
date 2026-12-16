@@ -139,7 +139,7 @@ function createVipRouter({db,requireAdmin}) {
     const base='/passenger/'+req.params.vehicle+'/vip/';
     res.type('application/manifest+json').json({id:base,start_url:base,scope:base,name:'Pimentel VIP Entertainment',short_name:'VIP Entertainment',display:'standalone',orientation:'landscape',theme_color:'#11100e',background_color:'#11100e',icons:[192,512].map(n=>({src:'/passenger-assets/passenger-green-'+n+'.png',sizes:n+'x'+n,type:'image/png'}))});
   });
-  const staticFiles=new Set(['app.mjs','locale.mjs','games.mjs','games.css','tour.mjs','boston-carousel.mjs','vip.css','sw.js','media/latin.mp3','media/jazz.mp3','media/instrumental.mp3','media/pop.mp3','media/relax.mp3','media/logan-film.mp4','media/new-england-film.mp4']);
+  const staticFiles=new Set(['app.mjs','locale.mjs','games.mjs','games.css','tour.mjs','boston-carousel.mjs','vip.css','sw.js','media/latin.mp3','media/jazz.mp3','media/instrumental.mp3','media/pop.mp3','media/relax.mp3','media/logan-film.mp4','media/suburban-film-hd.mp4','media/new-england-film.mp4']);
   for(const file of staticFiles) {
     r.get([start+'/'+file,start+'/preview/'+file],(req,res,next)=>{
       res.set('Cache-Control','no-cache');
