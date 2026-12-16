@@ -144,3 +144,10 @@ a.fleet-vehicle{border:1px solid var(--line);border-radius:12px;background:#211a
 
 /* The owner supplied a vertical clip: keep the whole frame on wide tablets. */
 .film.vip-owner-clip{object-fit:contain;background:radial-gradient(ellipse at center,#21170d,#090807 74%)}
+
+.youtube-trial{border:1px solid var(--line);border-radius:12px;padding:.6rem;margin:0 0 1rem;background:#211a12}
+.youtube-trial>summary{cursor:pointer;color:var(--gold);font-weight:750;padding:.35rem}
+.youtube-trial input{width:min(100%,25rem);min-height:44px;padding:.45rem .6rem;border:1px solid var(--line);border-radius:8px;background:#110e0b;color:#fff7e6}
+.youtube-trial-player{display:block;width:min(100%,640px);height:clamp(200px,46dvh,360px);border:0;background:#000;margin:.45rem 0}
+.youtube-trial-status:empty{display:none}
+.youtube-trial button[hidden]{display:none}

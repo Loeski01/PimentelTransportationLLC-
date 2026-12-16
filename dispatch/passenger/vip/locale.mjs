@@ -70,6 +70,15 @@ Flexible service for meetings and special events.|Serviço flexível para reuni�
 Choose what to play. Sound starts only when you press Play.|Escolha o que reproduzir. O som só começa quando você toca em Reproduzir.|Choisissez un titre. Le son ne démarre que lorsque vous touchez Lecture.|Scegli cosa riprodurre. L’audio parte solo quando tocchi Riproduci.|请选择播放内容。轻触播放后才会有声音。
 Original video audio|Áudio original do vídeo|Audio d’origine de la vidéo|Audio originale del video|视频原声
 Music info|Informações da música|Infos musique|Info sulla musica|音乐信息
+YouTube inside VIP (trial)|YouTube dentro do VIP (teste)|YouTube dans VIP (essai)|YouTube dentro VIP (prova)|在 VIP 内播放 YouTube（测试）
+Test playback without opening another app. Internet required.|Teste a reprodução sem abrir outro aplicativo. Requer internet.|Testez la lecture sans ouvrir une autre application. Internet requis.|Prova la riproduzione senza aprire un’altra app. Serve Internet.|无需打开其他应用即可测试播放。需要联网。
+Load test video|Carregar vídeo de teste|Charger une vidéo de test|Carica video di prova|加载测试视频
+YouTube video link|Link do vídeo do YouTube|Lien de la vidéo YouTube|Link del video YouTube|YouTube 视频链接
+Load link|Carregar link|Charger le lien|Carica link|加载链接
+Paste a valid YouTube video link.|Cole um link válido de um vídeo do YouTube.|Collez un lien vidéo YouTube valide.|Incolla un link valido a un video YouTube.|请粘贴有效的 YouTube 视频链接。
+Close player|Fechar o reprodutor|Fermer le lecteur|Chiudi lettore|关闭播放器
+YouTube video player|Reprodutor de vídeo do YouTube|Lecteur vidéo YouTube|Lettore video YouTube|YouTube 视频播放器
+Tap Play in the player.|Toque em Reproduzir no reprodutor.|Touchez Lecture dans le lecteur.|Tocca Riproduci nel lettore.|请在播放器中点击播放。
 Open YouTube|Abrir YouTube|Ouvrir YouTube|Apri YouTube|打开 YouTube
 Preview only.|Apenas prévia.|Aperçu uniquement.|Solo anteprima.|仅供预览。
 Opens YouTube outside VIP.|Abre o YouTube fora do VIP.|Ouvre YouTube en dehors de VIP.|Apre YouTube fuori da VIP.|将在 VIP 应用之外打开 YouTube。
