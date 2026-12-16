@@ -173,6 +173,10 @@ test('Suburban 1 VIP splits all 17 new Boston photos and keeps everyone’s exis
     const home=await fetch(root+'/passenger-assets/suburban1-vip-home.jpg');
     assert.equal(home.status,200);
     assert.equal(home.headers.get('content-type'),'image/jpeg');
+    const finalCover=await fetch(root+'/passenger-assets/suburban1-vip-final-cover.jpg');
+    assert.equal(finalCover.status,200);
+    assert.equal(finalCover.headers.get('content-type'),'image/jpeg');
+    assert.ok((await finalCover.arrayBuffer()).byteLength>100_000);
     const base=root+'/passenger/vehicle-1/vip/';
     assert.equal((await fetch(base+'boston-carousel.mjs')).status,200);
     const worker=await (await fetch(base+'sw.js')).text();

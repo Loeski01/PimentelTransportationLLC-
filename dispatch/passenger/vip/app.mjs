@@ -83,7 +83,7 @@ function restartIdle(){
 function homeView(){
   main.replaceChildren();main.className='home';
   const inSlides=slide>=0;
-  const cover=brandedSuburban()?'suburban1-vip-home.jpg':c.mode==='pimentel'?'suburban.webp':'seaport.webp';
+  const cover=brandedSuburban()?'suburban1-vip-final-cover.jpg':c.mode==='pimentel'?'suburban.webp':'seaport.webp';
   const current=inSlides?carousel()[slide]:cover;
   const townSlide=inSlides&&usesBoston();
   shell.classList.toggle('suburban-vip-wide',wideVip());
@@ -94,8 +94,7 @@ function homeView(){
   frame.setAttribute('aria-label',inSlides?t('Return to Home','Volver a Inicio'):t('Explore passenger entertainment','Explora el entretenimiento'));
   if(!inSlides&&brandedSuburban()){
     frame.classList.add('suburban-vip-cover');
-    photo(asset(cover),'Pimentel Transportation LLC · Black Car Services',frame);
-    el('small','Boston, Massachusetts',frame,'home-location');
+    photo(asset(cover),'Pimentel Transportation LLC',frame);
     return;
   }
   if(!inSlides&&partnerBoston()){
