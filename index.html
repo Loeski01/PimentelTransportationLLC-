@@ -97,6 +97,11 @@ a.contacto{color:#d4af37}
 #acceptCancellationPolicy{margin-top:.35rem}
 
 #unifiedForm [hidden]{display:none!important}
+#bookingReceipt{max-width:650px;margin:1.25rem auto;padding:clamp(1rem,5vw,2rem);border:2px solid #d4af37;border-radius:12px;background:#1b211c;text-align:left}
+#bookingReceipt h3,#paymentReturn.receipt-verified h3{font-size:clamp(1.55rem,6vw,2.1rem);line-height:1.15;color:#f3d486;margin:.15rem 0 .75rem}
+#bookingReceipt p,#paymentReturn.receipt-verified #paymentReturnStatus{font-size:1.12rem;line-height:1.45}
+#bookingReceiptReference{font-weight:800;color:#fff;overflow-wrap:anywhere}
+#bookingReceipt:focus{outline:2px solid #f3d486;outline-offset:4px}
 #grandTotal:not(:empty),#hourlyTotal:not(:empty){background:#101010;border:2px solid #d4af37;border-radius:12px;padding:20px 12px;text-align:center;line-height:1.4}
 .final-total-label{display:block;font-size:17px;color:#fff;font-weight:700}
 .final-total-amount{display:block;font-size:clamp(38px,10vw,50px);font-weight:800;color:#e8c969;line-height:1.2;margin-top:10px;overflow-wrap:anywhere}
@@ -359,6 +364,13 @@ document.documentElement.lang = siteLanguage;
  <h3 id="paymentReturnTitle"><span data-es="Estado del pago y de la reserva">Payment and reservation status</span></h3>
  <p id="paymentReturnStatus" role="status" aria-live="polite"><span data-es="Verificando tu pago y tu reserva.">Checking your payment and reservation.</span></p>
  <p><span data-es="Si tienes dudas, llámanos al">Questions? Call us at</span> <a href="tel:+16175188281">617-518-8281</a>.</p>
+</section>
+<section id="bookingReceipt" hidden tabindex="-1" aria-labelledby="bookingReceiptTitle">
+ <h3 id="bookingReceiptTitle"><span data-es="Confirmación de envío de solicitud">Request submission confirmation</span></h3>
+ <p id="bookingReceiptReference" role="status" aria-live="polite"></p>
+ <p id="bookingReceiptNext"></p>
+ <div id="bookingReceiptPayment"></div>
+ <button id="bookingNewRequest" class="boton" type="button"><span data-es="Hacer otra solicitud">Start a new request</span></button>
 </section>
 <form id="unifiedForm" style="max-width:650px">
 <label for="serviceType"><span data-es="Tipo de servicio">Service</span></label><select id="serviceType"><option value="transfer" data-es="Solo ida">One way</option><option value="round_trip" data-es="Ida y vuelta">Round trip</option><option value="hourly">Hourly chauffeur</option></select>
@@ -668,6 +680,9 @@ async function restoreStripeBooking(){
    paid=paid||result.paid===true;
    if(result.status==='recorded'){
     try{sessionStorage.removeItem(stripeDraftKey);}catch{}
+    clearSubmittedBookingForm();
+    panel.classList.add('receipt-verified');
+    el('paymentReturnTitle').textContent=siteText("Request submission confirmation","Confirmación de envío de solicitud");
     message.textContent=(stripePreflight?siteText("Test payment and simulated booking recorded: ","Pago de prueba y reserva simulada registrados: "):siteText("Payment received. Ride request recorded: ","Pago recibido. Solicitud registrada: "))+result.reference;
     return true;
    }
@@ -772,11 +787,8 @@ async function sendRoundTripRequest(){
    return;
   }
   if(response.status!==201||data.status!=='pending'||typeof data.reference!=='string'||!data.reference)throw Error('Unverified receipt');
-  status.textContent=siteText("Request received: ","Solicitud recibida: ")+data.reference+
-   siteText(". Pending approval. No payment collected.",". Pendiente de aprobación. Sin cobro.")+bookingEmailNote(data.customerNoticeSent);
-  if(payment==='coordinate')showBookingTransfer(data.reference,data.totalCents??data.fareCents??current.amount,'round_trip');
   received=true;
-  notifySharedScreen();
+  finishBookingRequest(data,{payment,amount:data.totalCents??data.fareCents??current.amount,service:'round_trip'});
  }catch{
   status.textContent=siteText("Receipt unverified. Call 617-518-8281 before retrying.","No se verificó la recepción. Llama al 617-518-8281 antes de reenviar.");
  }
@@ -790,6 +802,57 @@ function bookingEmailNote(sent){
  return sent===true?siteText(" A receipt email was sent."," Se envió un correo de recepción."):
   sent===false?siteText(" Email could not be sent. Save this reference."," No se pudo enviar el correo. Guarda esta referencia."):"";
 }
+let bookingRequestFinished=false;
+function clearSubmittedBookingForm(){
+ const form=el('unifiedForm');
+ form.reset();
+ for(const id of ['origen','destino','nombre','telefono','email','fecha','hora','returnDate','returnTime','detalles','tipAmount']){
+  el(id).value='';
+ }
+ cancellationAccepted=false;
+ cancellationPolicy.open=false;
+ acceptCancellationPolicy.hidden=true;
+ el('envios').hidden=true;
+ el('envios').style.display='none';
+ el('quoteStatus').textContent='';
+ quote=null;
+ tripType.dispatchEvent(new Event('change'));
+ el('submitBooking').disabled=true;
+}
+function finishBookingRequest(data,{payment,amount,service,quotePending=false}){
+ if(bookingRequestFinished)return;
+ bookingRequestFinished=true;
+ const form=el('unifiedForm'), receipt=el('bookingReceipt');
+ const details=el('bookingTransferDetails');
+ el('bookingReceiptPayment').append(details);
+ clearSubmittedBookingForm();
+ el('bookingStatus').textContent='';
+ form.hidden=true;
+ if(payment==='coordinate'&&!quotePending&&renderBookingTransfer(data.reference,amount,service)){
+  try{sessionStorage.setItem(bookingPaymentKey,JSON.stringify({reference:data.reference,amount,service}));}catch{}
+ }else{
+  details.hidden=true;
+  try{sessionStorage.removeItem(bookingPaymentKey);}catch{}
+ }
+ el('bookingReceiptReference').textContent=siteText("Request sent · Reference: ","Solicitud enviada · Referencia: ")+data.reference;
+ el('bookingReceiptNext').textContent=(quotePending
+   ?siteText("Fare and ride approval are pending. No payment collected.","La tarifa y la aprobación del viaje están pendientes. No se realizó ningún cobro.")
+   :siteText("Your ride is pending approval. No payment collected.","Tu viaje está pendiente de aprobación. No se realizó ningún cobro."))+bookingEmailNote(data.customerNoticeSent);
+ receipt.hidden=false;
+ receipt.focus({preventScroll:true});
+ receipt.scrollIntoView({block:'start'});
+ notifySharedScreen();
+}
+el('bookingNewRequest').addEventListener('click',()=>{
+ el('bookingTransfer').append(el('bookingTransferDetails'));
+ el('bookingTransferDetails').hidden=true;
+ try{sessionStorage.removeItem(bookingPaymentKey);}catch{}
+ el('bookingReceipt').hidden=true;
+ el('unifiedForm').hidden=false;
+ bookingRequestFinished=false;
+ el('submitBooking').disabled=false;
+ el('origen').focus();
+});
 function showBookingTransfer(reference,amount,service){
  if(tripType.value!==service||el('pago').value!=='coordinate'||!renderBookingTransfer(reference,amount,service))return;
  try{sessionStorage.setItem(bookingPaymentKey,JSON.stringify({reference,amount,service}));}catch{}
@@ -1149,18 +1212,15 @@ el('unifiedForm').addEventListener('submit',async event=>{
       response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:val('nombre'),email:val('email'),phone:val('telefono'),from:quote.from,to:quote.to,date:val('fecha'),time:val('hora'),passengers:val('pasajeros'),details:val('detalles'),payment,tier:selectedTier(),expectedFareCents:fare,sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tip})});
       data=await response.json();
     }finally{clearTimeout(timer);}
-    if(!response.ok||data.dispatchStored!==true)throw new Error(data.error||siteText("Unable to verify the booking in dispatch.", "No se pudo verificar la reserva en despacho."));
-    el('bookingStatus').textContent=siteText("Request received: ", "Solicitud recibida: ")+data.reference+siteText(". Pending approval. ", ". Pendiente de aprobación. ")+(data.customerNoticeSent?siteText("We emailed the customer.", "Enviamos un correo al cliente."):siteText("Email could not be sent; contact the company.", "No se pudo enviar el correo; contacta a la compañía."));
-    if(payment==='coordinate')showBookingTransfer(data.reference,data.totalCents??total,'transfer');
-    else {el('bookingTransferDetails').hidden=true;try{sessionStorage.removeItem(bookingPaymentKey);}catch{}}
-    el('envios').style.display='none';notifySharedScreen();return;
+    if(!response.ok||data.dispatchStored!==true||!data.reference)throw new Error(data.error||siteText("Unable to verify the booking in dispatch.", "No se pudo verificar la reserva en despacho."));
+    finishBookingRequest(data,{payment,amount:data.totalCents??total,service:'transfer'});return;
   }catch(e){
     if(childSeatActive()){
      el('bookingStatus').textContent=siteText("We could not verify receipt. Check your email for a booking reference before trying again.","No se pudo verificar la recepción. Revisa si recibiste una referencia de reserva antes de volver a intentarlo.");
      return;
     }
     el('bookingStatus').textContent=e.name==='AbortError'?siteText("Delivery could not be confirmed. Check your email before retrying.", "No se pudo confirmar la entrega. Revisa tu correo antes de reintentar."):siteText("Automatic delivery unavailable: ", "Envío automático no disponible: ")+e.message+siteText(" You can use WhatsApp or email below.", " Puedes usar WhatsApp o correo debajo.");
-  }finally{btn.disabled=false;}
+  }finally{btn.disabled=bookingRequestFinished;}
  }
  el('whatsapp').href='https://wa.me/16177855657?text='+encodeURIComponent(message);
  el('correo').href='mailto:Cesarloeski17@gmail.com?subject='+encodeURIComponent((sourceLabel?'['+sourceLabel+'] ':'')+'New Ride Reservation')+'&body='+encodeURIComponent(message);
@@ -1300,17 +1360,13 @@ el('unifiedForm').addEventListener('submit',async event=>{
     return;
    }
    if(!response.ok||data.received!==true||!data.reference)throw Error(data.error||siteText("Dispatch receipt unverified.", "Recepción en despacho sin verificar."));
-   el('envios').hidden=true;el('envios').style.display='none';
-   notifySharedScreen();
-   el('bookingStatus').textContent=siteText("Request received: ", "Solicitud recibida: ")+data.reference+
-    siteText(". Pending company approval. No payment collected.", ". Pendiente de aprobación. Sin cobro.")+bookingEmailNote(data.customerNoticeSent);
    const tipCents=tip.tipPercent?Math.round(expectedFareCents*tip.tipPercent/100):tip.tipCents;
-   if(payment==='coordinate')showBookingTransfer(data.reference,data.totalCents??expectedFareCents+tipCents,'hourly');
+   finishBookingRequest(data,{payment,amount:data.totalCents??expectedFareCents+tipCents,service:'hourly'});
   }catch(e){
    el('bookingStatus').textContent=e.name==='AbortError'?
     siteText("Delivery unverified. Contact the company before retrying.", "Entrega no verificada. Consulte antes de reenviar."):
     siteText("Dispatch receipt not confirmed. Contact us by WhatsApp or email.", "No se confirmó recepción. Contáctenos por WhatsApp o correo.");
-  }finally{clearTimeout(deadline);btn.disabled=false;}
+  }finally{clearTimeout(deadline);btn.disabled=bookingRequestFinished;}
  };
 
  type.addEventListener('change',changeService);
@@ -1376,9 +1432,8 @@ el('unifiedForm').addEventListener('submit',async event=>{
    const response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:v('nombre'),email:v('email'),phone:v('telefono'),from:v('origen'),to:v('destino'),date:v('fecha'),time:v('hora'),passengers:v('pasajeros'),details:v('detalles'),payment:'coordinate',tier:selectedTier(),quotePending:true,sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tipData()})});
    const data=await response.json();
    if(!response.ok||data.received!==true)throw Error(data.error||siteText("Unable to save the request.", "No se pudo guardar la solicitud"));
-   el('envios').hidden=true;el('envios').style.display='none';
-   notifySharedScreen();
-   el('bookingStatus').textContent=siteText("Request received: ", "Solicitud recibida: ")+data.reference+siteText(". Fare and company approval pending. No payment collected.", ". Tarifa pendiente de cotización y aprobación. No se ha realizado ningún cobro.");
+   if(!data.reference)throw Error('Unverified receipt');
+   finishBookingRequest(data,{quotePending:true});
    return;
   }catch(e){
    if(childSeatActive()){
@@ -1386,7 +1441,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
     return;
    }
    el('bookingStatus').textContent=e.name==='AbortError'?siteText("Delivery unverified. Check with the company before retrying.", "Entrega no verificada. Revisa con la compañía antes de reenviar."):siteText("Dispatch receipt unverified. Contact us by WhatsApp or email.", "No se pudo confirmar la recepción en despacho. Puedes contactar por WhatsApp o correo.");
-  }finally{clearTimeout(deadline);btn.disabled=false;}
+  }finally{clearTimeout(deadline);btn.disabled=bookingRequestFinished;}
   el('whatsapp').href='https://wa.me/16177855657?text='+encodeURIComponent(message);
   el('correo').href='mailto:Cesarloeski17@gmail.com?subject='+encodeURIComponent((sourceLabel?'['+sourceLabel+'] ':'')+siteText("Quote request", "Solicitud de cotización"))+'&body='+encodeURIComponent(message);
   el('envios').hidden=false;el('envios').style.display='block';
