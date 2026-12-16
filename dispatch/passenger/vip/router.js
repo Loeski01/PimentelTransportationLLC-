@@ -109,7 +109,8 @@ function createVipRouter({db,requireAdmin}) {
   });
   r.get(start+'/',(req,res)=>{
     if(!req.path.endsWith('/'))return res.redirect(req.path+'/');
-    headers(res,screenPolicy+"'none'");
+    const youtubeFrame=req.params.vehicle==='vehicle-1'?"; frame-src https://www.youtube-nocookie.com":"";
+    headers(res,screenPolicy+"'none'"+youtubeFrame);
     res.sendFile(path.join(__dirname,'index.html'));
   });
   r.get(start+'/state',async(req,res,next)=>{
