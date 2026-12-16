@@ -151,3 +151,12 @@ a.fleet-vehicle{border:1px solid var(--line);border-radius:12px;background:#211a
 .youtube-trial-player{display:block;width:min(100%,640px);height:clamp(200px,46dvh,360px);border:0;background:#000;margin:.45rem 0}
 .youtube-trial-status:empty{display:none}
 .youtube-trial button[hidden]{display:none}
+
+/* The partner carousel fills its panel while keeping that screen's menu and review QR. */
+.partner-vip-tour main{padding:0;background:#090807;isolation:isolate}
+.partner-vip-tour .boston-caption{padding-left:clamp(.65rem,2vw,1.3rem);padding-right:clamp(.65rem,2vw,1.3rem)}
+
+.suburban-vip-wide .partner-vip-cover{padding:clamp(.8rem,3vw,2rem);background:#15100b}
+.partner-welcome{z-index:2;position:relative;padding-bottom:clamp(.55rem,1.5vw,1.2rem)}
+.partner-welcome h1{margin:.35rem 0 0;text-shadow:0 2px 9px #000}
+.suburban-vip-wide .suburban-vip-cover.partner-vip-cover::before{opacity:.92;background-size:auto,auto,max(100%,278cqh) auto}

@@ -22,6 +22,7 @@ Home|Início|Accueil|Home|首页
 Music|Música|Musique|Musica|音乐
 Videos|Vídeos|Vidéos|Video|视频
 Games|Jogos|Jeux|Giochi|游戏
+Explore New England|Explore a Nova Inglaterra|Découvrir la Nouvelle-Angleterre|Scopri il New England|探索新英格兰
 Explore Boston|Explore Boston|Découvrir Boston|Scopri Boston|探索波士顿
 Our Services|Nossos serviços|Nos services|I nostri servizi|我们的服务
 Book a Ride|Reservar uma viagem|Réserver un trajet|Prenota un viaggio|预订用车

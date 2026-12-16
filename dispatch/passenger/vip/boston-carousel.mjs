@@ -31,3 +31,13 @@ export function campaignBlocks(existing) {
     return set.flatMap((item,n)=>n<original.length?[original[n],item.file]:[item.file]);
   });
 }
+
+// Harbor and historic center, then parks, museums and campuses.
+const partnerOrder=[[1,0,10,6,8,3,5,9],[2,7,4,11,12,13,14,15,16]];
+export const partnerBostonSets=partnerOrder.map(group=>group.map(i=>bostonSlides[i]));
+export function partnerBostonBlocks(configured){
+ const harbor=partnerBostonSets[0].map(item=>item.file),city=partnerBostonSets[1].map(item=>item.file);
+ const already=new Set([...harbor,...city,'skyline.webp','suburban1-fenway-park.webp']);
+ const extras=[...new Set(configured)].filter(file=>!already.has(file));
+ return [harbor,[...city,...extras]];
+}
