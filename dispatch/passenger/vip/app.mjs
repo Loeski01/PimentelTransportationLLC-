@@ -376,10 +376,14 @@ function media(video){
     player.pause();playStatus.textContent='';
     for(const [i,b] of [...picker.children].entries())b.setAttribute('aria-pressed',String(i===sourceIndex));
     title.textContent=video?t(films[key][0],films[key][1]):info[0];
-    const hd=video&&key==='logan-film'&&brandedSuburban();
-    if(video)player.poster=asset(hd?'vip-fleet-suburban.webp':films[key][3]);
-    player.src=vip+'media/'+(hd?'suburban-film-hd':key)+(video?'.mp4':'.mp3');
+    const ownerClip=video&&key==='logan-film'&&brandedSuburban();
+    if(video){
+      player.classList.toggle('vip-owner-clip',ownerClip);
+      player.poster=ownerClip?vip+'media/suburban-cesar-poster.webp':asset(films[key][3]);
+    }
+    player.src=vip+'media/'+(ownerClip?'suburban-cesar-clip':key)+(video?'.mp4':'.mp3');
     credit.replaceChildren();
+    if(ownerClip){credit.textContent=t('Original video audio','Audio original del video');return;}
     link(info[0]+' — Kevin MacLeod (incompetech.com)','https://incompetech.com/music/royalty-free/index.html?Search=Search&isrc='+info[3],credit);
     credit.append(' · ');link('CC BY 4.0','https://creativecommons.org/licenses/by/4.0/',credit);
     credit.append(video?t(' · Edited soundtrack excerpt.',' · Extracto editado de la música.'):t(' · Re-encoded for playback.',' · Archivo convertido para reproducción.'));
