@@ -364,7 +364,7 @@ function youtubeTrial(){
   const use=button(t('Load link','Cargar enlace'),()=>{
     const id=youtubeVideoId(field.value);
     if(id)load(id);
-    else status.textContent=t('Paste a valid YouTube video link.','Pega un enlace válido de un video de YouTube.');
+    else status.textContent=t('Paste a YouTube video link, not a song or artist name.','Pega un enlace de YouTube, no el nombre de una canción o artista.');
   },choose);
   field.addEventListener('keydown',e=>{if(e.key==='Enter')use.click();});
   const status=el('p','',panel,'youtube-trial-status');status.setAttribute('role','status');
@@ -382,7 +382,9 @@ function youtubeTrial(){
     iframe.referrerPolicy='strict-origin-when-cross-origin';
     iframe.allow='encrypted-media; fullscreen; picture-in-picture';
     iframe.allowFullscreen=true;
-    iframe.src='https://www.youtube-nocookie.com/embed/'+id+'?playsinline=1';
+    const embed=new URL('https://www.youtube-nocookie.com/embed/'+id);
+    embed.search=new URLSearchParams({playsinline:'1',origin:location.origin,widget_referrer:location.origin});
+    iframe.src=embed.href;
     stop.hidden=false;
     status.textContent=t('Tap Play in the player.','Toca Reproducir dentro del reproductor.');
   }
