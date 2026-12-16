@@ -63,15 +63,23 @@ a.qr-control{min-height:44px;color:inherit;background:#211a12;border:1px solid v
   .suburban-vip-wide .suburban-vip-cover img{inset:-10% 0 auto;height:120%}
 }
 
-/* Set the original mark against the Boston night photograph already used
-   in the carousel. The dark center preserves contrast for the fine lettering. */
+/* Reuse César’s exact sunset image. A local shade behind the logo leaves
+   the sky and harbor lettering clear on the right of a wide tablet. */
 .suburban-vip-wide .suburban-vip-cover{isolation:isolate}
 .suburban-vip-wide .suburban-vip-cover::before{
   content:"";position:absolute;inset:0;pointer-events:none;
   background:
-    radial-gradient(ellipse at center,#040302 0%,#050404f5 19%,#090704b3 43%,transparent 72%),
-    linear-gradient(180deg,#0c1019ae 0%,#100b0725 54%,#070503d9 100%),
-    url("/passenger-assets/suburban1-vip-boston-03.webp") center 59%/cover no-repeat;
+    radial-gradient(ellipse 42% 76% at 50% 54%,#050403de 0%,#090604ab 40%,transparent 100%),
+    linear-gradient(180deg,#090d1912 0%,transparent 57%,#05040445 100%),
+    url("/passenger-assets/suburban1-vip-boston-02.jpg") center 70%/cover no-repeat;
+}
+@media (min-width:700px) and (orientation:landscape){
+  .suburban-vip-wide .suburban-vip-cover::before{
+    background:radial-gradient(ellipse 36% 82% at 33% 55%,#050403ec 0%,#090604ac 43%,transparent 100%),
+      linear-gradient(180deg,#090d1912 0%,transparent 57%,#05040438 100%),
+      url("/passenger-assets/suburban1-vip-boston-02.jpg") center 70%/cover no-repeat;
+  }
+  .suburban-vip-wide .suburban-vip-cover img{object-position:25% center}
 }
 .suburban-vip-wide .suburban-vip-cover img{mix-blend-mode:screen}
 .suburban-vip-wide .suburban-vip-cover::after{
