@@ -130,3 +130,6 @@ a.fleet-vehicle{border:1px solid var(--line);border-radius:12px;background:#211a
 .fleet-actions .booking-link{font-size:.86rem}
 .fleet-actions [hidden]{display:none}
 @media (max-width:630px){.fleet-vehicles{grid-template-columns:repeat(2,minmax(0,1fr))}.fleet-vehicle img{height:clamp(72px,16vh,126px)}}
+
+/* The owner supplied a vertical clip: keep the whole frame on wide tablets. */
+.film.vip-owner-clip{object-fit:contain;background:radial-gradient(ellipse at center,#21170d,#090807 74%)}
