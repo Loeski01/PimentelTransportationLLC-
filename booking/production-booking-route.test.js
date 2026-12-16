@@ -4,7 +4,7 @@ function route({mailFails=false,intakeFails=false,promotion=false,locations=[],d
  const routes={};const app={use(){},get(){},post(path,fn){routes[path]=fn},listen(){}};const express=()=>app;express.json=()=>()=>{};
  let forwarded,mailCalls=0,mapCalls=0;
  const context=vm.createContext({console:{log(){},error(){}},process:{env:{BREVO_API_KEY:'test',BREVO_SENDER_EMAIL:'sender@example.com',BOOKING_DISPATCH_PRODUCTION_ENABLED:String(dispatchEnabled),BOOKING_SERVICE_SECRET:'x'.repeat(40),BOOKING_DISPATCH_URL:'https://dispatch.onrender.com/booking/intake'}},URL,AbortSignal,AbortController,setTimeout,clearTimeout,Buffer,
-  require(name){if(name==='./assets/address-suggestions')return require('../assets/address-suggestions');if(name==='./booking/vehicle-source')return require('./vehicle-source');if(name==='express')return express;if(name==='stripe')return function(){};if(name==='node:crypto')return require(name);if(name==='./booking/logan-airport-boundary.json')return require('./logan-airport-boundary.json');if(name==='node:timers/promises')return {setTimeout:async()=>{}};if(name==='./booking/production-dispatch-sender')return {createProductionDispatchSender:()=>async b=>{forwarded=b;if(intakeFails)throw Error('intake failed');return {stored:true,reference:b.reference}}};throw Error('Unexpected dependency '+name)},
+  require(name){if(name==='./assets/address-suggestions')return require('../assets/address-suggestions');if(name==='./booking/vehicle-source')return require('./vehicle-source');if(name==='./booking/child-seats')return require('./child-seats');if(name==='express')return express;if(name==='stripe')return function(){};if(name==='node:crypto')return require(name);if(name==='./booking/logan-airport-boundary.json')return require('./logan-airport-boundary.json');if(name==='node:timers/promises')return {setTimeout:async()=>{}};if(name==='./booking/production-dispatch-sender')return {createProductionDispatchSender:()=>async b=>{forwarded=b;if(intakeFails)throw Error('intake failed');return {stored:true,reference:b.reference}}};throw Error('Unexpected dependency '+name)},
   fetch:async url=>{
    if(String(url).endsWith('/dispatch/website-promotion'))return {ok:true,json:async()=>({enabled:promotion})};
    if(String(url).includes('brevo.com')){mailCalls++;return {ok:!mailFails,status:503,json:async()=>({messageId:'test'})}}
@@ -80,4 +80,24 @@ test('long SUV booking accepts the new total and rejects the earlier discounted 
  assert.equal((await stale.call({expectedFareCents:35100})).status,409);
  assert.equal(stale.forwarded,undefined);
  assert.equal(stale.mailCalls,0);
+});
+
+test('mixed child seats book online, without a separate confirmation, at $20 apiece',async()=>{
+ const childSeats={seats:[
+  {type:'Rear-facing',age:'10 months',weight:'20 lb'},
+  {type:'Booster',age:'7 years',weight:'56 lb'}
+ ]};
+ const h=route();
+ const r=await h.call({passengers:'3',childSeats,expectedFareCents:12000});
+ assert.equal(r.status,200);
+ assert.equal(r.data.totalCents,12000);
+ assert.equal(h.forwarded.fareCents,12000);
+ assert.match(h.forwarded.details,/Rear-facing.*Booster/s);
+ assert.equal(h.mailCalls,2);
+ const wrong=route();
+ assert.equal((await wrong.call({passengers:'3',childSeats,expectedFareCents:8000})).status,409);
+ assert.equal(wrong.forwarded,undefined);
+ const invalid=route();
+ assert.equal((await invalid.call({passengers:'2',childSeats,expectedFareCents:12000})).status,400);
+ assert.equal(invalid.forwarded,undefined);
 });
