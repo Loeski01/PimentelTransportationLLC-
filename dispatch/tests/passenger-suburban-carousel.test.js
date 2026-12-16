@@ -289,3 +289,16 @@ test('game menu offers four illustrated cards in the chosen language and pauses 
     assert.equal(s.events.length, 1);
   }
 });
+
+test('partner VIP gets every new Boston photo once, with configured scenic extras kept last', async () => {
+  const {pathToFileURL}=require('node:url');
+  const {bostonSlides,partnerBostonSets,partnerBostonBlocks}=await import(pathToFileURL(join(base,'vip/boston-carousel.mjs')));
+  const all=partnerBostonSets.flat();
+  assert.deepEqual(partnerBostonSets.map(group=>group.length),[8,9]);
+  assert.deepEqual(new Set(all.map(photo=>photo.file)),new Set(bostonSlides.map(photo=>photo.file)));
+  assert.equal(all.length,new Set(all.map(photo=>photo.file)).size);
+  const extras=['logan.webp','skyline.webp',all[0].file,'new-hampshire.webp','logan.webp'];
+  const actual=partnerBostonBlocks(extras).flat();
+  assert.equal(new Set(actual).size,19);
+  assert.deepEqual(actual.slice(-2),['logan.webp','new-hampshire.webp']);
+});
