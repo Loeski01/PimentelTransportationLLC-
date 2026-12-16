@@ -22,8 +22,15 @@ test('charge exactly $20 per seat for each requested leg, with no hourly multipl
  assert.equal(amount(2, 'hourly'), 4000);
  assert.equal(amount(2, 'transfer', null, true), 0);
 });
-test('child-seat requests exit before the normal booking and payment routes', () => {
- const handler = html.slice(html.indexOf("el('unifiedForm').addEventListener('submit'"));
- assert.match(handler, /if\(childSeatActive\(\)\)\{[^}]*\{[^}]*\}\s+prepareChildSeatRequest\(\);return;/);
- assert.ok(handler.indexOf('prepareChildSeatRequest();return;') < handler.indexOf('await openBookingCheckout('));
+test('child and booster seat selections join the existing booking and checkout flows', () => {
+ assert.match(html, /Rear-facing child seat/);
+ assert.match(html, /Booster seat/);
+ assert.match(html, /no separate confirmation/i);
+ assert.doesNotMatch(html, /prepareChildSeatRequest|verify seat and vehicle availability/);
+ assert.match(html, /sourceVehicle,cancellationPolicyVersion,\.\.\.childSeatPayload\(\),\.\.\.pricing/);
+ for(const endpoint of ['round-trip','hourly-booking','booking']){
+   const start=html.indexOf("API+'/api/"+endpoint+"-request'");
+   assert.notEqual(start,-1);
+   assert.match(html.slice(start,start+700), /childSeatPayload\(\)/);
+ }
 });

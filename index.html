@@ -411,7 +411,7 @@ document.documentElement.lang = siteLanguage;
   </div>
   <div id="childSeatRows"></div>
   <p id="childSeatFee" aria-live="polite"></p>
-  <p><span data-es="Envía tu solicitud por WhatsApp o correo. Confirmaremos las sillas y el vehículo antes de confirmar el viaje. No se cobra en línea.">Send your request by WhatsApp or email. We’ll verify seat and vehicle availability before confirming your ride. No online payment is collected.</span></p>
+  <p><span data-es="Las sillas están disponibles al reservar, sin confirmación adicional. Selecciona el tipo de cada silla. El viaje sigue el proceso normal de reserva.">Seats are available when booking, with no separate confirmation. Select the type for each seat. Your ride follows the normal booking process.</span></p>
  </div>
 </fieldset>
 <div id="tipFields"><label for="tip"><span data-es="Propina voluntaria">Optional tip</span></label><select id="tip"><option value="0">No tip</option><option value="10">10%</option><option value="15">15%</option><option value="20">20%</option><option value="custom">Custom amount</option></select>
@@ -622,7 +622,7 @@ async function openBookingCheckout(service,pricing){
  for(const field of form.elements)if(field.id&&['INPUT','SELECT','TEXTAREA'].includes(field.tagName))fields[field.id]=field.value;
  const booking={service,name:value('nombre'),email:value('email'),phone:value('telefono'),
   from:value('origen'),to:value('destino'),date:value('fecha'),time:value('hora'),
-  passengers:value('pasajeros'),details:value('detalles'),tier:selectedTier(),sourceVehicle,cancellationPolicyVersion,...pricing};
+  passengers:value('pasajeros'),details:value('detalles'),tier:selectedTier(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...pricing};
  button.disabled=true;status.textContent=siteText("Opening Stripe…","Abriendo Stripe…");
  try{
   const fingerprint=JSON.stringify(booking);
@@ -709,6 +709,8 @@ async function restoreStripeBooking(){
   try{draft=JSON.parse(sessionStorage.getItem(stripeDraftKey)||'null');}catch{}
   if(draft?.fields){
    for(const [id,value] of Object.entries(draft.fields))if(el(id))el(id).value=value;
+   updateChildSeatControls();
+   for(const [id,value] of Object.entries(draft.fields))if(id.startsWith('childSeat')&&el(id))el(id).value=value;
    tripType.dispatchEvent(new Event('change'));
   }
   if(draft?.sessionId){
@@ -754,7 +756,7 @@ async function sendRoundTripRequest(){
  if(payment==='now'){
   let tip;
   try{tip=tipData();}catch(error){status.textContent=error.message;return;}
-  await openBookingCheckout('round_trip',{from:current.from,to:current.to,...current.timing,expectedFareCents:current.amount,...tip});
+  await openBookingCheckout('round_trip',{from:current.from,to:current.to,...current.timing,expectedFareCents:current.amount+childSeatFeeCents(),...tip});
   return;
  }
  let tip;try{tip=tipData();}catch(error){status.textContent=error.message;return;}
@@ -762,7 +764,7 @@ async function sendRoundTripRequest(){
  try{
   const response=await fetch(API+'/api/round-trip-request',{method:'POST',headers:{'Content-Type':'application/json'},
    signal:AbortSignal.timeout(65000),body:JSON.stringify({from:current.from,to:current.to,tier:current.tier,...current.timing,
-   name:v('nombre'),email:v('email'),phone:v('telefono'),passengers:v('pasajeros'),expectedFareCents:current.amount,payment,sourceVehicle,cancellationPolicyVersion,...tip})});
+   name:v('nombre'),email:v('email'),phone:v('telefono'),passengers:v('pasajeros'),expectedFareCents:current.amount+childSeatFeeCents(),payment,sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tip})});
   const data=await response.json();
   if(response.status===409&&data.code==='FARE_CHANGED'){
    quote=null;el('quoteResult').hidden=true;el('calcular').click();
@@ -833,7 +835,7 @@ function roundTripHelp(show){
  const box=el('roundTripHelp');
  box.hidden=!show;
  if(!show)return;
- if(childSeatActive()){box.hidden=true;return;}
+
  const from=el('origen').value.trim(),to=el('destino').value.trim(),timing=schedule();
  const message=siteText(
   "Hello, I’d like a round-trip quote.\nOutbound: "+from+" → "+to+" on "+timing.date+" at "+timing.time+
@@ -893,64 +895,45 @@ function updateChildSeatControls(){
    row.style.cssText='border:0;border-top:1px solid #55451c;margin:12px 0 0;padding:8px 0 0';
    const legend=document.createElement('legend');
    legend.textContent=siteText('Seat ','Silla ')+(rows.children.length+1);row.append(legend);
-   const type=document.createElement('select');type.required=true;
+   const index=rows.children.length+1;
+   const type=document.createElement('select');type.required=true;type.id='childSeatType'+index;
    type.setAttribute('aria-label',siteText('Seat type','Tipo de silla'));
    for(const choice of [
      ['',siteText('Select seat type','Elige el tipo de silla')],
-     ['Rear-facing',siteText('Rear-facing','A contramarcha')],
-     ['Forward-facing harness',siteText('Forward-facing with harness','Hacia delante con arnés')],
-     ['Booster',siteText('Booster','Elevador (booster)')],
+     ['Rear-facing',siteText('Rear-facing child seat','Silla infantil a contramarcha')],
+     ['Forward-facing harness',siteText('Forward-facing child seat with harness','Silla infantil hacia delante con arnés')],
+     ['Booster',siteText('Booster seat','Asiento elevador (booster)')],
      ['Not sure',siteText('Not sure — help me choose','No estoy seguro: ayúdenme a elegir')]
    ])type.add(new Option(choice[1],choice[0]));
    row.append(type);
-   for(const label of [siteText('Age (months or years)','Edad (meses o años)'),siteText('Height (in or cm)','Estatura (pulgadas o cm)'),siteText('Weight (lb or kg)','Peso (lb o kg)')]){
+   for(const [field,label] of [['Age',siteText('Age (months or years)','Edad (meses o años)')],['Weight',siteText('Weight (lb or kg)','Peso (lb o kg)')]]){
      const wrap=document.createElement('label'),input=document.createElement('input');
-     input.required=true;input.maxLength=24;input.pattern='.*[0-9].*';
+     input.id='childSeat'+field+index;input.required=true;input.maxLength=24;input.pattern='.*[0-9].*';
      wrap.textContent=label;wrap.append(input);row.append(wrap);
    }
    rows.append(row);
  }
  el('childSeatDetails').hidden=!n;
  el('childSeatLegFields').hidden=tripType.value!=='round_trip';
- el('bookingPaymentControls').hidden=!!n||count.value==='';
+ el('bookingPaymentControls').hidden=count.value==='';
  updateChildSeatFee();
 }
-function prepareChildSeatRequest(){
- const get=id=>el(id).value.trim();
- const ride=tripType.value, t=schedule();
- const base=ride==='hourly'?currentHourlySeatBase:
-   quote&&quote.service===ride&&quote.tier===selectedTier()&&quote.from===get('origen')&&quote.to===get('destino')&&
-   (ride!=='round_trip'||quote.timingKey===scheduleKey())?quote.amount:null;
- const passengerLines=Array.from(el('childSeatRows').children,(row,i)=>{
-   const [type,age,height,weight]=Array.from(row.querySelectorAll('select,input'),x=>x.value.trim());
-   return (i+1)+'. '+type+' | Age: '+age+' | Height: '+height+' | Weight: '+weight;
- });
- const title='Child-seat ride request | Pimentel Transportation LLC';
- const legs=ride==='round_trip'?
-   ({both:'Outbound and return',outbound:'Outbound only',return:'Return only'})[el('childSeatLegs').value]:'One service';
- const msg=[title,'Service: '+({transfer:'One-way',round_trip:'Round trip',hourly:'Hourly'})[ride]+
-   (ride==='hourly'?' · '+get('hours')+' hours':''),
-   'Vehicle: '+tierName(),'Name: '+get('nombre'),'Phone: '+get('telefono'),'Email: '+get('email'),
-   'Pickup: '+get('origen')+' | '+t.date+' '+t.time+' (Boston time)',
-   'Destination / itinerary: '+get('destino'),
-   ...(ride==='round_trip'?['Return: '+t.returnDate+' '+t.returnTime+' (Boston time)']:[]),
-   'Passengers (including children): '+get('pasajeros'),
-   'Seats requested for: '+legs,...passengerLines,
-   'Child-seat fee: '+money(childSeatFeeCents())+' ($20 per seat per leg)',
-   base==null?'Base fare pending':('Estimated total before gratuity: '+money(base+childSeatFeeCents())),
-   ...(get('detalles')?['Flight or details: '+get('detalles').slice(0,200)]:[]),
-   'Pending confirmation of suitable seats and vehicle. No payment collected.'
- ].join('\n');
- el('whatsapp').href='https://wa.me/16177855657?text='+encodeURIComponent(msg);
- el('correo').href='mailto:Cesarloeski17@gmail.com?subject='+encodeURIComponent(title)+'&body='+encodeURIComponent(msg);
- el('envios').hidden=false;el('envios').style.display='block';
- el('bookingStatus').textContent=siteText(
-   "Not sent yet. Tap WhatsApp or email below and send your request. No payment collected.",
-   "Aún no se ha enviado. Toca WhatsApp o correo abajo y envía tu solicitud. No se ha realizado ningún cobro.");
- el('envios').scrollIntoView({behavior:'smooth'});
+function childSeatPayload(){
+ if(!childSeatActive())return {};
+ return {childSeats:{legs:tripType.value==='round_trip'?el('childSeatLegs').value:'outbound',
+  seats:Array.from(el('childSeatRows').children,row=>{
+   const [type,age,weight]=Array.from(row.querySelectorAll('select,input'),x=>x.value.trim());
+   return {type,age,weight};
+  })
+ }};
+}
+function childSeatContactNote(){
+ const {childSeats}=childSeatPayload();
+ if(!childSeats)return '';
+ return '\nChild seats / Sillas ('+childSeats.legs+'): '+money(childSeatFeeCents())+'\n'+
+  childSeats.seats.map(({type,age,weight})=>type+' · Age/Edad: '+age+' · Weight/Peso: '+weight).join('\n');
 }
 el('childSeatSection').hidden=stripePreflight;
-let currentHourlySeatBase=null;
 for(const id of ['pasajeros','childSeatCount','childSeatLegs']){
  el(id).addEventListener('change',()=>{
    updateChildSeatControls();syncPaymentDisplay();updateTotals();
@@ -961,15 +944,11 @@ function updateTotals(){
  el('customTipBox').hidden=el('tip').value!=='custom';
  if(quote)el('quoteTotal').textContent=money(quote.amount+childSeatFeeCents());
  if(!quote){el('grandTotal').textContent='';return;}
- if(childSeatActive()){
-   el('grandTotal').textContent=siteText("Ride ","Viaje ")+money(quote.amount)+' + '+
-    siteText("child seats ","sillas ")+money(childSeatFeeCents())+' = '+money(quote.amount+childSeatFeeCents());
-   return;
- }
  try{
   const tip=tipData();
-  const amount=tip.tipPercent?Math.round(quote.amount*tip.tipPercent/100):tip.tipCents;
-  el('grandTotal').innerHTML='<span class="final-total-detail">'+siteText("Fare: ", "Viaje: ")+money(quote.amount)+' · '+siteText("Tip: ", "Propina: ")+money(amount)+'</span><span class="final-total-label">'+siteText("Estimated total including tip", "Total estimado con propina")+'</span><strong class="final-total-amount">'+money(quote.amount+amount)+'</strong>';
+  const fare=quote.amount+childSeatFeeCents();
+  const amount=tip.tipPercent?Math.round(fare*tip.tipPercent/100):tip.tipCents;
+  el('grandTotal').innerHTML='<span class="final-total-detail">'+siteText("Fare: ", "Viaje: ")+money(quote.amount)+(childSeatActive()?' · '+siteText("Child seats: ","Sillas: ")+money(childSeatFeeCents()):'')+' · '+siteText("Tip: ", "Propina: ")+money(amount)+'</span><span class="final-total-label">'+siteText("Estimated total including tip", "Total estimado con propina")+'</span><strong class="final-total-amount">'+money(fare+amount)+'</strong>';
  }catch(e){el('grandTotal').textContent=e.message;}
 }
 el('tip').addEventListener('change',updateTotals);
@@ -978,8 +957,7 @@ let manualQuoteRequired=false;
 function setManualQuoteButton(required){
  manualQuoteRequired=required;
  const stripe=el('pago').value==='now';
- el('submitBooking').textContent=childSeatActive()?siteText("PREPARE REQUEST WITH CHILD SEATS","PREPARAR SOLICITUD CON SILLAS"):
-   required?siteText("REQUEST A QUOTE", "SOLICITAR COTIZACIÓN"):
+ el('submitBooking').textContent=required?siteText("REQUEST A QUOTE", "SOLICITAR COTIZACIÓN"):
   stripe?siteText("CONTINUE TO STRIPE", "CONTINUAR A STRIPE"):siteText("SEND REQUEST", "ENVIAR SOLICITUD");
 }
 function syncPaymentDisplay(){
@@ -988,10 +966,6 @@ function syncPaymentDisplay(){
   if(stripeBookingAvailable)el('pago').value='now';
   el('bookingTransfer').hidden=true;el('bookingTransferDetails').hidden=true;el('tipFields').hidden=false;
   setManualQuoteButton(false);return;
- }
- if(childSeatActive()){
-   el('tipFields').hidden=true;el('bookingTransfer').hidden=true;el('bookingTransferDetails').hidden=true;
-   el('roundTripHelp').hidden=true;setManualQuoteButton(false);return;
  }
  laterOption.disabled=tripType.value!=='transfer'&&!bookingPaymentPreferences;
  if(laterOption.disabled&&el('pago').value==='later')el('pago').value=stripeBookingAvailable?'now':'coordinate';
@@ -1109,7 +1083,17 @@ el('unifiedForm').addEventListener('submit',async event=>{
  el('bookingTransferDetails').hidden=true;
  if(childSeatActive()){
    if(childSeatCount()>=Number(passengers)){updateChildSeatControls();return;}
-   prepareChildSeatRequest();return;
+   const button=el('submitBooking');
+   button.disabled=true;
+   try{
+    const capability=await fetch(API+'/api/child-seat-booking',{signal:AbortSignal.timeout(12000)});
+    if(!capability.ok||(await capability.json()).available!==true)throw Error();
+   }catch{
+    el('bookingStatus').textContent=siteText("Online seat requests are temporarily unavailable. Your details are still here; please try again shortly.","No se pueden enviar solicitudes de sillas temporalmente. Tus datos siguen aquí; inténtalo de nuevo en unos momentos.");
+    return;
+   }finally{button.disabled=false;}
+   // This check is asynchronous: revalidate after it returns.
+   if(!el('unifiedForm').reportValidity() || payment!==val('pago'))return;
  }
  if(payment!=='now'){
    try{
@@ -1132,17 +1116,18 @@ el('unifiedForm').addEventListener('submit',async event=>{
  let tip;
  try{tip=tipData();}catch(e){el('bookingStatus').textContent=e.message;return;}
  if(payment==='now'){
-  await openBookingCheckout('transfer',{from:quote.from,to:quote.to,expectedFareCents:quote.amount,...tip});
+  await openBookingCheckout('transfer',{from:quote.from,to:quote.to,expectedFareCents:quote.amount+childSeatFeeCents(),...tip});
   return;
  }
- const tipCents=tip.tipPercent?Math.round(quote.amount*tip.tipPercent/100):tip.tipCents;
- const total=quote.amount+tipCents;
+ const fare=quote.amount+childSeatFeeCents();
+ const tipCents=tip.tipPercent?Math.round(fare*tip.tipPercent/100):tip.tipCents;
+ const total=fare+tipCents;
  const message=(sourceLabel ? 'Origen: '+sourceLabel+'\n' : '')+'RESERVATION REQUEST - Pimentel Transportation LLC\n'
  +'Service: '+tierName()+'\n'
  +'Name: '+val('nombre')+'\nPhone: '+val('telefono')
  +'\nDate: '+val('fecha')+'\nTime: '+val('hora')
  +'\nPickup: '+quote.from+'\nDestination: '+quote.to
- +'\nPassengers: '+val('pasajeros')+'\nEstimated fare: '+money(quote.amount)
+ +'\nPassengers: '+val('pasajeros')+childSeatContactNote()+'\nEstimated fare: '+money(fare)
  +'\nOptional tip: '+money(tipCents)+'\nEstimated total: '+money(total)
  +'\nPayment preference: '+val('pago')+'\nDetails: '+val('detalles')
  +'\nReservation status: Pending company confirmation.';
@@ -1153,7 +1138,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),65000);
     let response,data;
     try{
-      response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:val('nombre'),email:val('email'),phone:val('telefono'),from:quote.from,to:quote.to,date:val('fecha'),time:val('hora'),passengers:val('pasajeros'),details:val('detalles'),payment,tier:selectedTier(),expectedFareCents:quote.amount,sourceVehicle,cancellationPolicyVersion,...tip})});
+      response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:val('nombre'),email:val('email'),phone:val('telefono'),from:quote.from,to:quote.to,date:val('fecha'),time:val('hora'),passengers:val('pasajeros'),details:val('detalles'),payment,tier:selectedTier(),expectedFareCents:fare,sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tip})});
       data=await response.json();
     }finally{clearTimeout(timer);}
     if(!response.ok||data.dispatchStored!==true)throw new Error(data.error||siteText("Unable to verify the booking in dispatch.", "No se pudo verificar la reserva en despacho."));
@@ -1162,6 +1147,10 @@ el('unifiedForm').addEventListener('submit',async event=>{
     else {el('bookingTransferDetails').hidden=true;try{sessionStorage.removeItem(bookingPaymentKey);}catch{}}
     el('envios').style.display='none';notifySharedScreen();return;
   }catch(e){
+    if(childSeatActive()){
+     el('bookingStatus').textContent=siteText("We could not verify receipt. Check your email for a booking reference before trying again.","No se pudo verificar la recepción. Revisa si recibiste una referencia de reserva antes de volver a intentarlo.");
+     return;
+    }
     el('bookingStatus').textContent=e.name==='AbortError'?siteText("Delivery could not be confirmed. Check your email before retrying.", "No se pudo confirmar la entrega. Revisa tu correo antes de reintentar."):siteText("Automatic delivery unavailable: ", "Envío automático no disponible: ")+e.message+siteText(" You can use WhatsApp or email below.", " Puedes usar WhatsApp o correo debajo.");
   }finally{btn.disabled=false;}
  }
@@ -1228,21 +1217,15 @@ el('unifiedForm').addEventListener('submit',async event=>{
  }
  function refreshHourly(){
   if(type.value!=='hourly')return;
-  currentHourlySeatBase=null;
   if(!hourlyPolicyReady){
    el('hourlyTotal').textContent=siteText("Checking hourly fare…","Consultando tarifa por horas…");
    return;
   }
   try{
-   const amount=hourlyAmount();currentHourlySeatBase=amount;
-   if(childSeatActive()){
-    el('hourlyTotal').textContent=siteText("Service ","Servicio ")+money(amount)+' + '+
-      siteText("child seats ","sillas ")+money(childSeatFeeCents())+' = '+money(amount+childSeatFeeCents());
-    return;
-   }
+   const base=hourlyAmount(), amount=base+childSeatFeeCents();
    const tip=tipData();
    const gratuity=tip.tipPercent?Math.round(amount*tip.tipPercent/100):tip.tipCents;
-   el('hourlyTotal').innerHTML='<span class="final-total-detail">'+siteText("Service: ", "Servicio: ")+money(amount)+' · '+siteText("Tip: ", "Propina: ")+money(gratuity)+'</span><span class="final-total-label">'+siteText("Estimated total including tip", "Total estimado con propina")+'</span><strong class="final-total-amount">'+money(amount+gratuity)+'</strong>';
+   el('hourlyTotal').innerHTML='<span class="final-total-detail">'+siteText("Service: ", "Servicio: ")+money(base)+(childSeatActive()?' · '+siteText("Child seats: ","Sillas: ")+money(childSeatFeeCents()):'')+' · '+siteText("Tip: ", "Propina: ")+money(gratuity)+'</span><span class="final-total-label">'+siteText("Estimated total including tip", "Total estimado con propina")+'</span><strong class="final-total-amount">'+money(amount+gratuity)+'</strong>';
   }catch(e){el('hourlyTotal').textContent=e.message;}
   el('envios').style.display='none';
  }
@@ -1284,7 +1267,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
   try{
    hoursValue=Number(v('hours'));
    if(!hourlyPolicyReady)throw Error(siteText("Checking hourly fare. Try again shortly.","Consultando tarifa por horas. Inténtalo en unos segundos."));
-   expectedFareCents=hourlyAmount();
+   expectedFareCents=hourlyAmount()+childSeatFeeCents();
    if(!Number.isFinite(hoursValue)||hoursValue*4!==Math.round(hoursValue*4))throw Error(siteText("Use quarter-hour increments.", "Usa incrementos de 15 minutos."));
    tip=tipData();
   }catch(e){el('bookingStatus').textContent=e.message;return;}
@@ -1300,7 +1283,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
     method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
     body:JSON.stringify({name:v('nombre'),email:v('email'),phone:v('telefono'),
      from:v('origen'),itinerary:v('destino'),date:v('fecha'),time:v('hora'),
-     passengers:v('pasajeros'),details:v('detalles'),tier:selectedTier(),hours:hoursValue,expectedFareCents,payment,sourceVehicle,cancellationPolicyVersion,...tip})
+     passengers:v('pasajeros'),details:v('detalles'),tier:selectedTier(),hours:hoursValue,expectedFareCents,payment,sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tip})
    });
    const data=await response.json();
    if(response.status===409&&data.code==='FARE_CHANGED'){
@@ -1372,7 +1355,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
   const message=[...(sourceLabel ? ['Origen: '+sourceLabel] : []),siteText("RESERVATION REQUEST", "SOLICITUD DE RESERVA"),
    siteText("Category: ", "Categoría: ")+tierName(),siteText("Name: ", "Nombre: ")+v('nombre'),siteText("Email: ", "Correo: ")+v('email'),siteText("Phone: ", "Teléfono: ")+v('telefono'),
    siteText("Date: ", "Fecha: ")+v('fecha'),siteText("Time: ", "Hora: ")+v('hora'),siteText("Pickup: ", "Recogida: ")+v('origen'),
-   siteText("Destination: ", "Destino: ")+v('destino'),siteText("Passengers: ", "Pasajeros: ")+v('pasajeros'),
+   siteText("Destination: ", "Destino: ")+v('destino'),siteText("Passengers: ", "Pasajeros: ")+v('pasajeros')+childSeatContactNote(),
    siteText("Optional tip preference: ", "Preferencia de propina: ")+tip,siteText("Details: ", "Detalles: ")+v('detalles'),
    siteText("FARE PENDING COMPANY QUOTE", "TARIFA PENDIENTE DE COTIZACIÓN"),
    siteText("No payment collected. Payment arranged after fare approval.", "Sin cobro. Pago a coordinar después de aprobar la tarifa."),
@@ -1382,7 +1365,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
   el('bookingStatus').textContent=siteText("Sending quote request", "Enviando solicitud con tarifa pendiente...");
   const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),65000);
   try{
-   const response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:v('nombre'),email:v('email'),phone:v('telefono'),from:v('origen'),to:v('destino'),date:v('fecha'),time:v('hora'),passengers:v('pasajeros'),details:v('detalles'),payment:'coordinate',tier:selectedTier(),quotePending:true,sourceVehicle,cancellationPolicyVersion,...tipData()})});
+   const response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:v('nombre'),email:v('email'),phone:v('telefono'),from:v('origen'),to:v('destino'),date:v('fecha'),time:v('hora'),passengers:v('pasajeros'),details:v('detalles'),payment:'coordinate',tier:selectedTier(),quotePending:true,sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tipData()})});
    const data=await response.json();
    if(!response.ok||data.received!==true)throw Error(data.error||siteText("Unable to save the request.", "No se pudo guardar la solicitud"));
    el('envios').hidden=true;el('envios').style.display='none';
@@ -1390,6 +1373,10 @@ el('unifiedForm').addEventListener('submit',async event=>{
    el('bookingStatus').textContent=siteText("Request received: ", "Solicitud recibida: ")+data.reference+siteText(". Fare and company approval pending. No payment collected.", ". Tarifa pendiente de cotización y aprobación. No se ha realizado ningún cobro.");
    return;
   }catch(e){
+   if(childSeatActive()){
+    el('bookingStatus').textContent=siteText("We could not verify receipt. Check your email for a booking reference before trying again.","No se pudo verificar la recepción. Revisa si recibiste una referencia de reserva antes de volver a intentarlo.");
+    return;
+   }
    el('bookingStatus').textContent=e.name==='AbortError'?siteText("Delivery unverified. Check with the company before retrying.", "Entrega no verificada. Revisa con la compañía antes de reenviar."):siteText("Dispatch receipt unverified. Contact us by WhatsApp or email.", "No se pudo confirmar la recepción en despacho. Puedes contactar por WhatsApp o correo.");
   }finally{clearTimeout(deadline);btn.disabled=false;}
   el('whatsapp').href='https://wa.me/16177855657?text='+encodeURIComponent(message);

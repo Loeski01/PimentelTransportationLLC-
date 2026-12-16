@@ -23,7 +23,7 @@ const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRet
 // The preflight host never accepts other routes that could create or send a commercial booking.
 if(stripeSandbox){
  const testApi=new Set(['/api/quote','/api/round-trip-quote','/api/stripe-booking-checkout',
-   '/api/stripe-booking-webhook','/api/stripe-booking-cancel','/api/stripe-booking-reconcile']);
+   '/api/stripe-booking-webhook','/api/stripe-booking-cancel','/api/stripe-booking-reconcile','/api/child-seat-booking']);
  app.use((req,res,next)=>{
   if(!['GET','HEAD'].includes(req.method)&&!(req.method==='POST'&&testApi.has(req.path)))return res.sendStatus(404);
   next();
@@ -49,6 +49,14 @@ const policyReceipt=value=>value===CANCELLATION_POLICY_VERSION
 const SITE = "https://loeski01.github.io";
 const BASE_PATH = "/PimentelTransportationLLC-";
 const CALCULATOR = SITE + BASE_PATH + "/calculadora-gps-pimentel.html";
+function bookingChildSeats(body,service,tier,passengers){
+ try{return require("./booking/child-seats").childSeatDetails(body.childSeats,{service,tier,passengers});}
+ catch(error){throw new QuoteError(400,"CHILD_SEATS_INVALID",error.message);}
+}
+app.get("/api/child-seat-booking",(_req,res)=>{
+ res.setHeader("Cache-Control","no-store");
+ res.json({available:true});
+});
 const stripeBookingSecret=process.env.STRIPE_BOOKING_WEBHOOK_SECRET;
 const registerStripeBookingRoutes=stripe&&stripeBookingSecret
  ? require("./booking/stripe-booking").registerStripeBooking({
@@ -543,13 +551,15 @@ if (roundTripTest || roundTripProduction) {
         recentSubmissions.set(req.ip, now + 15000);
       }
       const quote = await calculateRoundTrip(body);
-      if (expectedFareCents !== quote.totalCents) {
-        return res.status(409).json({ code: "FARE_CHANGED", fareCents: quote.totalCents });
+      const seats=bookingChildSeats(body,"round_trip",quote.tier,passengers);
+      const totalFare=quote.totalCents+seats.feeCents;
+      if (expectedFareCents !== totalFare) {
+        return res.status(409).json({ code: "FARE_CHANGED", fareCents: totalFare });
       }
       const reference = "PT-" + require("node:crypto").randomBytes(8).toString("hex").toUpperCase();
       const { from, to, date, time, returnDate, returnTime, tier } = quote;
       const booking = { reference, name, phone, email, passengers, from, to, date, time,
-        returnDate, returnTime, tier, payment, fareCents: quote.totalCents, extrasCents: quote.extrasCents, tipCents: tipPercent ? Math.round(quote.totalCents*tipPercent/100) : tipCents, ...(sourceLabel ? {sourceVehicle} : {}) };
+        returnDate, returnTime, tier, payment, fareCents: totalFare, extrasCents: quote.extrasCents, tipCents: tipPercent ? Math.round(totalFare*tipPercent/100) : tipCents, ...(seats.note ? {seatLegs: {outbound:seats.outbound, inbound:seats.inbound}} : {}), ...(sourceLabel ? {sourceVehicle} : {}) };
       let stored;
       if (roundTripForward) {
         stored = await roundTripForward(booking);
@@ -574,7 +584,7 @@ if (roundTripTest || roundTripProduction) {
           "Fare / Tarifa: $"+(booking.fareCents/100).toFixed(2), "Tip / Propina: $"+(booking.tipCents/100).toFixed(2),
           "Total: $"+((booking.fareCents+booking.tipCents)/100).toFixed(2),
           payment==="later" ? "Pay after trip / Pagar al finalizar." : "Zelle or Venmo / Zelle o Venmo.",
-          ...policyReceipt(body.cancellationPolicyVersion),
+          ...policyReceipt(body.cancellationPolicyVersion),...(seats.note?[seats.note]:[]),
           "Request received; pending approval. No payment collected. / Solicitud recibida; pendiente de aprobación. Sin cobro."].join("\n");
         const notices=await Promise.allSettled([
           sendBookingEmail({to:email,replyTo:notificationEmail,subject:"Request received / Solicitud recibida - "+reference,text:summary,idempotencyKey:reference+"-receipt"}),
@@ -726,13 +736,15 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  const date=cleanHourly(b.date,10),time=cleanHourly(b.time,5),passengers=cleanHourly(b.passengers,20),details=cleanHourly(b.details,500);
  const tier=cleanHourly(b.tier||"luxury",20);
  const {calculateHourlyBooking}=require("./booking/hourly-pricing");
- let pricing;
+ let pricing,seats;
  try{
+  seats=bookingChildSeats(b,"hourly",tier,passengers);
   pricing=calculateHourlyBooking({hours:b.hours,tier,tipPercent:b.tipPercent,tipCents:b.tipCents});
-  const {fareCents}=pricing;
+  const originalFareCents=pricing.fareCents, fareCents=originalFareCents+seats.feeCents;
+  const tipCents=b.tipPercent?Math.round(fareCents*b.tipPercent/100):pricing.tipCents;
   if(b.expectedFareCents !== undefined && b.expectedFareCents !== fareCents)
    return res.status(409).json({code:"FARE_CHANGED",error:"The hourly fare changed. Review the new total before booking."});
-  pricing={...pricing,originalFareCents:fareCents,discountCents:0};
+  pricing={...pricing,fareCents,tipCents,totalCents:fareCents+tipCents,originalFareCents,discountCents:0};
  }
  catch(error){
   if(error instanceof QuoteError)return sendError(res,error);
@@ -750,7 +762,7 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  const metadata=["SERVICE TYPE: HOURLY / SERVICIO POR HORAS","HOURS / HORAS: "+pricing.hours,
    "RATE / TARIFA POR HORA: $"+(pricing.originalFareCents/pricing.hours/100).toFixed(2),
    "ITINERARY / ITINERARIO: "+(itinerary||"To be confirmed"),"NOT A ONE-WAY TRANSFER",
-   "PAYMENT PREFERENCE: "+payment,...policyReceipt(b.cancellationPolicyVersion),"CUSTOMER DETAILS: "+details].join("\n");
+   "PAYMENT PREFERENCE: "+payment,...policyReceipt(b.cancellationPolicyVersion),...(seats.note?[seats.note]:[]),"CUSTOMER DETAILS: "+details].join("\n");
  try{
   const {createProductionDispatchSender}=require("./booking/production-dispatch-sender");
   const forward=createProductionDispatchSender({enabled:true,endpoint:process.env.BOOKING_DISPATCH_URL,
@@ -766,7 +778,7 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
    "Fare: $"+(pricing.fareCents/100).toFixed(2),"Tip: $"+(pricing.tipCents/100).toFixed(2),
    "Total: $"+(pricing.totalCents/100).toFixed(2),"Details: "+details,
    payment==="later"?"Pay after trip / Pagar al finalizar.":"Zelle or Venmo / Zelle o Venmo.",
-   ...policyReceipt(b.cancellationPolicyVersion),
+   ...policyReceipt(b.cancellationPolicyVersion),...(seats.note?[seats.note]:[]),
    "PENDING APPROVAL / PENDIENTE DE APROBACIÓN — NO PAYMENT COLLECTED"].join("\n");
  let adminNoticeSent=false,customerNoticeSent=false;
  try{await sendBookingEmail({to:notificationEmail,replyTo:email,subject:(sourceLabel ? "["+sourceLabel+"] " : "")+"Hourly booking request "+reference,text:sourceLabel ? "Origen: "+sourceLabel+"\n"+summary : summary});adminNoticeSent=true;}
@@ -809,6 +821,7 @@ async function preparePaidBooking(body){
     ![0,10,15,20].includes(tipPercent)||!Number.isSafeInteger(tipCents)||tipCents<0||
     tipCents>100000||(tipPercent&&tipCents)||!Number.isSafeInteger(expectedFareCents))
   throw new QuoteError(400,"BOOKING_INVALID","Check the trip and payment details. / Revisa los datos del viaje y el pago.");
+ const seats=bookingChildSeats(body,service,tier,passengers);
  await paidBookingForwarder(service).verifyReady();
  const booking={name,email,phone,from,to,date,time,passengers,tier,details,...(sourceVehicle?{sourceVehicle}:{})};
  let fareCents;
@@ -825,6 +838,11 @@ async function preparePaidBooking(body){
   booking.details="Hourly chauffeur / Servicio por horas: "+fare.hours+" h. "+details;
  }else{
   fareCents=(await calculateRegularFare(from,to,tier)).amount;
+ }
+ if(seats.note){
+  fareCents+=seats.feeCents;
+  booking.details=[seats.note,booking.details].filter(Boolean).join("\n");
+  if(service==="round_trip")booking.seatLegs={outbound:seats.outbound,inbound:seats.inbound};
  }
  if(fareCents!==expectedFareCents)
   throw new QuoteError(409,"FARE_CHANGED","The fare changed. Review the total before paying. / La tarifa cambió. Revisa el total antes de pagar.");
@@ -871,7 +889,8 @@ app.post("/api/booking-request", async (req, res) => {
   const name = clean(body.name, 100), phone = clean(body.phone, 40);
   const email = clean(body.email, 254), from = clean(body.from, 200), to = clean(body.to, 200);
   const date = clean(body.date, 10), time = clean(body.time, 5);
-  const passengers = clean(body.passengers, 20), details = clean([...policyReceipt(body.cancellationPolicyVersion),clean(body.details,500)].filter(Boolean).join("\n"),500);
+  const passengers = clean(body.passengers, 20);
+  let details = clean([...policyReceipt(body.cancellationPolicyVersion),clean(body.details,500)].filter(Boolean).join("\n"),500);
   const payment = clean(body.payment, 30);
   const tier = clean(body.tier || 'luxury', 20);
   const tipPercent = Number(body.tipPercent), tipCents = Number(body.tipCents);
@@ -886,7 +905,10 @@ app.post("/api/booking-request", async (req, res) => {
   }
   bookingThrottle.set(ip, Date.now());
   try {
+    const seats=bookingChildSeats(body,"transfer",tier,passengers);
+    if(seats.note)details=[seats.note,details].filter(Boolean).join("\n");
     const fare = quotePending ? {amount:null} : await calculateRegularFare(from, to, tier);
+    if(!quotePending && seats.feeCents)fare.amount+=seats.feeCents;
     if (!quotePending && fare.amount !== body.expectedFareCents) return res.status(409).json({ error: "La tarifa cambió. Calcula nuevamente antes de reservar." });
     const tip = quotePending && tipPercent ? 0 : tipPercent ? Math.round(fare.amount * tipPercent / 100) : tipCents;
     const dollars = cents => "$" + (cents / 100).toFixed(2);
@@ -943,7 +965,7 @@ app.post("/api/booking-request", async (req, res) => {
     } catch (error) {
       console.error("Customer email delivery error:", error.message);
     }
-    res.json({ reference, received: true, dispatchStored: true, customerNoticeSent, adminNoticeSent });
+    res.json({ reference, received: true, dispatchStored: true, customerNoticeSent, adminNoticeSent, ...(seats.note && !quotePending ? {totalCents:fare.amount+tip} : {}) });
   } catch (error) {
     console.error("Booking request failed:", error.message);
     if (error.status) return sendError(res, error);
