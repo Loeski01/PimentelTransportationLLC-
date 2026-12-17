@@ -63,7 +63,7 @@ function readAlertConfig(env,{smoke=false}={}){
 
 function makeTransport({apiKey,smsSender,whatsappSender,templates={},recipient,fetchImpl=globalThis.fetch}){
   if(!apiKey||!smsSender||!recipient||typeof fetchImpl!=='function')throw new Error('Incomplete admin alert transport');
-  async function send(channel,path,body){
+  async function send(channel,path,body,diagnostic=false){
     let response;
     try{
       response=await fetchImpl('https://api.brevo.com/v3/'+path,{
@@ -74,15 +74,28 @@ function makeTransport({apiKey,smsSender,whatsappSender,templates={},recipient,f
     }catch{return {channel,status:'unknown'};}
     if(!response.ok){
       // An explicit rejection is safe to fall back from. Never double-send after an ambiguous provider response.
-      return {channel,status:response.status>=400&&response.status<500&&response.status!==408?'failed':'unknown'};
+      const result={channel,status:response.status>=400&&response.status<500&&response.status!==408?'failed':'unknown'};
+      if(diagnostic){
+        const error=await response.json().catch(()=>({}));
+        const message=typeof error?.message==='string'?error.message:'';
+        const reason=typeof error?.code==='string'?error.code:'';
+        result.http=Number.isInteger(response.status)?response.status:null;
+        result.reason=/ip address|allowlist|whitelist/i.test(message)?'ip_restriction':
+          /not enough.*credit|insufficient.*credit|credit balance/i.test(message)?'sms_credits':
+          /recipient|destination|phone number/i.test(message)?'recipient':
+          /sender|toll.free/i.test(message)?'sender':
+          /brand|organisationPrefix|organization prefix/i.test(message)?'brand':
+          /^(?:unauthorized|permission_denied|invalid_parameter|missing_parameter|not_enough_credits|invalid_sender|not_found|method_not_allowed|duplicate_parameter|out_of_range)$/.test(reason)?reason:'unclassified';
+      }
+      return result;
     }
     const data=await response.json().catch(()=>({}));
     return {channel,status:'accepted',id:
       typeof data.messageId==='string'||typeof data.messageId==='number'?String(data.messageId).slice(0,100):null};
   }
-  const sendSms=content=>send('sms','transactionalSMS/send',{
+  const sendSms=(content,diagnostic=false)=>send('sms','transactionalSMS/send',{
     type:'transactional',sender:smsSender.replace(/^\+(?=\d+$)/,''),recipient:recipient.slice(1),unicodeEnabled:false,content
-  });
+  },diagnostic);
   const transport=async ({event_type,reference})=>{
     if(!Object.hasOwn(LABELS,event_type)||typeof reference!=='string'||!/^(?:[1-9]\d{0,18}|PT-[A-Z0-9-]{4,64})$/.test(reference)){
       throw new Error('Invalid admin alert event');
@@ -96,7 +109,7 @@ function makeTransport({apiKey,smsSender,whatsappSender,templates={},recipient,f
     }
     return sendSms('Pimentel: '+LABELS[event_type]+' #'+reference+'. Revisa despacho.');
   };
-  transport.smoke=()=>sendSms('Pimentel Transportation LLC: prueba interna de alertas de despacho. No es una reserva.');
+  transport.smoke=()=>sendSms('Pimentel Transportation LLC: prueba interna de alertas de despacho. No es una reserva.',true);
   return transport;
 }
 
@@ -117,7 +130,7 @@ async function runSmsSmoke({db,transport,id}){
     UPDATE dispatch_admin_alert_outbox SET status=$2,provider_id=$3,updated_at=clock_timestamp()
     WHERE source_key=$1 AND status='sending'
   `,[key,status,result.id??null]);
-  return status;
+  return result.http?status+' (HTTP '+result.http+', '+result.reason+')':status;
 }
 
 const COLLECT_AUDIT=`

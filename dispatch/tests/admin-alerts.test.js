@@ -127,3 +127,10 @@ test('isolated SMS test uses the approved number and sends at most once per dura
  await assert.rejects(runSmsSmoke({db,transport,id:'bad token'}));
  assert.equal(calls.length,1);
 });
+
+test('a smoke test surfaces only a safe provider failure category',async()=>{
+ const sender=makeTransport({...fixture,fetchImpl:async()=>({ok:false,status:403,json:async()=>({code:'unauthorized',message:'IP address 192.0.2.10 rejected; api private-value'})})});
+ const r=await sender.smoke();
+ assert.deepEqual(r,{channel:'sms',status:'failed',http:403,reason:'ip_restriction'});
+ assert(!JSON.stringify(r).includes('private-value'));
+});
