@@ -88,8 +88,12 @@ async function startDispatch(){
  const path=require('node:path');
  const schema=fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8');
  let alertsOptions;
+ const alertsEnabled=process.env.DISPATCH_ADMIN_ALERTS_ENABLED==='true';
+ const smsSmokeId=process.env.DISPATCH_ADMIN_SMS_SMOKE_ID;
+ const smsSmoke=typeof smsSmokeId==='string'&&/^[a-z0-9][a-z0-9-]{7,48}$/.test(smsSmokeId);
+ if(smsSmokeId&&!smsSmoke)console.error('Dispatch SMS self-test disabled: invalid identifier');
  try{
-  const cfg=adminAlerts.readAlertConfig(process.env);
+  const cfg=adminAlerts.readAlertConfig(process.env,{smoke:smsSmoke});
   if(cfg)alertsOptions={
    db,transport:adminAlerts.makeTransport(cfg),
    oneWay:process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'||process.env.BOOKING_INTAKE_STAGING_ENABLED==='true',
@@ -201,8 +205,14 @@ async function startDispatch(){
  if(alertsOptions){
   try{
    await db.query(adminAlerts.SCHEMA);
-   adminAlerts.startAdminAlerts(alertsOptions);
-   console.info('Dispatch administrator alerts enabled');
+   if(smsSmoke){
+    try{console.info('Dispatch SMS self-test result:',await adminAlerts.runSmsSmoke({db,transport:alertsOptions.transport,id:smsSmokeId}));}
+    catch(error){console.error('Dispatch SMS self-test unavailable:',error.code||error.name);}
+   }
+   if(alertsEnabled){
+    adminAlerts.startAdminAlerts(alertsOptions);
+    console.info('Dispatch administrator alerts enabled');
+   }
   }catch(error){console.error('Dispatch administrator alerts unavailable:',error.code||error.name);}
  }
 }

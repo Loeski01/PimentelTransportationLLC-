@@ -101,3 +101,29 @@ test('registered numeric SMS sender uses country code without the plus prefix',a
   await send(sample);
   assert.equal(calls[0][1].sender,'18775550125');
 });
+
+test('isolated SMS test uses the approved number and sends at most once per durable test id',async()=>{
+ const {runSmsSmoke}=require('../admin-alerts');
+ const claims=new Set(), calls=[], updates=[];
+ const db={async query(sql,params){
+   if(sql.includes('INSERT')){
+     if(claims.has(params[0]))return {rows:[]};
+     claims.add(params[0]);return {rows:[{}]};
+   }
+   updates.push(params);return {rows:[]};
+ }};
+ const cfg=readAlertConfig({...ready,DISPATCH_ADMIN_ALERTS_ENABLED:'false',DISPATCH_ADMIN_ALERT_SMS_SENDER:'+18772892060'},{smoke:true});
+ const transport=makeTransport({...cfg,fetchImpl:async(url,req)=>{
+   calls.push([url,JSON.parse(req.body)]);
+   return {ok:true,json:async()=>({messageId:7})};
+ }});
+ const results=await Promise.all([1,2].map(()=>runSmsSmoke({db,transport,id:'internal-test-1'})));
+ assert.deepEqual(results.sort(),['accepted','already_claimed']);
+ assert.equal(calls.length,1);
+ assert.equal(calls[0][1].recipient,'12025550123');
+ assert.equal(calls[0][1].sender,'18772892060');
+ assert.match(calls[0][1].content,/No es una reserva/);
+ assert.deepEqual(updates,[['sms-smoke:internal-test-1','accepted','7']]);
+ await assert.rejects(runSmsSmoke({db,transport,id:'bad token'}));
+ assert.equal(calls.length,1);
+});
