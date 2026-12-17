@@ -42,8 +42,8 @@ const SCHEMA=`
     ON dispatch_admin_alert_outbox(event_at,source_key) WHERE status='queued';
 `;
 
-function readAlertConfig(env){
-  if(env.DISPATCH_ADMIN_ALERTS_ENABLED!=='true')return null;
+function readAlertConfig(env,{smoke=false}={}){
+  if(!smoke&&env.DISPATCH_ADMIN_ALERTS_ENABLED!=='true')return null;
   const apiKey=env.BREVO_API_KEY;
   const recipient=normalizeUsPhone(env.DISPATCH_ADMIN_ALERT_RECIPIENT);
   const smsSender=env.DISPATCH_ADMIN_ALERT_SMS_SENDER;
@@ -80,7 +80,10 @@ function makeTransport({apiKey,smsSender,whatsappSender,templates={},recipient,f
     return {channel,status:'accepted',id:
       typeof data.messageId==='string'||typeof data.messageId==='number'?String(data.messageId).slice(0,100):null};
   }
-  return async ({event_type,reference})=>{
+  const sendSms=content=>send('sms','transactionalSMS/send',{
+    type:'transactional',sender:smsSender.replace(/^\+(?=\d+$)/,''),recipient:recipient.slice(1),unicodeEnabled:false,content
+  });
+  const transport=async ({event_type,reference})=>{
     if(!Object.hasOwn(LABELS,event_type)||typeof reference!=='string'||!/^(?:[1-9]\d{0,18}|PT-[A-Z0-9-]{4,64})$/.test(reference)){
       throw new Error('Invalid admin alert event');
     }
@@ -91,11 +94,30 @@ function makeTransport({apiKey,smsSender,whatsappSender,templates={},recipient,f
       });
       if(result.status!=='failed')return result;
     }
-    return send('sms','transactionalSMS/send',{
-      type:'transactional',sender:smsSender.replace(/^\+(?=\d+$)/,''),recipient:recipient.slice(1),unicodeEnabled:false,
-      content:'Pimentel: '+LABELS[event_type]+' #'+reference+'. Revisa despacho.'
-    });
+    return sendSms('Pimentel: '+LABELS[event_type]+' #'+reference+'. Revisa despacho.');
   };
+  transport.smoke=()=>sendSms('Pimentel Transportation LLC: prueba interna de alertas de despacho. No es una reserva.');
+  return transport;
+}
+
+// Each explicitly configured test has a durable claim before any provider call.
+// It never creates bookings, touches trip state, or sends to a caller-supplied phone.
+async function runSmsSmoke({db,transport,id}){
+  if(!/^[a-z0-9][a-z0-9-]{7,48}$/.test(id))throw new Error('Invalid dispatch SMS test identifier');
+  const key='sms-smoke:'+id;
+  const claim=await db.query(`
+    INSERT INTO dispatch_admin_alert_outbox (source_key,event_type,reference,event_at,status,channel)
+    VALUES ($1,'new_booking','PT-INTERNAL-SMS-TEST',clock_timestamp(),'sending','sms')
+    ON CONFLICT (source_key) DO NOTHING RETURNING source_key
+  `,[key]);
+  if(!claim.rows.length)return 'already_claimed';
+  const result=await transport.smoke().catch(()=>({status:'unknown'}));
+  const status=['accepted','failed','unknown'].includes(result.status)?result.status:'unknown';
+  await db.query(`
+    UPDATE dispatch_admin_alert_outbox SET status=$2,provider_id=$3,updated_at=clock_timestamp()
+    WHERE source_key=$1 AND status='sending'
+  `,[key,status,result.id??null]);
+  return status;
 }
 
 const COLLECT_AUDIT=`
@@ -166,4 +188,4 @@ function startAdminAlerts(options){
   void tick();
   return ()=>clearInterval(timer);
 }
-module.exports={ACTIONS,LABELS,SCHEMA,readAlertConfig,makeTransport,runOnce,startAdminAlerts};
+module.exports={ACTIONS,LABELS,SCHEMA,readAlertConfig,makeTransport,runOnce,startAdminAlerts,runSmsSmoke};
