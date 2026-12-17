@@ -1,0 +1,12 @@
+# Driver pickup reminders (independent of admin/customer alerts)
+
+Off by default. Neither flag is needed for the existing administrator and passenger flows.
+
+1. At rollout, verify a recovery point and test the approved transactional Brevo sender on a controlled device. Confirm STOP/recipient suppression for this sending number works before enabling live driver sends; the app does not override provider suppression.
+2. To record opt-ins without sending, use `DISPATCH_DRIVER_REMINDER_ENROLLMENT_ENABLED=true`. Only administrators can bind a driver account to a US phone and record explicit consent for this one operational message. Verify the number with the actual driver, not the passenger or an admin personal number. The checkbox starts unchecked even when an earlier opt-in exists. An administrator or the authenticated driver can revoke. The driver never sees another driver's number.
+3. Enable `DISPATCH_DRIVER_REMINDERS_ENABLED=true` only after enrolling consenting drivers. Configure `DISPATCH_DRIVER_REMINDER_SMS_SENDER` for the approved toll-free sender and use the existing transactional Brevo key. Do not change any administrator or passenger settings. The app starts a 10-second polling loop.
+4. Send one English SMS per exact trip / driver / pickup time. Eligibility requires a still-assigned, active, accepting driver, not arrived, with recorded consent. The worker only sends at 60 minutes before pickup with up to 60 seconds of scheduling grace; it deliberately does not replay after prolonged downtime or notify someone who accepted late. Changes or cancellation before the locked freshness check suppress old data. If the original message was already sent, it cannot be recalled; a different accepted driver or different pickup time is a new occurrence.
+5. A durable claim is committed before calling Brevo. A failed or uncertain send remains non-retriable to avoid double messages. No passenger info, addresses, fare, or links are sent. Provider acceptance is not delivery confirmation; verify in Brevo. Do not use live trips to test.
+6. Disable sends by removing/setting `DISPATCH_DRIVER_REMINDERS_ENABLED=false`; leave enrollment on if needed for revocation. Persist the ledger to prevent replay.
+
+Local integration with disposable PostgreSQL (PGlite) is opt-in in tests. Set `DRIVER_REMINDER_TEST_PGLITE` to the resolved path of the `@electric-sql/pglite` package; the test starts a local HTTP fixture with simulated authenticated roles and a transport stub, not Brevo.

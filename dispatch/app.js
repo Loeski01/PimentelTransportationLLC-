@@ -62,6 +62,9 @@ const loginLimiter=rateLimit({windowMs:900000,limit:5,standardHeaders:'draft-7',
 app.use('/auth/login',loginLimiter);
 app.use('/auth',createLoginRouter({db,checkAdminPassword,rotateSession}));
 const role=expected=>async(req,res,next)=>{try{if(!req.session?.userId||req.session.role!==expected)return res.sendStatus(403);if(expected==='driver'){const q=await db.query('SELECT id FROM dispatch_drivers WHERE id=$1 AND active=TRUE',[req.session.userId]);if(!q.rowCount)return res.sendStatus(403);req.driver={id:req.session.userId}}next()}catch(e){next(e)}};
+const driverReminders=require('./driver-reminders');
+const driverReminderConfig=driverReminders.config(process.env);
+if(driverReminderConfig)driverReminders.mount(app,{db,requireAdmin:role('admin'),requireDriver:role('driver')});
 if(process.env.BOOKING_INTAKE_STAGING_ENABLED==='true'){
  if(process.env.BOOKING_SCHEMA_STAGING_ENABLED!=='true')throw Error('Booking schema must be enabled');
  const {router}=require('./booking-staging-router');
@@ -202,6 +205,16 @@ async function startDispatch(){
  }catch(err){try{await client.query('ROLLBACK')}catch(rollbackError){console.error('Dispatch rollback unavailable:',rollbackError.code||rollbackError.name)}throw err}
  finally{client.release()}
  app.listen(Number(process.env.PORT)||3100,()=>console.info('Dispatch startup: HTTP listener ready'));
+ if(driverReminderConfig){
+  try{
+   await db.query(driverReminders.SCHEMA);
+   if(driverReminderConfig.enabled){
+    driverReminders.start({db,send:driverReminders.makeSender(driverReminderConfig)});
+    console.info('Dispatch driver SMS reminders enabled');
+   }
+  }catch(error){console.error('Dispatch driver SMS reminders unavailable:',error.code||error.name);}
+ }
+
  if(alertsOptions){
   try{
    await db.query(adminAlerts.SCHEMA);
