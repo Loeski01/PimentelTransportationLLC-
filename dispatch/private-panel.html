@@ -89,8 +89,8 @@
   color: white;
   font-size: clamp(36px, min(15vw, 25vh), 205px);
   line-height: 1.05;
-  overflow-wrap: anywhere;
-  max-width: 100%;
+  width: 100%;
+  white-space: nowrap;
   margin: 0;
 }
 .welcome-sign-close {
@@ -442,6 +442,26 @@ if(t.admin_total_cents!=null&&Number.isSafeInteger(Number(t.admin_total_cents)))
 if(['pending','approved','assigned','accepted'].includes(t.status)&&!t.arrived_at)box.append(button('Editar viaje',()=>openTripEditor(t)));box.append(node('p','Teléfono del pasajero: '+(t.passenger_phone||'No registrado')));const assigned=drivers.find(d=>String(d.id)===String(t.driver_id));box.append(node('p','Conductor asignado: '+(assigned?assigned.display_name+' (ID '+assigned.id+')':t.driver_id?'ID '+t.driver_id:'Sin asignar')));if(t.driver_id&&['assigned','accepted'].includes(t.status)&&!t.on_my_way_at&&!t.arrived_at)appendDriverChange(box,t,drivers);appendTripHistory(box,t,drivers);if(t.on_my_way_at)box.append(node('p','En camino desde: '+new Date(t.on_my_way_at).toLocaleString('es-US')));if(t.arrived_at)box.append(node('p','Llegada registrada: '+new Date(t.arrived_at).toLocaleString('es-US')));if(t.status==='pending')box.append(button('Aprobar',()=>act(async()=>{await api('/dispatch/admin/trips/'+t.id+'/approve','POST');await loadAdmin()})));if(t.status==='pending')box.append(button('Rechazar',()=>act(async()=>{if(!confirm('¿Rechazar este viaje pendiente?'))return;await api('/dispatch/admin/trips/'+t.id+'/reject','POST');await loadAdmin()})));if(t.status==='approved'){const sel=document.createElement('select');for(const d of drivers.filter(d=>d.active)){const o=document.createElement('option');o.value=d.id;o.textContent=d.display_name;sel.append(o)}if(!sel.options.length){box.append(node('p','No hay conductores activos. Registra o activa un conductor antes de asignar este viaje.'))}else{box.append(sel,button('Asignar',()=>act(async()=>{await api('/dispatch/admin/trips/'+t.id+'/assign','POST',{driverId:Number(sel.value)});await loadAdmin()})))}}if(['pending','approved','assigned','accepted'].includes(t.status))box.append(button('Cancelar viaje',()=>act(async()=>{if(!confirm('¿Cancelar este viaje?'))return;await api('/dispatch/admin/trips/'+t.id+'/cancel','POST');await loadAdmin()})));if(t.status==='cancelled')box.append(button('Archivar viaje',()=>act(async()=>{const ids=getHiddenTrips();ids.add(String(t.id));saveHiddenTrips(ids);await loadAdmin();msg('Viaje #'+t.id+' archivado. Sigue disponible en el historial.')})));el('trips').append(box)}}let driverTripsRequest = 0;
 let renderedDriverTrips = null;
 let welcomeTripId = null;
+function fitWelcomeSurname() {
+  if (!el('welcomeSign').open) return;
+  const surname = el('welcomeSurname');
+  surname.style.fontSize = '';
+  const available = surname.clientWidth - 2;
+  if (available <= 0 || !surname.textContent) return;
+  const range = document.createRange();
+  range.selectNodeContents(surname);
+  if (range.getBoundingClientRect().width <= available) return;
+
+  let min = 1;
+  let max = Math.floor(parseFloat(getComputedStyle(surname).fontSize));
+  while (min < max) {
+    const size = Math.ceil((min + max) / 2);
+    surname.style.fontSize = size + 'px';
+    if (range.getBoundingClientRect().width <= available) min = size;
+    else max = size - 1;
+  }
+  surname.style.fontSize = min + 'px';
+}
 async function loadDriver(quiet = false) {
   const request = ++driverTripsRequest;
   const trips = await api('/dispatch/driver/trips');
@@ -482,6 +502,7 @@ const target=encodeURIComponent(goingToDestination?t.destination_address:t.picku
  welcomeTripId=String(t.id);
  el('welcomeSurname').textContent=t.passenger_surname.toUpperCase();
  el('welcomeSign').showModal();
+ fitWelcomeSurname();
 });box.append(sign);if(t.status==='accepted'&&!t.on_my_way_at)box.append(button('En camino',()=>act(async()=>{await api('/dispatch/driver/trips/'+t.id+'/on-my-way','POST');msg('Salida registrada; administrador notificado');await loadDriver()})));if(t.status==='accepted'&&t.on_my_way_at&&!t.arrived_at)box.append(button('Llegué al punto de recogida',()=>act(async()=>{if(!confirm('¿Confirmas que estás en el punto de recogida? Comenzará la espera'+(waitMinutes?' de '+waitMinutes+' minutos':'')+'.'))return;await api('/dispatch/driver/trips/'+t.id+'/arrive','POST');await loadDriver()})));if(t.status==='accepted'&&t.arrived_at&&deadline!==null){const countdown=node('div','');countdown.setAttribute('role','timer');countdown.setAttribute('aria-live','polite');countdown.style.cssText='display:block!important;visibility:visible!important;background:#151515;border:2px solid #edc652;border-radius:12px;padding:18px;margin:14px 0;color:#edc652;font-size:22px;font-weight:800;text-align:center';let wasWaiting=false;const updateCountdown=()=>{if(!countdown.isConnected){clearInterval(interval);return}const remaining=remainingWait();if(remaining)wasWaiting=true;const minutes=Math.floor(remaining/60),seconds=remaining%60;countdown.textContent=remaining?'Espera NO-SHOW: '+String(minutes).padStart(2,'0')+':'+String(seconds).padStart(2,'0')+' restantes.':'Ya se cumplieron los '+waitMinutes+' minutos de espera. Pulsa Actualizar para revisar.';if(!remaining){clearInterval(interval);if(wasWaiting)loadDriver().catch(e=>msg(e.message))}};box.append(countdown);const interval=setInterval(updateCountdown,1000);setTimeout(updateCountdown,0);}const transitions={assigned:['accepted','rejected'],accepted:(t.on_my_way_at&&t.arrived_at?['started','no_show']:[]),started:['completed']};for(const s of transitions[t.status]||[]){if(s==='no_show'&&(!t.arrived_at||remainingWait()!==0))continue;box.append(button(({accepted:'Aceptar viaje',rejected:'Rechazar viaje',started:'Iniciar viaje',completed:'Finalizar viaje',no_show:'NO-SHOW · pasajero ausente'})[s],()=>act(async()=>{if(s==='no_show'&&!confirm('¿Confirmas que llegaste al punto de recogida y el pasajero no se presentó? Esta acción quedará registrada y se notificará en el panel del administrador al actualizarlo.'))return;if(['rejected','completed'].includes(s)&&!confirm(s==='rejected'?'¿Rechazar este viaje?':'¿Confirmar que finalizó el viaje?'))return;await api('/dispatch/driver/trips/'+t.id+'/status','POST',{status:s,confirmAtPickup:s==='no_show'});await loadDriver()})))}tripList.append(box);
   }
 }
@@ -782,6 +803,7 @@ promotionButton.onclick=async()=>{
   showPromotion(await api('/dispatch/admin/website-promotion','POST',{enabled}));
  }catch{await loadPromotion();el('promotionStatus').textContent='No se pudo guardar la promoción. Actualiza el panel para verificar el estado.'}
 };
+window.addEventListener('resize', fitWelcomeSurname);
 let driverPollPending = false;
 setInterval(async () => {
   if (driverPollPending || el('driver').hidden || document.visibilityState !== 'visible') return;

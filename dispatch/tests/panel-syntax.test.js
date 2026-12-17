@@ -148,3 +148,34 @@ test('driver displays backend wait, preserves start, and locks no-show until dea
   assert(noShow());
  }
 });
+
+test('welcome sign fits one line and recalculates after resizing',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'..','private-panel.html'),'utf8');
+ assert.match(html,/#welcomeSurname\s*\{[^}]*white-space:\s*nowrap/);
+ assert.match(html,/showModal\(\);\s*fitWelcomeSurname\(\)/);
+ assert.match(html,/addEventListener\('resize', fitWelcomeSurname\)/);
+
+ const fn=html.match(/function fitWelcomeSurname\(\) \{[\s\S]*?^\}/m)[0];
+ const surname={clientWidth:700,textContent:'MONTGOMERY-SANDOVAL',style:{fontSize:''}};
+ const dialog={open:true};
+ const size=()=>parseFloat(surname.style.fontSize)||160;
+ const width=()=>size()*surname.textContent.length*.65;
+ const fit=vm.runInNewContext('('+fn+')',{
+  el:id=>id==='welcomeSign'?dialog:surname,
+  getComputedStyle:()=>({fontSize:size()+'px'}),
+  document:{createRange:()=>({selectNodeContents(){},getBoundingClientRect:()=>({width:width()})})}
+ });
+ fit();
+ assert.ok(width()<=698);
+ assert.ok((size()+1)*surname.textContent.length*.65>698);
+ surname.clientWidth=360;
+ fit();
+ assert.ok(width()<=358);
+ surname.textContent='LEE';
+ fit();
+ assert.equal(surname.style.fontSize,'');
+ dialog.open=false;
+ surname.style.fontSize='99px';
+ fit();
+ assert.equal(surname.style.fontSize,'99px');
+});
