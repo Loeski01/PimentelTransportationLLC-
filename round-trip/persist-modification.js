@@ -36,7 +36,7 @@ async function persistBookingChange({ client, bookingId, expectedVersion, before
     }
     const updated = await client.query(
       `UPDATE pt_customer_bookings
-       SET outbound=$1::jsonb, return_leg=$2::jsonb, fare_cents=$3, customer_phone=$10, customer_email=$11, passengers=$12, version=version+1, updated_at=now()
+       SET outbound=$1::jsonb, return_leg=$2::jsonb, fare_cents=$3, customer_phone=$10, arrival_sms_consent_phone=CASE WHEN customer_phone=$10 THEN arrival_sms_consent_phone ELSE NULL END, customer_email=$11, passengers=$12, version=version+1, updated_at=now()
        WHERE id=$4 AND version=$5 AND status IN ('pending','approved','confirmed')
        AND ($16::text IS NULL OR status=$16)
        AND reference=$6 AND fare_cents=$7

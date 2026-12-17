@@ -82,7 +82,7 @@ test('admin creation saves one-way, paired round trips, and hourly trips without
   assert.equal((await send({ ...rd, returnPickupAddress: 'Terminal E', returnDestinationAddress: 'Cambridge' })).status, 201);
   assert.deepEqual(rows[4].slice(1, 3), ['Terminal E', 'Cambridge']);
   assert.equal((await send({ ...base, serviceType: 'hourly', durationMinutes: 150 })).status, 201);
-  assert.deepEqual(rows[5].slice(5), ['hourly', null, 150, null]);
+  assert.deepEqual(rows[5].slice(5), ['hourly', null, 150, null, null]);
   const { destinationAddress, ...pickupOnly } = base;
   assert.equal((await send({ ...pickupOnly, serviceType: 'hourly', durationMinutes: 120 })).status, 201);
   assert.deepEqual(rows[6].slice(1, 3), ['Boston', 'Boston']);
@@ -90,9 +90,14 @@ test('admin creation saves one-way, paired round trips, and hourly trips without
   assert.deepEqual(rows[7].slice(1, 3), ['Boston', 'Boston']);
   assert.equal(audit.length, 8);
 
+  assert.equal(rows[0][9],null);
+  assert.equal((await send({...base,arrivalSmsOptIn:true})).status,201);
+  assert.equal(rows[8][9],base.passengerPhone);
+  assert.equal((await send({...base,arrivalSmsOptIn:'true'})).status,400);
+  assert.equal((await send({...base,passengerPhone:'+442079460123',arrivalSmsOptIn:true})).status,400);
   breakSecondLeg = true;
   assert.equal((await send(rd)).status, 500);
   assert.equal(rollsBack, 1);
-  assert.equal(rows.length, 8);
-  assert.equal(audit.length, 8);
+  assert.equal(rows.length, 9);
+  assert.equal(audit.length, 9);
 });
