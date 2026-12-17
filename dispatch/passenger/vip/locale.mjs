@@ -45,6 +45,9 @@ VIP Entertainment|Entretenimento VIP|Divertissements VIP|Intrattenimento VIP|贵
 Thank you for riding with us|Obrigado por viajar conosco|Merci d’avoir voyagé avec nous|Grazie per aver viaggiato con noi|感谢乘坐
 Book a ride|Reservar|Réserver|Prenota|预订
 Google reviews|Avaliações no Google|Avis Google|Recensioni Google|Google 评价
+Driver Information|Informações do motorista|Informations sur le chauffeur|Informazioni sul conducente|司机信息
+Close|Fechar|Fermer|Chiudi|关闭
+Scan with your phone|Escaneie com seu celular|Scannez avec votre téléphone|Scansiona con il telefono|用手机扫码
 Review us on Google|Avalie-nos no Google|Donnez votre avis sur Google|Lascia una recensione su Google|在 Google 上评价我们
 Scan this code with your phone.|Escaneie este código com seu celular.|Scannez ce code avec votre téléphone.|Scansiona il codice con il telefono.|请用手机扫描此二维码。
 Open link|Abrir link|Ouvrir le lien|Apri il link|打开链接

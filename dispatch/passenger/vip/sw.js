@@ -33,7 +33,7 @@ self.addEventListener('fetch',event=>{
    catch{const saved=await cache.match(path);if(!saved)return Response.error();const headers=new Headers(saved.headers);headers.set('X-VIP-Offline','1');return new Response(await saved.blob(),{headers});}
   })());return;
  }
- if(!app.includes(path)&&!path.startsWith('/passenger-assets/')&&![base+'qr-booking.png',base+'qr-reviews.png','/passenger-photo-credits'].includes(path))return;
+ if(!app.includes(path)&&!path.startsWith('/passenger-assets/')&&![base+'driver-contact-qr.png',base+'qr-booking.png',base+'qr-reviews.png','/passenger-photo-credits'].includes(path))return;
  event.respondWith((async()=>{
   const cache=await caches.open(name);
   try{const response=await fetch(request);if(response.ok&&response.status===200){await cache.put(path,response.clone()).catch(()=>{});return response;}return (await cache.match(path))??response;}
