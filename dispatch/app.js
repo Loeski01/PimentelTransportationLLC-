@@ -7,7 +7,8 @@ const {createLoginRouter}=require('./login');
 const {createDispatchRouter}=require('./router');
 const {createArrivalSmsSender}=require('./arrival-sms');
 const adminAlerts=require('./admin-alerts');
-const sendArrivalSms=process.env.DISPATCH_ARRIVAL_SMS_ENABLED==='true'?createArrivalSmsSender({apiKey:process.env.BREVO_API_KEY,sender:process.env.BREVO_SMS_SENDER||'Pimentel'}):null;
+const passengerSmsTransport=createArrivalSmsSender({apiKey:process.env.BREVO_API_KEY,sender:process.env.DISPATCH_PASSENGER_SMS_SENDER});
+const sendArrivalSms=process.env.DISPATCH_ARRIVAL_SMS_ENABLED==='true'?passengerSmsTransport:null;
 const sendAcceptance=require('./booking-acceptance').createAcceptanceMailer({apiKey:process.env.BREVO_API_KEY,senderEmail:process.env.BREVO_SENDER_EMAIL,replyTo:process.env.BOOKING_NOTIFY_EMAIL});
 for(const k of ['DISPATCH_DATABASE_URL','DISPATCH_SESSION_SECRET']) if(!process.env[k]) throw Error('Missing '+k);
 if(!process.env.DISPATCH_ADMIN_PASSWORD_HASH && !process.env.DISPATCH_ADMIN_PASSWORD) throw Error('Missing admin password configuration');
@@ -94,11 +95,13 @@ async function startDispatch(){
  const alertsEnabled=process.env.DISPATCH_ADMIN_ALERTS_ENABLED==='true';
  const smsSmokeId=process.env.DISPATCH_ADMIN_SMS_SMOKE_ID;
  const smsSmoke=typeof smsSmokeId==='string'&&/^[a-z0-9][a-z0-9-]{7,48}$/.test(smsSmokeId);
+ const operationalTestId=process.env.DISPATCH_OPERATIONAL_SMS_TEST_ID;
+ const operationalTest=typeof operationalTestId==='string'&&/^[a-z0-9][a-z0-9-]{7,34}$/.test(operationalTestId);
  if(smsSmokeId&&!smsSmoke)console.error('Dispatch SMS self-test disabled: invalid identifier');
  try{
-  const cfg=adminAlerts.readAlertConfig(process.env,{smoke:smsSmoke});
+  const cfg=adminAlerts.readAlertConfig(process.env,{smoke:smsSmoke||operationalTest});
   if(cfg)alertsOptions={
-   db,transport:adminAlerts.makeTransport(cfg),
+   db,transport:adminAlerts.makeTransport(cfg),testPhone:cfg.recipient,
    oneWay:process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'||process.env.BOOKING_INTAKE_STAGING_ENABLED==='true',
    roundTrip:roundTripProduction||process.env.BOOKING_INTAKE_STAGING_ENABLED==='true'
   };
@@ -175,6 +178,7 @@ async function startDispatch(){
    console.info('Booking staging: additive schema checked');
   }
   if(process.env.BOOKING_SCHEMA_PRODUCTION_ENABLED==='true'||process.env.BOOKING_SCHEMA_STAGING_ENABLED==='true'){
+   await client.query('ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS arrival_sms_consent_phone TEXT');
    await client.query(`CREATE TABLE IF NOT EXISTS booking_inbox_archive (
      booking_type TEXT NOT NULL CHECK(booking_type IN ('one_way','round_trip')),
      reference TEXT NOT NULL,
@@ -221,6 +225,18 @@ async function startDispatch(){
    if(smsSmoke){
     try{console.info('Dispatch SMS self-test result:',await adminAlerts.runSmsSmoke({db,transport:alertsOptions.transport,id:smsSmokeId}));}
     catch(error){console.error('Dispatch SMS self-test unavailable:',error.code||error.name);}
+   }
+   if(operationalTest){
+    const phone=alertsOptions.testPhone;
+    for(const [name,smoke] of [
+     ['passenger',()=>passengerSmsTransport({phone,consentPhone:phone})],
+     ['driver',async()=>({status:await driverReminders.makeSender({...driverReminderConfig,testOnly:true})({phone,pickupAt:new Date(Date.now()+3600000)})})]
+    ]){
+     try{
+      const result=await adminAlerts.runSmsSmoke({db,transport:{smoke},id:operationalTestId+'-'+name});
+      console.info('Dispatch operational SMS test ('+name+'):',result);
+     }catch(error){console.error('Dispatch operational SMS test unavailable ('+name+'):',error.code||error.name);}
+    }
    }
    if(alertsEnabled){
     adminAlerts.startAdminAlerts(alertsOptions);

@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS pt_customer_bookings (
   customer_name text NOT NULL,
   customer_email text NOT NULL,
   customer_phone text NOT NULL,
+  arrival_sms_consent_phone text,
   passengers text,
   trip_type text NOT NULL CHECK (trip_type IN ('one_way','round_trip')),
   tier text NOT NULL,
@@ -70,5 +71,7 @@ BEGIN
       CHECK (source_vehicle IN ('vehicle-1', 'vehicle-2', 'ipad-backup'));
   END IF;
 END $$;
+
+ALTER TABLE pt_customer_bookings ADD COLUMN IF NOT EXISTS arrival_sms_consent_phone text;
 
 COMMIT;

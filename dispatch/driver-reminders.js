@@ -66,14 +66,14 @@ function config(env){
   return {enabled,enrollment,apiKey:env.BREVO_API_KEY,sender};
 }
 
-function makeSender({apiKey,sender,fetchImpl=globalThis.fetch}){
+function makeSender({apiKey,sender,fetchImpl=globalThis.fetch,testOnly=false}){
   if(!apiKey||!sender||normalizeUsPhone(sender)!==sender||typeof fetchImpl!=='function')
     throw new Error('Driver reminder sender not configured');
   return async ({phone,pickupAt})=>{
     const recipient=normalizeUsPhone(phone);
     const pickup=new Date(pickupAt);
     if(!recipient||!Number.isFinite(pickup.getTime()))throw new Error('Invalid driver reminder');
-    const content='Pimentel Transportation: You have a trip scheduled for '+bostonTime.format(pickup)+' (Boston time). Open Dispatch for details.';
+    const content=(testOnly?'TEST ONLY. ':'')+'Pimentel Transportation: You have a trip scheduled for '+bostonTime.format(pickup)+' (Boston time). Open Dispatch for details.';
     const response=await fetchImpl('https://api.brevo.com/v3/transactionalSMS/send',{
       method:'POST',signal:AbortSignal.timeout(7500),
       headers:{'api-key':apiKey,Accept:'application/json','Content-Type':'application/json'},

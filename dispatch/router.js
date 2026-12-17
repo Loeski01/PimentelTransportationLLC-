@@ -5,6 +5,7 @@
 const express = require('express');
 const { randomUUID } = require('node:crypto');
 const { bostonPickupTime } = require('./boston-pickup-time');
+const { normalizeUsPhone } = require('./arrival-sms');
 const { pickupWaitMinutesSql } = require('./no-show-policy');
 const { createAdminFarePreview, FareInputError, parseFareCents } = require('./admin-fare-preview');
 const editableTripStatuses = ['pending', 'approved', 'assigned', 'accepted'];
@@ -44,7 +45,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
   // Admin-only queue; fare data is deliberately never exposed in driver endpoints.
   router.get('/admin/trips',requireAdmin,async(req,res,next)=>{
     try {
-      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,fare_cents,fare_cents AS admin_total_cents,requested_vehicle_tier,driver_id,status,manual_service_type,manual_group,manual_duration_minutes,updated_at::text AS edit_version FROM dispatch_trips ORDER BY pickup_at DESC LIMIT 100");
+      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,fare_cents,fare_cents AS admin_total_cents,requested_vehicle_tier,driver_id,status,manual_service_type,manual_group,manual_duration_minutes,(arrival_sms_consented_at IS NOT NULL AND COALESCE(arrival_sms_consent_phone=passenger_phone,FALSE)) AS arrival_sms_opt_in,updated_at::text AS edit_version FROM dispatch_trips ORDER BY pickup_at DESC LIMIT 100");
       res.json(q.rows);
     } catch(e){next(e)}
   });
@@ -165,6 +166,8 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
     const fare=body.fareCents??null;
     if(fare!==null&&!parseFareCents(fare))return bad('Escribe una tarifa válida en dólares y centavos.');
     if(!['transfer','round_trip','hourly'].includes(serviceType))return bad('Elige un tipo de servicio válido.');
+    const smsOptIn=body.arrivalSmsOptIn;
+    if(smsOptIn!==undefined&&typeof smsOptIn!=='boolean'||smsOptIn===true&&!normalizeUsPhone(phone))return bad('Confirma el consentimiento solo para un número válido de Estados Unidos.');
     if(!validTripPhone(phone))return bad('Escribe el teléfono en formato internacional, por ejemplo +16175550123.');
     if(![passengerSurname,pickupAddress].every(validTripText))
       return bad('Completa el nombre del pasajero y la dirección de recogida.');
@@ -209,9 +212,9 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
       const trips=[];
       for(const [index,leg] of legs.entries()){
         const {rows:[trip]}=await client.query(`INSERT INTO dispatch_trips
-          (passenger_surname,pickup_address,destination_address,pickup_at,passenger_phone,manual_service_type,manual_group,manual_duration_minutes,fare_cents,status)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending') RETURNING id,status`,
-          [passengerSurname.trim(),leg.from,leg.to,leg.at,phone||null,leg.type,group,leg.minutes,index===0?fare:null]);
+          (passenger_surname,pickup_address,destination_address,pickup_at,passenger_phone,manual_service_type,manual_group,manual_duration_minutes,fare_cents,status,arrival_sms_consent_phone,arrival_sms_consented_at)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10,CASE WHEN $10::text IS NULL THEN NULL ELSE NOW() END) RETURNING id,status`,
+          [passengerSurname.trim(),leg.from,leg.to,leg.at,phone||null,leg.type,group,leg.minutes,index===0?fare:null,smsOptIn===true?normalizeUsPhone(phone):null]);
         await client.query('INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,$2,$3,$4)',
           [trip.id,'admin',String(req.session?.userId||'admin'),'created']);
         trips.push(trip);
@@ -223,12 +226,14 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
   });
   // Admin can cancel a trip that has not yet started; assigned drivers lose access immediately.
   router.patch('/admin/trips/:id', requireAdmin, async (req, res, next) => {
-    const { passengerSurname, passengerPhone, pickupAddress, destinationAddress, pickupLocal, version } = req.body || {};
+    const { passengerSurname, passengerPhone, pickupAddress, destinationAddress, pickupLocal, version, arrivalSmsOptIn } = req.body || {};
     const id = req.params.id;
     if (!/^[1-9]\d{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n ||
         typeof version !== 'string' || !version || version.length > 64 ||
         ![passengerSurname, pickupAddress, destinationAddress].every(validTripText) ||
-        typeof passengerPhone !== 'string' || !validTripPhone(passengerPhone.trim())) {
+        typeof passengerPhone !== 'string' || !validTripPhone(passengerPhone.trim()) ||
+        (arrivalSmsOptIn!==undefined&&typeof arrivalSmsOptIn!=='boolean') ||
+        (arrivalSmsOptIn===true&&!normalizeUsPhone(passengerPhone))) {
       return res.status(400).json({error:'Invalid trip fields'});
     }
 
@@ -248,11 +253,13 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
       const q = await updateAndAudit(
         `UPDATE dispatch_trips
          SET passenger_surname=$1, passenger_phone=$2, pickup_address=$3,
-             destination_address=$4, pickup_at=COALESCE($5::timestamptz, pickup_at), updated_at=NOW()
+             destination_address=$4, pickup_at=COALESCE($5::timestamptz, pickup_at), updated_at=NOW(),
+             arrival_sms_consent_phone=CASE WHEN $9::boolean IS TRUE THEN $2 WHEN $9 IS FALSE OR passenger_phone IS DISTINCT FROM $2 THEN NULL ELSE arrival_sms_consent_phone END,
+             arrival_sms_consented_at=CASE WHEN $9::boolean IS TRUE THEN CASE WHEN arrival_sms_consent_phone=$2 THEN COALESCE(arrival_sms_consented_at,NOW()) ELSE NOW() END WHEN $9 IS FALSE OR passenger_phone IS DISTINCT FROM $2 THEN NULL ELSE arrival_sms_consented_at END
          WHERE id=$6 AND status=ANY($7::text[]) AND arrived_at IS NULL AND updated_at::text=$8
          RETURNING id`,
         [passengerSurname.trim(), passengerPhone.trim() || null, pickupAddress.trim(),
-         destinationAddress.trim(), pickupAt, id, editableTripStatuses, version],
+         destinationAddress.trim(), pickupAt, id, editableTripStatuses, version, arrivalSmsOptIn??null],
         'admin', req.session?.userId || 'admin', 'edited',
         pickupAt ? async client => {
           // Both edits lock the pair in the same order; validate against the current sibling.
@@ -379,12 +386,14 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
       let q, smsClaimed=false;
       try {
         await client.query('BEGIN');
-        q=await client.query("UPDATE dispatch_trips SET arrived_at=NOW(),updated_at=NOW() WHERE id=$1 AND driver_id=$2 AND status='accepted' AND on_my_way_at IS NOT NULL AND arrived_at IS NULL AND EXISTS (SELECT 1 FROM dispatch_drivers WHERE id=$2 AND active=TRUE) RETURNING id,arrived_at,passenger_phone,pickup_address",[req.params.id,req.driver.id]);
+        q=await client.query("UPDATE dispatch_trips SET arrived_at=NOW(),updated_at=NOW() WHERE id=$1 AND driver_id=$2 AND status='accepted' AND on_my_way_at IS NOT NULL AND arrived_at IS NULL AND EXISTS (SELECT 1 FROM dispatch_drivers WHERE id=$2 AND active=TRUE) RETURNING id,arrived_at,passenger_phone,arrival_sms_consent_phone,arrival_sms_consented_at",[req.params.id,req.driver.id]);
         if(q.rowCount){
           await client.query('INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,$2,$3,$4)',[q.rows[0].id,'driver',String(req.driver.id),'arrived_at_pickup']);
           await client.query("INSERT INTO dispatch_admin_notifications(trip_id,driver_id,event_type) VALUES($1,$2,'arrived_at_pickup')",[q.rows[0].id,req.driver.id]);
           // Reserve the one-time SMS attempt atomically with arrival, preventing a lost attempt after commit.
-          if(typeof sendArrivalSms==='function'){const smsClaim=await client.query("INSERT INTO dispatch_arrival_sms(trip_id,status) VALUES($1,'sending') ON CONFLICT(trip_id) DO NOTHING RETURNING trip_id",[q.rows[0].id]);smsClaimed=smsClaim.rowCount===1;}
+          const {passenger_phone:phone,arrival_sms_consent_phone:consentPhone,arrival_sms_consented_at:consentAt}=q.rows[0];
+          const recipient=normalizeUsPhone(phone);
+          if(typeof sendArrivalSms==='function'&&consentAt&&recipient&&recipient===normalizeUsPhone(consentPhone)){const smsClaim=await client.query("INSERT INTO dispatch_arrival_sms(trip_id,status) VALUES($1,'sending') ON CONFLICT(trip_id) DO NOTHING RETURNING trip_id",[q.rows[0].id]);smsClaimed=smsClaim.rowCount===1;}
         }
         await client.query('COMMIT');
       }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
@@ -396,7 +405,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
         try{
           // Claim already committed with arrival; do not retry an uncertain send.
           try{
-            const sent=await sendArrivalSms({phone:trip.passenger_phone,pickupAddress:trip.pickup_address});
+            const sent=await sendArrivalSms({phone:trip.passenger_phone,consentPhone:trip.arrival_sms_consent_phone});
             await db.query("UPDATE dispatch_arrival_sms SET status='accepted',message_id=$2,updated_at=NOW() WHERE trip_id=$1",[trip.id,sent.messageId]);
           }catch(error){
             await db.query("UPDATE dispatch_arrival_sms SET status='failed',updated_at=NOW() WHERE trip_id=$1",[trip.id]);

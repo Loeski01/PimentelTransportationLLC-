@@ -25,6 +25,9 @@ ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS manual_service_type TEXT CHE
 ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS manual_group UUID;
 ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS requested_vehicle_tier TEXT CHECK (requested_vehicle_tier IN ('luxury','comfort','cadillac','sedan'));
 ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS manual_duration_minutes SMALLINT CHECK (manual_duration_minutes BETWEEN 30 AND 1440);
+-- Explicit arrival SMS consent is bound to the passenger's current phone.
+ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS arrival_sms_consent_phone TEXT;
+ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS arrival_sms_consented_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS dispatch_trips_driver_idx ON dispatch_trips(driver_id,pickup_at);
 CREATE TABLE IF NOT EXISTS dispatch_trip_audit (
  id BIGSERIAL PRIMARY KEY,

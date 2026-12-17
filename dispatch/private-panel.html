@@ -131,6 +131,7 @@
   </select></label>
   <label>Nombre o apellido del pasajero<input id="surname" maxlength="250" required></label>
   <label>Teléfono del pasajero (internacional, ejemplo +16175550123)<input id="passengerPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="off"></label>
+  <label><input id="manualArrivalSmsOptIn" type="checkbox" style="width:auto"> El pasajero aceptó recibir por SMS el aviso de llegada a este número.</label>
   <label>Dirección de recogida<input id="pickup" maxlength="250" required></label>
   <label><span id="manualDestinationLabel">Dirección de destino</span><input id="destination" maxlength="250" required></label>
   <label>Fecha y hora de recogida (Boston)<input id="pickupAt" type="datetime-local" required></label>
@@ -171,6 +172,7 @@
     <h2 id="tripEditorTitle">Editar viaje</h2>
     <label>Apellido del pasajero<input name="passengerSurname" maxlength="250" required></label>
     <label>Teléfono del pasajero<input name="passengerPhone" type="tel" maxlength="16" pattern="[+][1-9][0-9]{7,14}" placeholder="+16175550123"></label>
+    <label><input name="arrivalSmsOptIn" type="checkbox" style="width:auto"> El pasajero aceptó recibir por SMS el aviso de llegada a este número.</label>
     <label>Dirección de recogida<input name="pickupAddress" maxlength="250" required></label>
     <label>Destino<input name="destinationAddress" maxlength="250" required></label>
     <label>Fecha y hora de recogida (Boston)<input name="pickupLocal" type="datetime-local" required></label>
@@ -255,13 +257,14 @@ function enteredFareCents(){
   return cents;
 }
 manualServiceType.onchange=renderCreateTripFields;
+el('passengerPhone').addEventListener('input',()=>{el('manualArrivalSmsOptIn').checked=false;});
 renderCreateTripFields();
 el('createTripForm').onsubmit=async event=>{
   event.preventDefault();
   if(el('create').disabled)return;
   const input=id=>el(id).value.trim();
   const serviceType=manualServiceType.value;
-  const body={serviceType,passengerSurname:input('surname'),passengerPhone:input('passengerPhone'),
+  const body={serviceType,passengerSurname:input('surname'),passengerPhone:input('passengerPhone'),arrivalSmsOptIn:el('manualArrivalSmsOptIn').checked,
     pickupAddress:input('pickup'),destinationAddress:input('destination'),pickupLocal:input('pickupAt')};
   if(serviceType==='round_trip')Object.assign(body,{
     returnLocal:input('manualReturnAt'),returnPickupAddress:input('manualReturnPickup'),returnDestinationAddress:input('manualReturnDestination')
@@ -652,6 +655,7 @@ function openTripEditor(trip) {
   })) {
     tripEditForm.elements.namedItem(key).value = value ?? '';
   }
+  tripEditForm.elements.namedItem('arrivalSmsOptIn').checked = trip.arrival_sms_opt_in === true;
   el('tripEditorTitle').textContent = 'Editar viaje #' + trip.id;
   tripEditorError.textContent = '';
   saveTripEdit.disabled = false;
@@ -661,6 +665,7 @@ closeTripEditor.onclick = () => tripEditor.close();
 tripEditor.addEventListener('cancel', event => {
   if (closeTripEditor.disabled) event.preventDefault();
 });
+tripEditForm.addEventListener('input',event=>{if(event.target.name==='passengerPhone')tripEditForm.elements.namedItem('arrivalSmsOptIn').checked=false;});
 tripEditForm.onsubmit = async event => {
   event.preventDefault();
   saveTripEdit.disabled = true;
@@ -668,6 +673,7 @@ tripEditForm.onsubmit = async event => {
   tripEditorError.textContent = '';
   const {id, version, pickupLocal} = tripEdit;
   const fields = Object.fromEntries(new FormData(tripEditForm));
+  fields.arrivalSmsOptIn=tripEditForm.elements.namedItem('arrivalSmsOptIn').checked;
   if (fields.pickupLocal === pickupLocal) delete fields.pickupLocal;
   try {
     await api('/dispatch/admin/trips/' + encodeURIComponent(id), 'PATCH', {...fields, version});
