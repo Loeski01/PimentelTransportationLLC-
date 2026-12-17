@@ -12,7 +12,7 @@ test('main panel applies partner mode and restores branded VIP without dropping 
  const db=new PGlite();
  await db.exec(`CREATE TABLE passenger_screens(vehicle_id text primary key,mode text,tips boolean,partner_tips boolean);
  CREATE TABLE passenger_vip_settings(vehicle_id text primary key,settings jsonb,previous jsonb,revision integer);
- INSERT INTO passenger_screens VALUES ('vehicle-1','pimentel',true,true),('vehicle-2','pimentel',false,true);`);
+ INSERT INTO passenger_screens VALUES ('vehicle-1','pimentel',true,true),('vehicle-2','pimentel',false,true),('ipad-backup','pimentel',true,true);`);
  await db.query('INSERT INTO passenger_vip_settings VALUES ($1,$2,NULL,1)',['vehicle-1',{...defaults,mode:'pimentel',idleSeconds:731}]);
  const app=express();
  app.use(express.json());
@@ -24,8 +24,8 @@ test('main panel applies partner mode and restores branded VIP without dropping 
  t.after(async()=>{server.close();await db.close()});
  const base='http://127.0.0.1:'+server.address().port;
  const read=id=>fetch(base+'/passenger/'+id+'/vip/state').then(r=>r.json());
- const save=async (mode,tips)=>{
-   const r=await fetch(base+'/admin/screens/vehicle-1',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({mode,tips})});
+ const save=async (mode,tips,id='vehicle-1')=>{
+   const r=await fetch(base+'/admin/screens/'+id,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({mode,tips})});
    assert.equal(r.status,200);
  };
  const independent=await read('vehicle-2');
@@ -49,4 +49,19 @@ test('main panel applies partner mode and restores branded VIP without dropping 
  await db.query("DELETE FROM passenger_vip_settings WHERE vehicle_id='vehicle-1'");
  await save('partner',true);
  assert.equal((await read('vehicle-1')).mode,'partner');
+ const ids=['vehicle-1','vehicle-2','ipad-backup'];
+ const labels=new Set();
+ for(const id of ids){
+   const path='/passenger/'+id+'/vip/';
+   const manifest=await fetch(base+path+'manifest.webmanifest').then(r=>r.json());
+   for(const field of ['id','start_url','scope']) assert.equal(manifest[field],path);
+   labels.add(manifest.short_name);
+   const others=await Promise.all(ids.filter(x=>x!==id).map(async x=>[x,await read(x)]));
+   const before=await read(id), next=before.mode==='partner'?'pimentel':'partner';
+   await save(next,false,id);
+   assert.equal((await read(id)).mode,next);
+   assert.equal((await read(id)).flags.tips,false);
+   for(const [other,expected] of others) assert.deepEqual(await read(other),expected);
+ }
+ assert.equal(labels.size,3);
 });

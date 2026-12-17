@@ -139,7 +139,8 @@ function createVipRouter({db,requireAdmin}) {
   });
   r.get(start+'/manifest.webmanifest',(req,res)=>{
     const base='/passenger/'+req.params.vehicle+'/vip/';
-    res.type('application/manifest+json').json({id:base,start_url:base,scope:base,name:'Pimentel VIP Entertainment',short_name:'VIP Entertainment',display:'standalone',orientation:'landscape',theme_color:'#11100e',background_color:'#11100e',icons:[192,512].map(n=>({src:'/passenger-assets/passenger-green-'+n+'.png',sizes:n+'x'+n,type:'image/png'}))});
+    const label={'vehicle-1':'Suburban 1 VIP','vehicle-2':'Vehículo 2 VIP','ipad-backup':'iPad Respaldo VIP'}[req.params.vehicle];
+    res.type('application/manifest+json').json({id:base,start_url:base,scope:base,name:label,short_name:label,display:'standalone',orientation:'landscape',theme_color:'#11100e',background_color:'#11100e',icons:[192,512].map(n=>({src:'/passenger-assets/passenger-green-'+n+'.png',sizes:n+'x'+n,type:'image/png'}))});
   });
   const staticFiles=new Set(['app.mjs','locale.mjs','games.mjs','games.css','tour.mjs','boston-carousel.mjs','vip.css','driver-contact-qr.png','sw.js','media/latin.mp3','media/jazz.mp3','media/instrumental.mp3','media/pop.mp3','media/relax.mp3','media/logan-film.mp4','media/suburban-film-hd.mp4','media/suburban-cesar-clip.mp4','media/suburban-cesar-poster.webp','media/new-england-film.mp4']);
   for(const file of staticFiles) {

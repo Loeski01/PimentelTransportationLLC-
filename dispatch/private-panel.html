@@ -729,9 +729,9 @@ async function loadScreens() {
    tips.style.width = 'auto';
    const tipsLabel = node('label', 'Mostrar propinas ');
    tipsLabel.append(tips);
-   const screenPath = '/passenger/' + encodeURIComponent(screen.id) + '/';
-   const link = node('a', 'Ver pantalla');
-   link.href = screenPath + 'preview';
+   const screenPath = '/passenger/' + encodeURIComponent(screen.id) + '/vip/';
+   const link = node('a', 'Ver pantalla VIP');
+   link.href = screenPath;
    link.style.color = '#edc652';
    const copy = button('Copiar enlace de instalación', async () => {
     const url = new URL(screenPath, location.origin).href;
@@ -747,7 +747,7 @@ async function loadScreens() {
     try {
      const updated = await api('/admin/screens/' + encodeURIComponent(screen.id), 'PUT', {mode:mode.value,tips:tips.checked});
      tipsByMode[updated.mode] = updated.tips;
-     screenStatus.textContent = 'Guardado para ' + screen.label + '. La pantalla lo aplicará al conectarse.';
+     screenStatus.textContent = 'Guardado solo para ' + screen.label + '. Si usas un acceso anterior, abre su enlace VIP.';
     } catch {
      screenStatus.textContent = 'No se pudo verificar el cambio. Actualiza para consultar el estado.';
     } finally {
