@@ -199,7 +199,7 @@ function createPassengerRouter({ db, requireAdmin }) {
   };
   router.get('/passenger-assets/:file', (req, res) => {
     const { file } = req.params;
-    if (['passenger-green-180.png', 'passenger-green-192.png', 'passenger-green-512.png'].includes(file)) {
+    if (/^passenger-(?:green|blue)-(?:180|192|512)\.png$/.test(file)) {
       return res.sendFile(path.join(__dirname, 'icons', file));
     }
     if (['pimentel-welcome-cover.jpg', 'suburban1-vip-home.jpg', 'suburban1-vip-final-cover.jpg'].includes(file)) return res.sendFile(path.join(__dirname, 'slides', file));
