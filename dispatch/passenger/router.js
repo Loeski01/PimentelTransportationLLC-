@@ -208,7 +208,7 @@ function createPassengerRouter({ db, requireAdmin }) {
     }
     if (/^vip-fleet-(?:suburban|escalade|mercedes|highlander)\.webp$/.test(file)) return res.sendFile(path.join(__dirname, 'slides', file));
     if (/^suburban1-vip-boston-(?:0[12]\.jpg|(?:0[3-9]|1[0-7])\.webp)$/.test(file)) return res.sendFile(path.join(__dirname, 'slides', file));
-    if (['vip-boston-public-market.webp', 'vip-union-oyster-house.webp', 'vip-neptune-oyster.webp'].includes(file) || slides.has(file)) return res.sendFile(path.join(__dirname, 'slides', file));
+    if (['vip-boston-public-market.webp', 'vip-union-oyster-house.webp', 'vip-neptune-oyster.webp', 'vip-backup-boston-sunset.webp'].includes(file) || slides.has(file)) return res.sendFile(path.join(__dirname, 'slides', file));
     if (!Object.hasOwn(assets, file)) return res.sendStatus(404);
     res.sendFile(path.join(__dirname, '../../assets', assets[file]));
   });
