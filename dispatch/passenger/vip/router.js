@@ -3,8 +3,10 @@ const express = require('express');
 const QRCode = require('qrcode');
 const { rateLimit } = require('express-rate-limit');
 const path = require('node:path');
+const { readFileSync } = require('node:fs');
 const { vehicleLabel } = require('../../../booking/vehicle-source');
 const defaults = require('./config.json');
+const backupHtml=readFileSync(path.join(__dirname,'index.html'),'utf8').replace('/passenger-assets/passenger-green-180.png','/passenger-assets/passenger-blue-180.png');
 const commercial = new Set(['suburban.webp','suburban1-meet-cesar.webp','suburban1-escalade-exterior.webp','suburban1-logan-cesar.webp','suburban1-fleet-detail.webp','suburban1-executive-cesar.webp','suburban1-hourly-cesar.webp','suburban1-fleet-night.webp','suburban1-comfort-ride.webp','pimentel-hotel-ad.webp','pimentel-waterfront-ad.webp']);
 const scenic = new Set(['seaport.webp','logan.webp','new-hampshire.webp','rhode-island.webp','faneuil-hall.webp','skyline.webp','back-bay.webp','suburban1-fenway-park.webp','suburban1-td-garden.webp','old-state-house.webp','uss-constitution.webp']);
 const vehicles={'vehicle-1':'Pantalla 1 · Suburban propia','vehicle-2':'Pantalla 2 · Otra compañía','ipad-backup':'iPad de respaldo'};
@@ -112,6 +114,7 @@ function createVipRouter({db,requireAdmin}) {
     const youtubeFrame=req.params.vehicle==='vehicle-1'?"; frame-src https://www.youtube-nocookie.com":"";
     // The embedded player requires an origin referrer, not the screen path or query.
     headers(res,screenPolicy+"'none'"+youtubeFrame,youtubeFrame?"strict-origin-when-cross-origin":undefined);
+    if(req.params.vehicle==='ipad-backup')return res.type('html').send(backupHtml);
     res.sendFile(path.join(__dirname,'index.html'));
   });
   r.get(start+'/state',async(req,res,next)=>{
@@ -139,8 +142,9 @@ function createVipRouter({db,requireAdmin}) {
   });
   r.get(start+'/manifest.webmanifest',(req,res)=>{
     const base='/passenger/'+req.params.vehicle+'/vip/';
+    const iconColor=req.params.vehicle==='ipad-backup'?'blue':'green';
     const label={'vehicle-1':'Suburban 1 VIP','vehicle-2':'Vehículo 2 VIP','ipad-backup':'iPad Respaldo VIP'}[req.params.vehicle];
-    res.type('application/manifest+json').json({id:base,start_url:base,scope:base,name:label,short_name:label,display:'standalone',orientation:'landscape',theme_color:'#11100e',background_color:'#11100e',icons:[192,512].map(n=>({src:'/passenger-assets/passenger-green-'+n+'.png',sizes:n+'x'+n,type:'image/png'}))});
+    res.type('application/manifest+json').json({id:base,start_url:base,scope:base,name:label,short_name:label,display:'standalone',orientation:'landscape',theme_color:'#11100e',background_color:'#11100e',icons:[192,512].map(n=>({src:'/passenger-assets/passenger-'+iconColor+'-'+n+'.png',sizes:n+'x'+n,type:'image/png'}))});
   });
   const staticFiles=new Set(['app.mjs','locale.mjs','games.mjs','games.css','tour.mjs','boston-carousel.mjs','vip.css','driver-contact-qr.png','sw.js','media/latin.mp3','media/jazz.mp3','media/instrumental.mp3','media/pop.mp3','media/relax.mp3','media/logan-film.mp4','media/suburban-film-hd.mp4','media/suburban-cesar-clip.mp4','media/suburban-cesar-poster.webp','media/new-england-film.mp4']);
   for(const file of staticFiles) {
