@@ -166,7 +166,7 @@ function showWidePhoto(file){
     homeView();armSlide();main.querySelector('.boston-controls button[data-step="'+offset+'"]')?.focus({preventScroll:true});
   };
   const prev=button(t('Previous','Anterior'),()=>move(-1),controls);prev.dataset.step='-1';
-  el('span',(block+1)+' / 2 · '+(slide+1)+' / '+carousel().length,controls);
+  if(partnerBoston())el('span',(block+1)+' / 2 · '+(slide+1)+' / '+carousel().length,controls);
   const ahead=button(t('Next','Siguiente'),()=>move(1),controls);ahead.dataset.step='1';
   const playback=button(paused?t('Play slideshow','Reproducir carrusel'):t('Pause slideshow','Pausar carrusel'),()=>{
     paused=!paused;armSlide();playback.textContent=paused?t('Play slideshow','Reproducir carrusel'):t('Pause slideshow','Pausar carrusel');
