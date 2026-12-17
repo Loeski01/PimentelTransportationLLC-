@@ -31,6 +31,7 @@ const shell=document.querySelector('#shell');
 const brandedSuburban=()=>id==='vehicle-1'&&c.mode==='pimentel';
 const partnerBoston=()=>['vehicle-1','vehicle-2'].includes(id)&&c.mode==='partner';
 const wideVip=()=>brandedSuburban()||partnerBoston();
+const bottomMenu=()=>id==='ipad-backup'||wideVip();
 let boston=null,block=0,paused=false,manual=false;
 if(id==='vehicle-1'||id==='vehicle-2')import('./boston-carousel.mjs').then(data=>{boston=data;}).catch(()=>{});
 const usesBoston=()=>Boolean(boston)&&(brandedSuburban()||partnerBoston());
@@ -87,7 +88,7 @@ function homeView(){
   const cover=brandedSuburban()?'suburban1-vip-final-cover.jpg':c.mode==='pimentel'?'suburban.webp':'seaport.webp';
   const current=inSlides?carousel()[slide]:cover;
   const townSlide=inSlides&&usesBoston();
-  shell.classList.toggle('suburban-vip-wide',wideVip());
+  shell.classList.toggle('suburban-vip-wide',bottomMenu());
   shell.classList.toggle('suburban-vip-slide',townSlide&&brandedSuburban());
   shell.classList.toggle('partner-vip-tour',townSlide&&partnerBoston());
   if(townSlide){showWidePhoto(current);return;}
@@ -214,7 +215,7 @@ function open(k){
   clearTimeout(cycleTimer);clearTimeout(idleTimer);
   if(player){player.pause();player.removeAttribute('src');player.load();player=null;}
   cleanup();cleanup=()=>{};gameActive=false;route=k;main.replaceChildren();main.className='';main.scrollTop=0;
-  shell.classList.remove('suburban-vip-slide','partner-vip-tour');shell.classList.toggle('suburban-vip-wide',wideVip());paintMenu();
+  shell.classList.remove('suburban-vip-slide','partner-vip-tour');shell.classList.toggle('suburban-vip-wide',bottomMenu());paintMenu();
   if(youtubeDock)labelYouTubeDock();
   ({
    home:showHome,
