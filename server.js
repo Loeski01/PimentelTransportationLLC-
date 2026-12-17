@@ -532,6 +532,7 @@ if (roundTripTest || roundTripProduction) {
     res.setHeader("Cache-Control", "no-store");
     const body = req.body || {};
     const { name, phone, email, passengers, expectedFareCents, sourceVehicle, payment = "coordinate" } = body;
+    const arrivalSmsConsentVersion = body.arrivalSmsConsentVersion === "arrival-sms-en-v1" ? body.arrivalSmsConsentVersion : undefined;
     if(!["later","coordinate"].includes(payment)) return res.status(400).json({error:"Invalid payment preference."});
     const {tipPercent=0,tipCents=0}=body;
     if(![0,10,15,20].includes(tipPercent)||!Number.isSafeInteger(tipCents)||tipCents<0||tipCents>100000||(tipPercent&&tipCents))return res.status(400).json({error:"Invalid gratuity."});
@@ -562,7 +563,7 @@ if (roundTripTest || roundTripProduction) {
       const reference = "PT-" + require("node:crypto").randomBytes(8).toString("hex").toUpperCase();
       const { from, to, date, time, returnDate, returnTime, tier } = quote;
       const booking = { reference, name, phone, email, passengers, from, to, date, time,
-        returnDate, returnTime, tier, payment, fareCents: totalFare, extrasCents: quote.extrasCents, tipCents: tipPercent ? Math.round(totalFare*tipPercent/100) : tipCents, ...(seats.note ? {seatLegs: {outbound:seats.outbound, inbound:seats.inbound}} : {}), ...(sourceLabel ? {sourceVehicle} : {}) };
+        returnDate, returnTime, tier, payment, fareCents: totalFare, extrasCents: quote.extrasCents, tipCents: tipPercent ? Math.round(totalFare*tipPercent/100) : tipCents, ...(seats.note ? {seatLegs: {outbound:seats.outbound, inbound:seats.inbound}} : {}), ...(sourceLabel ? {sourceVehicle} : {}), ...(arrivalSmsConsentVersion ? {arrivalSmsConsentVersion} : {}) };
       let stored;
       if (roundTripForward) {
         stored = await roundTripForward(booking);
@@ -771,7 +772,7 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
   const forward=createProductionDispatchSender({enabled:true,endpoint:process.env.BOOKING_DISPATCH_URL,
     promotedProductionHost:process.env.BOOKING_DISPATCH_PROMOTED_HOST,secret:process.env.BOOKING_SERVICE_SECRET});
   const ack=await forward({reference,name,phone,email,from,to:destination,date,time,passengers,
-    payment,tier,fareCents:pricing.fareCents,tipCents:pricing.tipCents,details:metadata,...(sourceLabel ? {sourceVehicle:b.sourceVehicle} : {})});
+    payment,tier,fareCents:pricing.fareCents,tipCents:pricing.tipCents,details:metadata,...(sourceLabel ? {sourceVehicle:b.sourceVehicle} : {}),...(b.arrivalSmsConsentVersion==="arrival-sms-en-v1"?{arrivalSmsConsentVersion:b.arrivalSmsConsentVersion}:{})});
   if(!ack||ack.stored!==true||ack.reference!==reference)throw Error("Dispatch acknowledgement invalid");
  }catch(e){console.error("Hourly dispatch intake failed:",e.message);
    return res.status(503).json({error:"Hourly dispatch receipt not verified. Contact the company before retrying."});}
@@ -826,7 +827,7 @@ async function preparePaidBooking(body){
   throw new QuoteError(400,"BOOKING_INVALID","Check the trip and payment details. / Revisa los datos del viaje y el pago.");
  const seats=bookingChildSeats(body,service,tier,passengers);
  await paidBookingForwarder(service).verifyReady();
- const booking={name,email,phone,from,to,date,time,passengers,tier,details,...(sourceVehicle?{sourceVehicle}:{})};
+ const booking={name,email,phone,from,to,date,time,passengers,tier,details,...(sourceVehicle?{sourceVehicle}:{}),...(body.arrivalSmsConsentVersion==="arrival-sms-en-v1"?{arrivalSmsConsentVersion:body.arrivalSmsConsentVersion}:{})};
  let fareCents;
  if(service==="round_trip"){
   const fare=await calculateRoundTrip({...body,from,to,date,time,tier});
@@ -928,7 +929,7 @@ app.post("/api/booking-request", async (req, res) => {
       });
       const ack = await forward({
         reference, name, phone, email, from, to, date, time, passengers,
-        payment, tier, fareCents: fare.amount, tipCents: tip, quotePending, ...(sourceLabel ? {sourceVehicle:body.sourceVehicle} : {}), details: quotePending ? details + "\nTarifa pendiente de cotización. Preferencia de propina: " + tipPercent + "% / " + tipCents + " cents" : details
+        payment, tier, fareCents: fare.amount, tipCents: tip, quotePending, ...(sourceLabel ? {sourceVehicle:body.sourceVehicle} : {}), ...(body.arrivalSmsConsentVersion==="arrival-sms-en-v1"?{arrivalSmsConsentVersion:body.arrivalSmsConsentVersion}:{}), details: quotePending ? details + "\nTarifa pendiente de cotización. Preferencia de propina: " + tipPercent + "% / " + tipCents + " cents" : details
       });
       if (!ack || ack.stored !== true || ack.reference !== reference)
         throw new Error("Dispatch intake acknowledgement invalid");

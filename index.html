@@ -399,6 +399,10 @@ document.documentElement.lang = siteLanguage;
 <p id="hourlyTotal" aria-live="polite" hidden></p></div>
 <label for="nombre"><span data-es="Nombre completo *">Full name *</span></label><input id="nombre" required maxlength="100" autocomplete="name">
 <label for="telefono"><span data-es="Phone / Teléfono *">Phone *</span></label><input id="telefono" type="tel" required maxlength="40" autocomplete="tel">
+<label class="arrival-sms-opt-in" for="arrivalSmsOptIn" style="display:flex;align-items:flex-start;gap:.55rem">
+ <input id="arrivalSmsOptIn" type="checkbox" style="width:auto;flex:none">
+ <span data-es="Acepto recibir de Pimentel Transportation LLC un SMS en inglés cuando mi chofer llegue al punto de recogida, por cada trayecto reservado. Es opcional y pueden aplicar tarifas de mensajes.">I agree to receive one Pimentel Transportation LLC text in English when my driver arrives for each booked pickup. Optional; message and data rates may apply.</span>
+</label>
 <label for="email"><span data-es="Email / Correo electrónico *">Email *</span></label><input id="email" type="email" required maxlength="254" autocomplete="email" placeholder="customer@example.com" data-es-placeholder="cliente@example.com">
 <div id="standardSchedule"><div id="pickupSchedule"><label for="fecha"><span data-es="Pickup date / Fecha *">Pickup date *</span></label><input id="fecha" type="date" required>
 <label for="hora"><span data-es="Pickup time / Hora *">Pickup time *</span></label><input id="hora" type="time" required>
@@ -504,6 +508,12 @@ document.documentElement.lang = siteLanguage;
 'use strict';
 const stripePreflight=document.documentElement?.dataset?.stripePreflight==='true';
 const API=stripePreflight?location.origin:'https://pimenteltransportationllc.onrender.com';
+const arrivalOptIn=document.getElementById('arrivalSmsOptIn');
+document.getElementById('telefono').addEventListener('input',()=>{arrivalOptIn.checked=false;});
+function arrivalSmsConsentPayload(){
+ return arrivalOptIn.checked?{arrivalSmsConsentVersion:'arrival-sms-en-v1'}:{};
+}
+
 // A new web build must not advertise this category against an older booking server.
 let hourlyPolicyReady=false, sedanHourlyAvailable=false;
 const vehicleOptionsRequest=fetch(API+'/api/vehicle-options',{signal:AbortSignal.timeout(45000)})
@@ -631,10 +641,10 @@ async function openBookingCheckout(service,pricing){
  const button=el('submitBooking'),status=el('bookingStatus'),form=el('unifiedForm');
  const value=id=>el(id).value.trim();
  const fields={};
- for(const field of form.elements)if(field.id&&['INPUT','SELECT','TEXTAREA'].includes(field.tagName))fields[field.id]=field.value;
+ for(const field of form.elements)if(field.id&&field.id!=='arrivalSmsOptIn'&&['INPUT','SELECT','TEXTAREA'].includes(field.tagName))fields[field.id]=field.value;
  const booking={service,name:value('nombre'),email:value('email'),phone:value('telefono'),
   from:value('origen'),to:value('destino'),date:value('fecha'),time:value('hora'),
-  passengers:value('pasajeros'),details:value('detalles'),tier:selectedTier(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...pricing};
+  passengers:value('pasajeros'),details:value('detalles'),tier:selectedTier(),...arrivalSmsConsentPayload(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...pricing};
  button.disabled=true;status.textContent=siteText("Opening Stripe…","Abriendo Stripe…");
  try{
   const fingerprint=JSON.stringify(booking);
@@ -779,7 +789,7 @@ async function sendRoundTripRequest(){
  try{
   const response=await fetch(API+'/api/round-trip-request',{method:'POST',headers:{'Content-Type':'application/json'},
    signal:AbortSignal.timeout(65000),body:JSON.stringify({from:current.from,to:current.to,tier:current.tier,...current.timing,
-   name:v('nombre'),email:v('email'),phone:v('telefono'),passengers:v('pasajeros'),expectedFareCents:current.amount+childSeatFeeCents(),payment,sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tip})});
+   name:v('nombre'),email:v('email'),phone:v('telefono'),passengers:v('pasajeros'),expectedFareCents:current.amount+childSeatFeeCents(),payment,...arrivalSmsConsentPayload(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tip})});
   const data=await response.json();
   if(response.status===409&&data.code==='FARE_CHANGED'){
    quote=null;el('quoteResult').hidden=true;el('calcular').click();
@@ -1209,7 +1219,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),65000);
     let response,data;
     try{
-      response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:val('nombre'),email:val('email'),phone:val('telefono'),from:quote.from,to:quote.to,date:val('fecha'),time:val('hora'),passengers:val('pasajeros'),details:val('detalles'),payment,tier:selectedTier(),expectedFareCents:fare,sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tip})});
+      response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:val('nombre'),email:val('email'),phone:val('telefono'),from:quote.from,to:quote.to,date:val('fecha'),time:val('hora'),passengers:val('pasajeros'),details:val('detalles'),payment,tier:selectedTier(),expectedFareCents:fare,...arrivalSmsConsentPayload(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tip})});
       data=await response.json();
     }finally{clearTimeout(timer);}
     if(!response.ok||data.dispatchStored!==true||!data.reference)throw new Error(data.error||siteText("Unable to verify the booking in dispatch.", "No se pudo verificar la reserva en despacho."));
@@ -1351,7 +1361,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
     method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
     body:JSON.stringify({name:v('nombre'),email:v('email'),phone:v('telefono'),
      from:v('origen'),itinerary:v('destino'),date:v('fecha'),time:v('hora'),
-     passengers:v('pasajeros'),details:v('detalles'),tier:selectedTier(),hours:hoursValue,expectedFareCents,payment,sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tip})
+     passengers:v('pasajeros'),details:v('detalles'),tier:selectedTier(),hours:hoursValue,expectedFareCents,payment,...arrivalSmsConsentPayload(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tip})
    });
    const data=await response.json();
    if(response.status===409&&data.code==='FARE_CHANGED'){
@@ -1429,7 +1439,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
   el('bookingStatus').textContent=siteText("Sending quote request", "Enviando solicitud con tarifa pendiente...");
   const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),65000);
   try{
-   const response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:v('nombre'),email:v('email'),phone:v('telefono'),from:v('origen'),to:v('destino'),date:v('fecha'),time:v('hora'),passengers:v('pasajeros'),details:v('detalles'),payment:'coordinate',tier:selectedTier(),quotePending:true,sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tipData()})});
+   const response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:v('nombre'),email:v('email'),phone:v('telefono'),from:v('origen'),to:v('destino'),date:v('fecha'),time:v('hora'),passengers:v('pasajeros'),details:v('detalles'),payment:'coordinate',tier:selectedTier(),quotePending:true,...arrivalSmsConsentPayload(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tipData()})});
    const data=await response.json();
    if(!response.ok||data.received!==true)throw Error(data.error||siteText("Unable to save the request.", "No se pudo guardar la solicitud"));
    if(!data.reference)throw Error('Unverified receipt');
