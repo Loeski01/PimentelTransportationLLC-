@@ -199,3 +199,14 @@ a.fleet-vehicle{border:1px solid var(--line);border-radius:12px;background:#211a
 .driver-contact-dialog::backdrop{background:rgba(0,0,0,.74)}
 .driver-contact-dialog h2,.driver-contact-dialog p{margin:.2em 0 .5em}
 #dock .driver-contact-dialog img{display:block;inline-size:min(260px,55vw,46vh);block-size:auto;margin:.4rem auto;border-radius:4px;background:#fff}
+
+/* Keep the harbor and sky in view while leaving room for the welcome. */
+.backup-vip-welcome{padding:clamp(.9rem,3.8vw,3rem)}
+.backup-vip-welcome img{height:145%;object-position:center top}
+.backup-vip-welcome::after{background:linear-gradient(90deg,#080e1ca3,transparent 74%),linear-gradient(0deg,#080c16f2,#10162254 42%,transparent 75%)}
+.backup-vip-welcome h1{text-shadow:0 2px 16px #000;margin:.34rem 0;font-size:clamp(1.8rem,5.2vw,4.4rem)}
+.backup-vip-welcome .eyebrow{color:#ffe298}
+.backup-vip-welcome .hint{color:#fff4dc;font-weight:550}
+
+#dock .driver-contact-soft{background:#e9ce89;border-color:#e9ce89}
+#dock .driver-contact-soft:is(:hover,:focus-visible){background:#f2dfa8;border-color:#f2dfa8}

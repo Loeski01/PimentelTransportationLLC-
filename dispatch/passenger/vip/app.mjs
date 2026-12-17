@@ -31,7 +31,9 @@ const shell=document.querySelector('#shell');
 const brandedSuburban=()=>id==='vehicle-1'&&c.mode==='pimentel';
 const partnerBoston=()=>['vehicle-1','vehicle-2'].includes(id)&&c.mode==='partner';
 const wideVip=()=>brandedSuburban()||partnerBoston();
-const bottomMenu=()=>id==='ipad-backup'||wideVip();
+const isBackup=id==='ipad-backup';
+const bottomMenu=()=>isBackup||wideVip();
+const hasDriverContact=()=>isBackup||wideVip();
 let boston=null,block=0,paused=false,manual=false;
 if(id==='vehicle-1'||id==='vehicle-2')import('./boston-carousel.mjs').then(data=>{boston=data;}).catch(()=>{});
 const usesBoston=()=>Boolean(boston)&&(brandedSuburban()||partnerBoston());
@@ -86,7 +88,7 @@ function homeView(){
   main.replaceChildren();main.className='home';
   const inSlides=slide>=0;
   const cover=brandedSuburban()?'suburban1-vip-final-cover.jpg':c.mode==='pimentel'?'suburban.webp':'seaport.webp';
-  const current=inSlides?carousel()[slide]:cover;
+  const current=inSlides?carousel()[slide]:isBackup?'vip-backup-boston-sunset.webp':cover;
   const townSlide=inSlides&&usesBoston();
   shell.classList.toggle('suburban-vip-wide',bottomMenu());
   shell.classList.toggle('suburban-vip-slide',townSlide&&brandedSuburban());
@@ -107,6 +109,7 @@ function homeView(){
     el('small','Boston, Massachusetts',frame,'home-location');
     return;
   }
+  if(!inSlides&&isBackup)frame.classList.add('backup-vip-welcome');
   if(current)photo(asset(lang==='es'?spanishFilms.get(current)??current:current),'',frame);
   if(!inSlides){
     el('span',c.mode==='pimentel'?'Pimentel VIP Entertainment':t('VIP Passenger Lounge','Sala VIP de pasajeros'),frame,'eyebrow');
@@ -187,10 +190,10 @@ function paintMenu(){
     const b=k==='booking'?bookingLink('',menu):button('',()=>open(k),menu);el('span',labels[k][0],b,'icon').setAttribute('aria-hidden','true');el('span',label(k),b);
     b.setAttribute('aria-label',label(k));if(route===k)b.setAttribute('aria-current','page');
   }
-  if(wideVip()||c.qr.reviews||(c.qr.booking&&visible('booking')))el('span',t('Thank you for riding with us','Gracias por viajar con nosotros'),dock,'dock-copy');
+  if(hasDriverContact()||c.qr.reviews||(c.qr.booking&&visible('booking')))el('span',t('Thank you for riding with us','Gracias por viajar con nosotros'),dock,'dock-copy');
   if(c.qr.booking&&visible('booking'))qrDock(t('Book a ride','Reservar'),qrSrc('booking'),'booking');
   if(c.qr.reviews)qrDock(t('Google reviews','Reseñas de Google'),qrSrc('reviews'),'reviews');
-  if(wideVip())paintDriverContact();
+  if(hasDriverContact())paintDriverContact();
 }
 function qrDock(txt,src,k){
   const b=k==='booking'?bookingLink('',dock):button('',()=>open(k),dock);
@@ -206,6 +209,7 @@ function paintDriverContact(){
   const close=button(t('Close','Cerrar'),()=>dialog.close(),dialog);
   close.autofocus=true;
   const trigger=button('',()=>{if(!dialog.open)dialog.showModal();},dock,'qr-control driver-contact-control');
+  if(isBackup)trigger.classList.add('driver-contact-soft');
   trigger.setAttribute('aria-haspopup','dialog');
   photo(driverContactQr,'',trigger);
   el('span',label,trigger);
