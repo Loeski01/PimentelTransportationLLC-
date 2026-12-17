@@ -157,7 +157,7 @@
   <button id="create" type="submit">Crear viaje pendiente</button>
   <p id="createTripStatus" role="status" aria-live="polite"></p>
 </form>
-<h2>Nuevo conductor</h2><label>Nombre<input id="newDriverName" maxlength="100"></label><label>PIN (4 números)<input id="newDriverPin" type="password" inputmode="numeric" maxlength="4"></label><button id="addDriver">Registrar conductor</button><div id="driversList"></div><h2>Notificaciones de conductores</h2><div id="adminNotifications" aria-live="polite"></div><details id="archivedAdminNotifications"><summary>Ver avisos archivados</summary><p><small>Historial guardado en este dispositivo y navegador.</small></p><div id="archivedAdminNotificationsList"></div></details><h2>Viajes</h2><button id="refreshAdmin">Actualizar</button><button id="deleteCompleted">Limpiar pantalla</button><button id="showHistory">Ver historial oculto</button><div id="history" hidden></div><div id="trips"></div></section><section id="driver" hidden><h2>Mis viajes asignados</h2><button id="refreshDriver">Actualizar</button><div id="myTrips"></div></section><section id="session" hidden><button id="logout">Cerrar sesión</button></section><p id="msg" role="status"></p><dialog id="driverNameEditor" aria-labelledby="driverNameTitle">
+<h2>Nuevo conductor</h2><label>Nombre<input id="newDriverName" maxlength="100"></label><label>PIN (4 números)<input id="newDriverPin" type="password" inputmode="numeric" maxlength="4"></label><button id="addDriver">Registrar conductor</button><div id="driversList"></div><details id="driverReminderAdmin" hidden><summary>Recordatorios SMS para conductores</summary><div id="driverReminderRows"></div></details><h2>Notificaciones de conductores</h2><div id="adminNotifications" aria-live="polite"></div><details id="archivedAdminNotifications"><summary>Ver avisos archivados</summary><p><small>Historial guardado en este dispositivo y navegador.</small></p><div id="archivedAdminNotificationsList"></div></details><h2>Viajes</h2><button id="refreshAdmin">Actualizar</button><button id="deleteCompleted">Limpiar pantalla</button><button id="showHistory">Ver historial oculto</button><div id="history" hidden></div><div id="trips"></div></section><section id="driver" hidden><h2>Mis viajes asignados</h2><button id="refreshDriver">Actualizar</button><section id="driverSmsReminderSelf" hidden><h3>Recordatorios SMS de tus viajes</h3><button id="driverSmsReminderRevoke" type="button">Desactivar mis recordatorios SMS</button></section><div id="myTrips"></div></section><section id="session" hidden><button id="logout">Cerrar sesión</button></section><p id="msg" role="status"></p><dialog id="driverNameEditor" aria-labelledby="driverNameTitle">
   <form id="driverNameForm">
     <h2 id="driverNameTitle">Editar nombre del conductor</h2>
     <label>Nombre<input id="driverNameInput" maxlength="100" required autofocus></label>
@@ -189,7 +189,7 @@
   </form>
 </dialog>
 <script>
-const el=id=>document.getElementById(id),msg=s=>el('msg').textContent=s;const api=async(path,method='GET',data)=>{const r=await fetch(path,{method,headers:{'Content-Type':'application/json'},credentials:'same-origin',body:data?JSON.stringify(data):undefined});if(!r.ok)throw Error('Solicitud fallida ('+r.status+')');return r.status===204?null:r.json()};const estadoViaje={pending:'Pendiente',approved:'Aprobado',assigned:'Asignado',accepted:'Aceptado',rejected:'Rechazado',started:'Viaje iniciado',completed:'Finalizado',cancelled:'Cancelado',no_show:'NO-SHOW registrado'};const textoEstado=s=>estadoViaje[s]||s;const safe=s=>String(s??'');const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=safe(text);return e};const button=(label,fn)=>{const b=node('button',label);b.onclick=fn;return b};const act=async(fn)=>{try{msg('');await fn()}catch(e){msg(e.message)}};el('role').onchange=()=>{const d=el('role').value==='driver';el('driverField').hidden=!d;el('pinField').hidden=!d;el('passwordField').hidden=d};el('loginBtn').onclick=()=>act(async()=>{const role=el('role').value;await api('/auth/login','POST',role==='admin'?{role,password:el('password').value}:{role,driverId:Number(el('driverId').value),pin:el('pin').value});el('password').value='';el('pin').value='';el('login').hidden=true;el('session').hidden=false;el(role).hidden=false;await(role==='admin'?loadAdmin():loadDriver())});const hiddenTripKey='pimentel-admin-hidden-completed-v1';const getHiddenTrips=()=>{try{return new Set(JSON.parse(localStorage.getItem(hiddenTripKey)||'[]').map(String))}catch{return new Set()}};const saveHiddenTrips=ids=>localStorage.setItem(hiddenTripKey,JSON.stringify([...ids]));const isCompleted=t=>t.status==='completed';el('showHistory').onclick=()=>{el('history').hidden=!el('history').hidden;el('showHistory').textContent=el('history').hidden?'Ver historial oculto':'Ocultar historial';};el('logout').onclick=()=>act(async()=>{await api('/auth/logout','POST');location.reload()});el('addDriver').onclick=()=>act(async()=>{await api('/dispatch/admin/drivers','POST',{displayName:el('newDriverName').value,pin:el('newDriverPin').value});el('newDriverName').value='';el('newDriverPin').value='';msg('Conductor registrado');await loadAdmin()});
+const el=id=>document.getElementById(id),msg=s=>el('msg').textContent=s;const api=async(path,method='GET',data)=>{const r=await fetch(path,{method,headers:{'Content-Type':'application/json'},credentials:'same-origin',body:data?JSON.stringify(data):undefined});if(!r.ok)throw Error('Solicitud fallida ('+r.status+')');return r.status===204?null:r.json()};const estadoViaje={pending:'Pendiente',approved:'Aprobado',assigned:'Asignado',accepted:'Aceptado',rejected:'Rechazado',started:'Viaje iniciado',completed:'Finalizado',cancelled:'Cancelado',no_show:'NO-SHOW registrado'};const textoEstado=s=>estadoViaje[s]||s;const safe=s=>String(s??'');const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=safe(text);return e};const button=(label,fn)=>{const b=node('button',label);b.onclick=fn;return b};const act=async(fn)=>{try{msg('');await fn()}catch(e){msg(e.message)}};el('role').onchange=()=>{const d=el('role').value==='driver';el('driverField').hidden=!d;el('pinField').hidden=!d;el('passwordField').hidden=d};el('loginBtn').onclick=()=>act(async()=>{const role=el('role').value;await api('/auth/login','POST',role==='admin'?{role,password:el('password').value}:{role,driverId:Number(el('driverId').value),pin:el('pin').value});el('password').value='';el('pin').value='';el('login').hidden=true;el('session').hidden=false;el(role).hidden=false;if(role==='driver')void loadDriverReminderSelf();await(role==='admin'?loadAdmin():loadDriver())});const hiddenTripKey='pimentel-admin-hidden-completed-v1';const getHiddenTrips=()=>{try{return new Set(JSON.parse(localStorage.getItem(hiddenTripKey)||'[]').map(String))}catch{return new Set()}};const saveHiddenTrips=ids=>localStorage.setItem(hiddenTripKey,JSON.stringify([...ids]));const isCompleted=t=>t.status==='completed';el('showHistory').onclick=()=>{el('history').hidden=!el('history').hidden;el('showHistory').textContent=el('history').hidden?'Ver historial oculto':'Ocultar historial';};el('logout').onclick=()=>act(async()=>{await api('/auth/logout','POST');location.reload()});el('addDriver').onclick=()=>act(async()=>{await api('/dispatch/admin/drivers','POST',{displayName:el('newDriverName').value,pin:el('newDriverPin').value});el('newDriverName').value='';el('newDriverPin').value='';msg('Conductor registrado');await loadAdmin()});
 const manualServiceType=el('manualServiceType');
 const createTripStatus=el('createTripStatus');
 function renderCreateTripFields(){
@@ -431,7 +431,56 @@ el('deleteCompleted').onclick=()=>act(async()=>{
   }finally{clear.disabled=false;}
 });
 setInterval(()=>{if(document.visibilityState==='visible'&&el('login').hidden&&!el('admin').hidden)refreshAdminInbox().catch(()=>{});},15000);
-async function loadAdmin(){loadPromotion();if(!el('passengerScreens').childElementCount)loadScreens();else loadPassengerRatings();const [trips,drivers]=await Promise.all([api('/dispatch/admin/trips'),api('/dispatch/admin/drivers')]);
+async function loadDriverReminderAdmin(){
+  const panel=el('driverReminderAdmin'), rows=el('driverReminderRows');
+  try{
+    const drivers=await api('/dispatch/admin/driver-reminders');
+    if(!Array.isArray(drivers))return;
+    rows.replaceChildren();
+    for(const driver of drivers){
+      const field=node('section','');
+      field.append(node('h3',driver.display_name));
+      const phone=node('input','');
+      phone.type='tel';
+      phone.autocomplete='off';
+      phone.maxLength=30;
+      phone.value=driver.phone||'';
+      const phoneLabel=node('label','Número de EE. UU. del conductor');
+      phoneLabel.append(phone);
+      const consent=node('input','');
+      consent.type='checkbox';
+      const consentLabel=node('label','Confirmo que este conductor aceptó recibir recordatorios de viaje por SMS en este número.');
+      consentLabel.prepend(consent);
+      const save=button('Guardar número y permiso',()=>act(async()=>{
+        if(!consent.checked)return msg('Confirma el consentimiento expreso del conductor.');
+        await api('/dispatch/admin/driver-reminders/'+driver.id,'PUT',{phone:phone.value,consentConfirmed:true});
+        await loadDriverReminderAdmin();
+        msg('Permiso de recordatorios guardado.');
+      }));
+      field.append(node('p',driver.phone?'Permiso registrado':'Sin permiso'),phoneLabel,consentLabel,save);
+      if(driver.phone)field.append(button('Desactivar SMS',()=>act(async()=>{
+        await api('/dispatch/admin/driver-reminders/'+driver.id,'DELETE');
+        await loadDriverReminderAdmin();
+        msg('Recordatorios desactivados.');
+      })));
+      if(!driver.active){phone.disabled=consent.disabled=save.disabled=true;}
+      rows.append(field);
+    }
+    panel.hidden=false;
+  }catch{panel.hidden=true;rows.replaceChildren();}
+}
+async function loadDriverReminderSelf(){
+  const panel=el('driverSmsReminderSelf');
+  try{panel.hidden=(await api('/dispatch/driver/reminders')).enabled!==true;}
+  catch{panel.hidden=true;}
+}
+el('driverSmsReminderRevoke').onclick=()=>act(async()=>{
+  if(!confirm('¿Desactivar tus recordatorios SMS de recogida?'))return;
+  await api('/dispatch/driver/reminders','DELETE');
+  el('driverSmsReminderSelf').hidden=true;
+  msg('Recordatorios SMS desactivados.');
+});
+async function loadAdmin(){void loadDriverReminderAdmin();loadPromotion();if(!el('passengerScreens').childElementCount)loadScreens();else loadPassengerRatings();const [trips,drivers]=await Promise.all([api('/dispatch/admin/trips'),api('/dispatch/admin/drivers')]);
 adminTripsSnapshot=trips;
 await refreshAdminInbox().catch(()=>{if(!el('adminNotifications').childElementCount)el('adminNotifications').append(node('p','Avisos temporalmente no disponibles.'));});
 manualTripGroups.clear();for(const t of trips){if(t.manual_group){if(!manualTripGroups.has(t.manual_group))manualTripGroups.set(t.manual_group,[]);manualTripGroups.get(t.manual_group).push(t);}}
@@ -506,7 +555,7 @@ const target=encodeURIComponent(goingToDestination?t.destination_address:t.picku
 });box.append(sign);if(t.status==='accepted'&&!t.on_my_way_at)box.append(button('En camino',()=>act(async()=>{await api('/dispatch/driver/trips/'+t.id+'/on-my-way','POST');msg('Salida registrada; administrador notificado');await loadDriver()})));if(t.status==='accepted'&&t.on_my_way_at&&!t.arrived_at)box.append(button('Llegué al punto de recogida',()=>act(async()=>{if(!confirm('¿Confirmas que estás en el punto de recogida? Comenzará la espera'+(waitMinutes?' de '+waitMinutes+' minutos':'')+'.'))return;await api('/dispatch/driver/trips/'+t.id+'/arrive','POST');await loadDriver()})));if(t.status==='accepted'&&t.arrived_at&&deadline!==null){const countdown=node('div','');countdown.setAttribute('role','timer');countdown.setAttribute('aria-live','polite');countdown.style.cssText='display:block!important;visibility:visible!important;background:#151515;border:2px solid #edc652;border-radius:12px;padding:18px;margin:14px 0;color:#edc652;font-size:22px;font-weight:800;text-align:center';let wasWaiting=false;const updateCountdown=()=>{if(!countdown.isConnected){clearInterval(interval);return}const remaining=remainingWait();if(remaining)wasWaiting=true;const minutes=Math.floor(remaining/60),seconds=remaining%60;countdown.textContent=remaining?'Espera NO-SHOW: '+String(minutes).padStart(2,'0')+':'+String(seconds).padStart(2,'0')+' restantes.':'Ya se cumplieron los '+waitMinutes+' minutos de espera. Pulsa Actualizar para revisar.';if(!remaining){clearInterval(interval);if(wasWaiting)loadDriver().catch(e=>msg(e.message))}};box.append(countdown);const interval=setInterval(updateCountdown,1000);setTimeout(updateCountdown,0);}const transitions={assigned:['accepted','rejected'],accepted:(t.on_my_way_at&&t.arrived_at?['started','no_show']:[]),started:['completed']};for(const s of transitions[t.status]||[]){if(s==='no_show'&&(!t.arrived_at||remainingWait()!==0))continue;box.append(button(({accepted:'Aceptar viaje',rejected:'Rechazar viaje',started:'Iniciar viaje',completed:'Finalizar viaje',no_show:'NO-SHOW · pasajero ausente'})[s],()=>act(async()=>{if(s==='no_show'&&!confirm('¿Confirmas que llegaste al punto de recogida y el pasajero no se presentó? Esta acción quedará registrada y se notificará en el panel del administrador al actualizarlo.'))return;if(['rejected','completed'].includes(s)&&!confirm(s==='rejected'?'¿Rechazar este viaje?':'¿Confirmar que finalizó el viaje?'))return;await api('/dispatch/driver/trips/'+t.id+'/status','POST',{status:s,confirmAtPickup:s==='no_show'});await loadDriver()})))}tripList.append(box);
   }
 }
-async function restoreSession(){try{const session=await api('/auth/session');if(!session.authenticated||!['admin','driver'].includes(session.role))return;el('role').value=session.role;el('role').onchange();el('login').hidden=true;el('session').hidden=false;el(session.role).hidden=false;await(session.role==='admin'?loadAdmin():loadDriver())}catch(e){if(!/\(401\)/.test(e.message))msg('No se pudo recuperar la sesión: '+e.message)}}
+async function restoreSession(){try{const session=await api('/auth/session');if(!session.authenticated||!['admin','driver'].includes(session.role))return;el('role').value=session.role;el('role').onchange();el('login').hidden=true;el('session').hidden=false;el(session.role).hidden=false;if(session.role==='driver')void loadDriverReminderSelf();await(session.role==='admin'?loadAdmin():loadDriver())}catch(e){if(!/\(401\)/.test(e.message))msg('No se pudo recuperar la sesión: '+e.message)}}
 function appendTripHistory(box, trip, drivers) {
   const details = node('details', '');
   const history = node('div', '');
@@ -811,5 +860,5 @@ setInterval(async () => {
   try { await loadDriver(true); } catch { /* keep the last successful view while offline */ }
   finally { driverPollPending = false; }
 }, 10000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||!el('login').hidden)return;act(el('admin').hidden?loadDriver:loadAdmin)});window.addEventListener('online',()=>{if(el('login').hidden)act(el('admin').hidden?loadDriver:loadAdmin)});restoreSession();el('refreshAdmin').onclick=()=>act(loadAdmin);el('refreshDriver').onclick=()=>act(loadDriver);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||!el('login').hidden)return;act(el('admin').hidden?loadDriver:loadAdmin)});window.addEventListener('online',()=>{if(el('login').hidden)act(el('admin').hidden?loadDriver:loadAdmin)});restoreSession();el('refreshAdmin').onclick=()=>act(loadAdmin);el('refreshDriver').onclick=()=>act(async()=>{void loadDriverReminderSelf();await loadDriver()});
 </script></body></html>
