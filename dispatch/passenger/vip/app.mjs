@@ -7,6 +7,7 @@ const id=segments[2], preview=segments.includes('preview'), base='/passenger/'+i
 const web='https://loeski01.github.io/PimentelTransportationLLC-/';
 const bookingUrl=web+'?vehicle='+id+'#reserva';
 const youtube='https://www.youtube.com/';
+const driverContactQr='./driver-contact-qr.png';
 const labels={
 home:['⌂','Home','Inicio'],music:['♫','Music','Música'],videos:['▸','Videos','Videos'],
 games:['♟','Games','Juegos'],explore:['◇','Explore Boston','Explora Boston'],services:['◈','Our Services','Servicios'],
@@ -185,13 +186,28 @@ function paintMenu(){
     const b=k==='booking'?bookingLink('',menu):button('',()=>open(k),menu);el('span',labels[k][0],b,'icon').setAttribute('aria-hidden','true');el('span',label(k),b);
     b.setAttribute('aria-label',label(k));if(route===k)b.setAttribute('aria-current','page');
   }
-  if(c.qr.reviews||(c.qr.booking&&visible('booking')))el('span',t('Thank you for riding with us','Gracias por viajar con nosotros'),dock,'dock-copy');
+  if(wideVip()||c.qr.reviews||(c.qr.booking&&visible('booking')))el('span',t('Thank you for riding with us','Gracias por viajar con nosotros'),dock,'dock-copy');
   if(c.qr.booking&&visible('booking'))qrDock(t('Book a ride','Reservar'),qrSrc('booking'),'booking');
   if(c.qr.reviews)qrDock(t('Google reviews','Reseñas de Google'),qrSrc('reviews'),'reviews');
+  if(wideVip())paintDriverContact();
 }
 function qrDock(txt,src,k){
   const b=k==='booking'?bookingLink('',dock):button('',()=>open(k),dock);
   b.className='qr-control';photo(src,'',b);el('span',txt,b);
+}
+function paintDriverContact(){
+  const label=t('Driver Information','Información del conductor');
+  const dialog=el('dialog','',dock,'driver-contact-dialog');
+  el('h2',label,dialog).id='driver-contact-title';
+  dialog.setAttribute('aria-labelledby','driver-contact-title');
+  photo(driverContactQr,label,dialog);
+  el('p',t('Scan with your phone','Escanea con tu teléfono'),dialog);
+  const close=button(t('Close','Cerrar'),()=>dialog.close(),dialog);
+  close.autofocus=true;
+  const trigger=button('',()=>{if(!dialog.open)dialog.showModal();},dock,'qr-control driver-contact-control');
+  trigger.setAttribute('aria-haspopup','dialog');
+  photo(driverContactQr,'',trigger);
+  el('span',label,trigger);
 }
 function open(k){
   if(!visible(k))k='home';

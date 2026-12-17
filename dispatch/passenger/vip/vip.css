@@ -191,3 +191,11 @@ a.fleet-vehicle{border:1px solid var(--line);border-radius:12px;background:#211a
 @media (orientation:landscape){
   .suburban-vip-wide .suburban-vip-cover:not(.partner-vip-cover) img{height:100%}
 }
+
+/* Match the public contact card's gold with contrasting text. */
+#dock .driver-contact-control{background:#ffc107;color:#15181c;border-color:#ffc107}
+#dock .driver-contact-control:is(:hover,:focus-visible){background:#ffda63;border-color:#ffda63}
+.driver-contact-dialog{max-inline-size:calc(100% - 2rem);max-block-size:calc(100% - 2rem);box-sizing:border-box;padding:clamp(.6rem,2vh,1.2rem);border:1px solid #ffc107;border-radius:16px;background:#15181c;color:#fff;text-align:center}
+.driver-contact-dialog::backdrop{background:rgba(0,0,0,.74)}
+.driver-contact-dialog h2,.driver-contact-dialog p{margin:.2em 0 .5em}
+#dock .driver-contact-dialog img{display:block;inline-size:min(260px,55vw,46vh);block-size:auto;margin:.4rem auto;border-radius:4px;background:#fff}
