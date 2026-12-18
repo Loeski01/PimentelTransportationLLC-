@@ -3,6 +3,7 @@
 // Admin authentication is intentionally NOT implemented here: routes must be
 // mounted only after verified admin session middleware is installed.
 const express = require('express');
+const {operationalDetails}=require('../booking/driver-operational-details');
 const { randomUUID } = require('node:crypto');
 const { bostonPickupTime } = require('./boston-pickup-time');
 const { normalizeUsPhone } = require('./arrival-sms');
@@ -45,7 +46,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
   // Admin-only queue; fare data is deliberately never exposed in driver endpoints.
   router.get('/admin/trips',requireAdmin,async(req,res,next)=>{
     try {
-      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,fare_cents,fare_cents AS admin_total_cents,requested_vehicle_tier,driver_id,status,manual_service_type,manual_group,manual_duration_minutes,(arrival_sms_consented_at IS NOT NULL AND COALESCE(arrival_sms_consent_phone=passenger_phone,FALSE)) AS arrival_sms_opt_in,updated_at::text AS edit_version FROM dispatch_trips ORDER BY pickup_at DESC LIMIT 100");
+      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,fare_cents,fare_cents AS admin_total_cents,requested_vehicle_tier,driver_id,status,manual_service_type,manual_group,manual_duration_minutes,driver_operational_details,(arrival_sms_consented_at IS NOT NULL AND COALESCE(arrival_sms_consent_phone=passenger_phone,FALSE)) AS arrival_sms_opt_in,updated_at::text AS edit_version FROM dispatch_trips ORDER BY pickup_at DESC LIMIT 100");
       res.json(q.rows);
     } catch(e){next(e)}
   });
@@ -163,6 +164,11 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
     const serviceType=body.serviceType??'transfer';
     const phone=typeof passengerPhone==='string'?passengerPhone.trim():'';
     const bad=message=>res.status(400).json({error:message});
+    let notes,returnNotes;
+    try{
+      notes=operationalDetails(body.driverDetails);
+      returnNotes=operationalDetails(body.returnDriverDetails);
+    }catch{return bad('Revisa el número de vuelo y las sillas de cada trayecto.');}
     const fare=body.fareCents??null;
     if(fare!==null&&!parseFareCents(fare))return bad('Escribe una tarifa válida en dólares y centavos.');
     if(!['transfer','round_trip','hourly'].includes(serviceType))return bad('Elige un tipo de servicio válido.');
@@ -212,9 +218,9 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
       const trips=[];
       for(const [index,leg] of legs.entries()){
         const {rows:[trip]}=await client.query(`INSERT INTO dispatch_trips
-          (passenger_surname,pickup_address,destination_address,pickup_at,passenger_phone,manual_service_type,manual_group,manual_duration_minutes,fare_cents,status,arrival_sms_consent_phone,arrival_sms_consented_at)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10,CASE WHEN $10::text IS NULL THEN NULL ELSE NOW() END) RETURNING id,status`,
-          [passengerSurname.trim(),leg.from,leg.to,leg.at,phone||null,leg.type,group,leg.minutes,index===0?fare:null,smsOptIn===true?normalizeUsPhone(phone):null]);
+          (passenger_surname,pickup_address,destination_address,pickup_at,passenger_phone,manual_service_type,manual_group,manual_duration_minutes,fare_cents,status,arrival_sms_consent_phone,arrival_sms_consented_at,driver_operational_details)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10,CASE WHEN $10::text IS NULL THEN NULL ELSE NOW() END,$11::jsonb) RETURNING id,status`,
+          [passengerSurname.trim(),leg.from,leg.to,leg.at,phone||null,leg.type,group,leg.minutes,index===0?fare:null,smsOptIn===true?normalizeUsPhone(phone):null,JSON.stringify(index===0?notes:returnNotes)]);
         await client.query('INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,$2,$3,$4)',
           [trip.id,'admin',String(req.session?.userId||'admin'),'created']);
         trips.push(trip);
@@ -226,7 +232,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
   });
   // Admin can cancel a trip that has not yet started; assigned drivers lose access immediately.
   router.patch('/admin/trips/:id', requireAdmin, async (req, res, next) => {
-    const { passengerSurname, passengerPhone, pickupAddress, destinationAddress, pickupLocal, version, arrivalSmsOptIn } = req.body || {};
+    const { passengerSurname, passengerPhone, pickupAddress, destinationAddress, pickupLocal, version, arrivalSmsOptIn, driverDetails } = req.body || {};
     const id = req.params.id;
     if (!/^[1-9]\d{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n ||
         typeof version !== 'string' || !version || version.length > 64 ||
@@ -237,6 +243,8 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
       return res.status(400).json({error:'Invalid trip fields'});
     }
 
+    let notes;
+    try{notes=operationalDetails(driverDetails);}catch{return res.status(400).json({error:'Invalid driver operational details'});}
     let pickupAt = null;
     if (pickupLocal !== undefined) {
       const parts = typeof pickupLocal === 'string' && /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(pickupLocal);
@@ -255,11 +263,12 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
          SET passenger_surname=$1, passenger_phone=$2, pickup_address=$3,
              destination_address=$4, pickup_at=COALESCE($5::timestamptz, pickup_at), updated_at=NOW(),
              arrival_sms_consent_phone=CASE WHEN $9::boolean IS TRUE THEN $2 WHEN $9 IS FALSE OR passenger_phone IS DISTINCT FROM $2 THEN NULL ELSE arrival_sms_consent_phone END,
-             arrival_sms_consented_at=CASE WHEN $9::boolean IS TRUE THEN CASE WHEN arrival_sms_consent_phone=$2 THEN COALESCE(arrival_sms_consented_at,NOW()) ELSE NOW() END WHEN $9 IS FALSE OR passenger_phone IS DISTINCT FROM $2 THEN NULL ELSE arrival_sms_consented_at END
+             arrival_sms_consented_at=CASE WHEN $9::boolean IS TRUE THEN CASE WHEN arrival_sms_consent_phone=$2 THEN COALESCE(arrival_sms_consented_at,NOW()) ELSE NOW() END WHEN $9 IS FALSE OR passenger_phone IS DISTINCT FROM $2 THEN NULL ELSE arrival_sms_consented_at END,
+             driver_operational_details=CASE WHEN $10::boolean THEN $11::jsonb ELSE driver_operational_details END
          WHERE id=$6 AND status=ANY($7::text[]) AND arrived_at IS NULL AND updated_at::text=$8
          RETURNING id`,
         [passengerSurname.trim(), passengerPhone.trim() || null, pickupAddress.trim(),
-         destinationAddress.trim(), pickupAt, id, editableTripStatuses, version, arrivalSmsOptIn??null],
+         destinationAddress.trim(), pickupAt, id, editableTripStatuses, version, arrivalSmsOptIn??null, driverDetails!==undefined, JSON.stringify(notes)],
         'admin', req.session?.userId || 'admin', 'edited',
         pickupAt ? async client => {
           // Both edits lock the pair in the same order; validate against the current sibling.
@@ -353,12 +362,16 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
   });
   router.get('/driver/trips',requireDriver,async(req,res,next)=>{
     try {
-      const q=await db.query(`SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,status,manual_service_type,manual_duration_minutes,
+      const q=await db.query(`SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,status,manual_service_type,manual_duration_minutes,driver_operational_details,
         (${pickupWaitMinutesSql}) AS no_show_wait_minutes,
         CASE WHEN arrived_at IS NULL THEN NULL ELSE LEAST((${pickupWaitMinutesSql})*60000,
           GREATEST(0, CEIL(EXTRACT(EPOCH FROM (arrived_at+(${pickupWaitMinutesSql})*INTERVAL '1 minute'-NOW()))*1000)))::int END AS no_show_remaining_ms
         FROM dispatch_trips WHERE driver_id=$1 AND status IN ('assigned','accepted','started','no_show') AND EXISTS (SELECT 1 FROM dispatch_drivers WHERE id=$1 AND active=TRUE) ORDER BY pickup_at`,[req.driver.id]);
-      res.set('Cache-Control','no-store').json(q.rows); // Intentionally NEVER return fare or payment data.
+      res.set('Cache-Control','no-store').json(q.rows.map(({driver_operational_details,...trip})=>{
+        let driverDetails=null;
+        try{driverDetails=operationalDetails(driver_operational_details);}catch{}
+        return {...trip,driver_operational_details:driverDetails};
+      })); // Intentionally NEVER return fare or payment data.
     } catch(e){next(e)}
   });
   // Record departure for pickup exactly once; transaction includes the administrator inbox.

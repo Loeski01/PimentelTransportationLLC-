@@ -135,11 +135,13 @@
   <label>Dirección de recogida<input id="pickup" maxlength="250" required></label>
   <label><span id="manualDestinationLabel">Dirección de destino</span><input id="destination" maxlength="250" required></label>
   <label>Fecha y hora de recogida (Boston)<input id="pickupAt" type="datetime-local" required></label>
+  <div id="createDriverDetails"></div>
   <div id="manualReturnFields" hidden>
     <label>Fecha y hora de regreso (Boston)<input id="manualReturnAt" type="datetime-local" disabled></label>
     <small>Si dejas estas direcciones en blanco, el regreso usa las mismas direcciones en orden inverso.</small>
     <label>Recogida del regreso (opcional)<input id="manualReturnPickup" maxlength="250" disabled></label>
     <label>Destino del regreso (opcional)<input id="manualReturnDestination" maxlength="250" disabled></label>
+    <div id="returnDriverDetails"></div>
   </div>
   <label id="manualHoursField" hidden>Duración en horas (ejemplo: 2.5)<input id="manualHours" type="number" inputmode="decimal" min="0.5" max="24" step="0.25" disabled></label>
   <fieldset>
@@ -176,6 +178,7 @@
     <label>Dirección de recogida<input name="pickupAddress" maxlength="250" required></label>
     <label>Destino<input name="destinationAddress" maxlength="250" required></label>
     <label>Fecha y hora de recogida (Boston)<input name="pickupLocal" type="datetime-local" required></label>
+    <div id="editDriverDetails"></div>
     <p id="tripEditorError" role="alert"></p>
     <button id="saveTripEdit" type="submit">Guardar cambios</button>
     <button id="closeTripEditor" type="button">Cerrar</button>
@@ -256,6 +259,72 @@ function enteredFareCents(){
   if(cents>10000000)throw Error('La tarifa máxima es $100,000.00.');
   return cents;
 }
+const driverSeatTypes=[
+  ['Rear-facing','A contramarcha'],
+  ['Forward-facing harness','Hacia delante con arnés'],
+  ['Booster','Elevador (booster)'],
+  ['Not sure','Por confirmar']
+];
+function driverOpsEditor(container,title,initial){
+  const details=node('details','');
+  details.append(node('summary',title));
+  details.open=Boolean(initial?.flightNumber||initial?.childSeats?.length);
+  const flight=node('input','');
+  flight.value=initial?.flightNumber??'';
+  flight.placeholder='AA123';
+  flight.maxLength=14;
+  flight.autocomplete='off';
+  const flightLabel=node('label','Número de vuelo de recogida (opcional)');
+  flightLabel.append(flight);
+  const rows=node('div','');
+  const controls=[];
+  const add=button('Añadir silla infantil',()=>row());
+  add.type='button';
+  function row(existing){
+    if(controls.length>=5)return;
+    const group=node('div','');
+    const type=node('select','');
+    for(const [value,label] of driverSeatTypes){
+      const opt=node('option',label);opt.value=value;type.append(opt);
+    }
+    type.value=existing?.type??'Not sure';
+    const age=node('input','');age.value=existing?.age??'';age.placeholder='Ej. 4 años';age.maxLength=24;
+    const weight=node('input','');weight.value=existing?.weight??'';weight.placeholder='Ej. 32 lb';weight.maxLength=24;
+    const entry={type,age,weight};
+    const remove=button('Quitar silla',()=>{
+      controls.splice(controls.indexOf(entry),1);group.remove();add.disabled=false;
+    });
+    remove.type='button';
+    for(const [label,control] of [['Tipo de silla',type],['Edad',age],['Peso',weight]]){
+      const wrap=node('label',label);wrap.append(control);group.append(wrap);
+    }
+    group.append(remove);controls.push(entry);rows.append(group);add.disabled=controls.length>=5;
+  }
+  for(const seat of initial?.childSeats??[])row(seat);
+  details.append(flightLabel,rows,add,node('small','Solo el conductor asignado puede ver estos datos en el viaje.'));
+  container.replaceChildren(details);
+  return ()=>({flightNumber:flight.value.trim(),childSeats:controls.map(({type,age,weight})=>
+    ({type:type.value,age:age.value.trim(),weight:weight.value.trim()}))});
+}
+let createDriverDetails,returnDriverDetails,editDriverDetails;
+function resetDriverOpsFields(){
+  createDriverDetails=driverOpsEditor(el('createDriverDetails'),'Datos para el conductor (vuelo y sillas)',null);
+  returnDriverDetails=driverOpsEditor(el('returnDriverDetails'),'Datos para el conductor del regreso (vuelo y sillas)',null);
+}
+resetDriverOpsFields();
+function showDriverOps(box,notes){
+  if(!notes)return;
+  if(notes.flightNumber)box.append(node('p','Vuelo de recogida: '+notes.flightNumber));
+  if(notes.childSeats?.length){
+    box.append(node('p','Sillas infantiles solicitadas: '+notes.childSeats.length));
+    const list=node('ul','');
+    for(const seat of notes.childSeats){
+      const type=driverSeatTypes.find(([key])=>key===seat.type)?.[1]??'Por confirmar';
+      list.append(node('li',type+' · Edad: '+(seat.age??'Confirmar')+' · Peso: '+(seat.weight??'Confirmar')));
+    }
+    box.append(list);
+  }
+}
 manualServiceType.onchange=renderCreateTripFields;
 el('passengerPhone').addEventListener('input',()=>{el('manualArrivalSmsOptIn').checked=false;});
 renderCreateTripFields();
@@ -265,9 +334,9 @@ el('createTripForm').onsubmit=async event=>{
   const input=id=>el(id).value.trim();
   const serviceType=manualServiceType.value;
   const body={serviceType,passengerSurname:input('surname'),passengerPhone:input('passengerPhone'),arrivalSmsOptIn:el('manualArrivalSmsOptIn').checked,
-    pickupAddress:input('pickup'),destinationAddress:input('destination'),pickupLocal:input('pickupAt')};
+    pickupAddress:input('pickup'),destinationAddress:input('destination'),pickupLocal:input('pickupAt'),driverDetails:createDriverDetails()};
   if(serviceType==='round_trip')Object.assign(body,{
-    returnLocal:input('manualReturnAt'),returnPickupAddress:input('manualReturnPickup'),returnDestinationAddress:input('manualReturnDestination')
+    returnLocal:input('manualReturnAt'),returnPickupAddress:input('manualReturnPickup'),returnDestinationAddress:input('manualReturnDestination'),returnDriverDetails:returnDriverDetails()
   });
   if(serviceType==='hourly')body.durationMinutes=Number(input('manualHours'))*60;
   try{body.fareCents=enteredFareCents();}
@@ -282,6 +351,7 @@ el('createTripForm').onsubmit=async event=>{
       return;
     }
     el('createTripForm').reset();
+    resetDriverOpsFields();
     invalidateFare();
     renderCreateTripFields();
     createTripStatus.textContent=serviceType==='round_trip'?'Ida y regreso guardados. Ambos pendientes de aprobación.':'Viaje guardado, pendiente de aprobación.';
@@ -537,7 +607,7 @@ async function loadDriver(quiet = false) {
     const waitMinutes=[15,60].includes(t.no_show_wait_minutes)?t.no_show_wait_minutes:null;
     const deadline=Number.isInteger(t.no_show_remaining_ms)?performance.now()+t.no_show_remaining_ms:null;
     const remainingWait=()=>deadline===null?null:Math.max(0,Math.ceil((deadline-performance.now())/1000));
-    const box=node('section',t.passenger_surname+' — '+dispatchTripRoute(t)+' — '+textoEstado(t.status));if(manualTripLabel(t))box.append(node('p',manualTripLabel(t)));const pickupDate=new Date(t.pickup_at);const pickupLabel=Number.isFinite(pickupDate.getTime())?new Intl.DateTimeFormat('es-US',{timeZone:'America/New_York',weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true}).format(pickupDate):'Fecha y hora no disponibles; consultar al administrador';const pickupInfo=node('p','Pickup / Recogida: '+pickupLabel+' (hora de Boston)');pickupInfo.style.cssText='background:#171717;border:2px solid #edc652;border-radius:10px;padding:14px;color:#edc652;font-size:clamp(18px,4vw,24px);font-weight:800;line-height:1.4';box.append(pickupInfo);if(t.passenger_phone){const phone=t.passenger_phone;const contacts=node('div','Contactar al pasajero: ');const link=(label,url)=>{const a=document.createElement('a');a.textContent=label;a.href=url;a.rel='noopener noreferrer';a.style.cssText='display:inline-block;color:#edc652;margin:6px 14px 6px 0';contacts.append(a)};link('Llamar','tel:'+phone);link('SMS','sms:'+phone);link('WhatsApp','https://wa.me/'+phone.slice(1));box.append(contacts);}if(['assigned','accepted','started'].includes(t.status)&&!(t.status==='started'&&hourlyPickupOnly(t))){const navigation=document.createElement('div');const goingToDestination=t.status==='started';navigation.append(node('p',goingToDestination?'GPS · Ir al destino':'GPS · Ir a recogida'));
+    const box=node('section',t.passenger_surname+' — '+dispatchTripRoute(t)+' — '+textoEstado(t.status));if(manualTripLabel(t))box.append(node('p',manualTripLabel(t)));if(t.driver_operational_details)showDriverOps(box,t.driver_operational_details);const pickupDate=new Date(t.pickup_at);const pickupLabel=Number.isFinite(pickupDate.getTime())?new Intl.DateTimeFormat('es-US',{timeZone:'America/New_York',weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true}).format(pickupDate):'Fecha y hora no disponibles; consultar al administrador';const pickupInfo=node('p','Pickup / Recogida: '+pickupLabel+' (hora de Boston)');pickupInfo.style.cssText='background:#171717;border:2px solid #edc652;border-radius:10px;padding:14px;color:#edc652;font-size:clamp(18px,4vw,24px);font-weight:800;line-height:1.4';box.append(pickupInfo);if(t.passenger_phone){const phone=t.passenger_phone;const contacts=node('div','Contactar al pasajero: ');const link=(label,url)=>{const a=document.createElement('a');a.textContent=label;a.href=url;a.rel='noopener noreferrer';a.style.cssText='display:inline-block;color:#edc652;margin:6px 14px 6px 0';contacts.append(a)};link('Llamar','tel:'+phone);link('SMS','sms:'+phone);link('WhatsApp','https://wa.me/'+phone.slice(1));box.append(contacts);}if(['assigned','accepted','started'].includes(t.status)&&!(t.status==='started'&&hourlyPickupOnly(t))){const navigation=document.createElement('div');const goingToDestination=t.status==='started';navigation.append(node('p',goingToDestination?'GPS · Ir al destino':'GPS · Ir a recogida'));
 const mapLinks = document.createElement('div');
 mapLinks.className = 'driver-map-links';
 navigation.append(mapLinks);
@@ -656,6 +726,7 @@ function openTripEditor(trip) {
     tripEditForm.elements.namedItem(key).value = value ?? '';
   }
   tripEditForm.elements.namedItem('arrivalSmsOptIn').checked = trip.arrival_sms_opt_in === true;
+  editDriverDetails=driverOpsEditor(el('editDriverDetails'),'Datos para el conductor (vuelo y sillas)',trip.driver_operational_details);
   el('tripEditorTitle').textContent = 'Editar viaje #' + trip.id;
   tripEditorError.textContent = '';
   saveTripEdit.disabled = false;
@@ -674,6 +745,7 @@ tripEditForm.onsubmit = async event => {
   const {id, version, pickupLocal} = tripEdit;
   const fields = Object.fromEntries(new FormData(tripEditForm));
   fields.arrivalSmsOptIn=tripEditForm.elements.namedItem('arrivalSmsOptIn').checked;
+  fields.driverDetails=editDriverDetails();
   if (fields.pickupLocal === pickupLocal) delete fields.pickupLocal;
   try {
     await api('/dispatch/admin/trips/' + encodeURIComponent(id), 'PATCH', {...fields, version});
