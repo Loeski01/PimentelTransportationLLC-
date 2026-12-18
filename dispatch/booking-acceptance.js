@@ -1,4 +1,5 @@
 'use strict';
+const stopList=stops=>Array.isArray(stops)?stops:[];
 const emailPattern=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function createAcceptanceMailer({apiKey,senderEmail,replyTo,fetchImpl=fetch}){
  if(!apiKey||!emailPattern.test(senderEmail||''))return null;
@@ -11,8 +12,8 @@ function createAcceptanceMailer({apiKey,senderEmail,replyTo,fetchImpl=fetch}){
    editRequest].join('\n'):b.return_leg?[
    'BOOKING ACCEPTED / RESERVA ACEPTADA','Pimentel Transportation LLC',
    'Reference / Referencia: '+b.reference,
-   'Outbound / Ida: '+b.pickup_address+' → '+b.destination_address+' · '+date+' '+b.pickup_local_time,
-   'Return / Regreso: '+b.destination_address+' → '+b.pickup_address+' · '+b.return_leg.date+' '+b.return_leg.time,
+   'Outbound / Ida: '+[b.pickup_address,...stopList(b.stops),b.destination_address].join(' → ')+' · '+date+' '+b.pickup_local_time,
+   'Return / Regreso: '+[b.destination_address,...stopList(b.return_leg.stops),b.pickup_address].join(' → ')+' · '+b.return_leg.date+' '+b.return_leg.time,
    'All times are local to Boston. / Todas las horas son locales de Boston.',
    'Round-trip fare / Tarifa de ida y vuelta: $'+(b.fare_cents/100).toFixed(2)+' USD',
    'This confirmation is not a payment receipt. / Esta confirmación no es un recibo de pago.'
@@ -20,7 +21,9 @@ function createAcceptanceMailer({apiKey,senderEmail,replyTo,fetchImpl=fetch}){
    'Hola / Hello '+b.passenger_name+',','Tu reserva ha sido aceptada por el administrador. / Your booking has been accepted by the administrator.',
    'Referencia / Reference: '+b.reference,'Fecha / Date: '+date,
    'Hora / Time: '+String(b.pickup_local_time).slice(0,5)+' (America/New_York)',
-   'Recogida / Pickup: '+b.pickup_address,'Destino / Destination: '+b.destination_address,
+   'Recogida / Pickup: '+b.pickup_address,
+   ...stopList(b.stops).map((stop,i)=>'Stop / Parada '+(i+1)+': '+stop),
+   'Destino / Destination: '+b.destination_address,
    'Tarifa estimada / Estimated fare: $'+(b.fare_cents/100).toFixed(2)+' USD',
    'La asignación del conductor se gestiona por separado. / Driver assignment is handled separately.',
    'Esta confirmación no es un recibo de pago. / This confirmation is not a payment receipt.',

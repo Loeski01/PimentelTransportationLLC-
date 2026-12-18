@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS dispatch_trips (
 ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS manual_service_type TEXT CHECK (manual_service_type IN ('round_outbound','round_return','hourly'));
 ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS manual_group UUID;
 ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS driver_operational_details JSONB;
+ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS stops TEXT[] NOT NULL DEFAULT '{}'::text[];
 ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS requested_vehicle_tier TEXT CHECK (requested_vehicle_tier IN ('luxury','comfort','cadillac','sedan'));
 ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS manual_duration_minutes SMALLINT CHECK (manual_duration_minutes BETWEEN 30 AND 1440);
 -- Explicit arrival SMS consent is bound to the passenger's current phone.

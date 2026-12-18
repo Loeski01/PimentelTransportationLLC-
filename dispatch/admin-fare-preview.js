@@ -1,4 +1,5 @@
 'use strict';
+const {tripStops}=require('./trip-stops');
 const {calculateHourlyBooking}=require('../booking/hourly-pricing');
 const WEBSITE='https://pimenteltransportationllc.onrender.com';
 const MAX_FARE_CENTS=10000000;
@@ -26,7 +27,17 @@ function createAdminFarePreview({request=globalThis.fetch}={}){
   if(!['transfer','round_trip','hourly'].includes(serviceType)||!['luxury','comfort','cadillac','sedan'].includes(tier))
    throw new FareInputError('Elige el tipo de viaje y la categoría.');
   const signal=AbortSignal.timeout(22000);
-  let fareCents,discountCents;
+  let fareCents,discountCents, routeMiles;
+  const readMiles=route=>[route?.miles,route?.distanceMiles,route?.distance_miles].find(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0);
+  const stopsWereApplied=(actual,expected)=>{
+    if(expected.length&&(!Array.isArray(actual)||actual.length!==expected.length||
+      expected.some((stop,i)=>stop!==actual[i])))throw new FareInputError('La cotización con paradas no está disponible todavía. No se usó el precio de la ruta directa.');
+  };
+  let stops,returnStops;
+  try{
+   stops=tripStops(input.stops);
+   returnStops=input.returnStops===undefined?[...stops].reverse():tripStops(input.returnStops);
+  }catch{throw new FareInputError('Revisa las paradas: hasta cinco direcciones completas por trayecto.');}
   if(serviceType==='hourly'){
    if(!Number.isSafeInteger(durationMinutes))throw new FareInputError('Indica la duración del servicio.');
    let fare;
@@ -38,7 +49,9 @@ function createAdminFarePreview({request=globalThis.fetch}={}){
    const from=clean(input.pickupAddress),to=clean(input.destinationAddress);
    if(!validAddress(from)||!validAddress(to))throw new FareInputError('Escribe las direcciones de recogida y destino (hasta 200 caracteres cada una).');
    if(serviceType==='transfer'){
-    const result=await website('/api/quote',{from,to,tier},signal);
+    const result=await website('/api/quote',{from,to,tier,...(stops.length?{stops}:{})},signal);
+    stopsWereApplied(result.stops,stops);
+    routeMiles=readMiles(result);
     fareCents=money(result.amount);discountCents=money(result.discountCents);
    }else{
     const pickupLocal=clean(input.pickupLocal),returnLocal=clean(input.returnLocal);
@@ -49,13 +62,26 @@ function createAdminFarePreview({request=globalThis.fetch}={}){
     if(!validAddress(returnFrom)||!validAddress(returnTo))throw new FareInputError('Revisa las direcciones de regreso (hasta 200 caracteres).');
     const [date,time]=pickupLocal.split('T'),[returnDate,returnTime]=returnLocal.split('T');
     const schedule={date,time,returnDate,returnTime,tier};
-    const one=await website('/api/round-trip-quote',{...schedule,from,to},signal);
-    if(returnFrom.toLowerCase()===to.toLowerCase()&&returnTo.toLowerCase()===from.toLowerCase()){
+    const sameEndpoints=returnFrom.toLowerCase()===to.toLowerCase()&&returnTo.toLowerCase()===from.toLowerCase();
+    const hasStops=stops.length>0||returnStops.length>0;
+    const one=await website('/api/round-trip-quote',{...schedule,from,to,
+     ...(hasStops?{stops,returnStops,...(!sameEndpoints?{returnFrom,returnTo}:{})}:{})},signal);
+    stopsWereApplied(one.stops??one.outbound?.stops,stops);
+    if(sameEndpoints||hasStops){
+     stopsWereApplied(one.returnStops??one.inbound?.stops??one.return?.stops,returnStops);
+     if(!returnStops.length&&stops.length) {
+      const quotedReturn=one.returnStops??one.inbound?.stops??one.return?.stops;
+      if(!Array.isArray(quotedReturn)||quotedReturn.length!==0)throw new FareInputError('No se pudo verificar la ruta de regreso.');
+     }
      fareCents=money(one.totalCents);discountCents=money(one.discountCents);
+     const outMiles=readMiles(one.outbound), backMiles=readMiles(one.inbound??one.return);
+     if(outMiles!==undefined&&backMiles!==undefined)routeMiles=outMiles+backMiles;
     }else{
      // For a different return route, the website supplies each chosen leg's
      // undiscounted transport and airport extras. Apply its round-trip rule once.
      const other=await website('/api/round-trip-quote',{...schedule,from:returnFrom,to:returnTo},signal);
+     const outMiles=readMiles(one.outbound),backMiles=readMiles(other.outbound);
+     if(outMiles!==undefined&&backMiles!==undefined)routeMiles=outMiles+backMiles;
      const sides=[one,other].map(x=>{
       const transport=money(x.outboundFareCents),total=money(x.outbound?.amount);
       if(total<transport||![0,10].includes(x.discountPercent))throw Error('Invalid fare breakdown');
@@ -73,7 +99,7 @@ function createAdminFarePreview({request=globalThis.fetch}={}){
     }
    }
   }
-  return {fareCents,discountCents,currency:'usd'};
+  return {fareCents,discountCents,currency:'usd',...((stops.length||(serviceType==='round_trip'&&returnStops.length))&&routeMiles!==undefined?{routeMiles}:{})};
  };
 }
 module.exports={createAdminFarePreview,FareInputError,parseFareCents};
