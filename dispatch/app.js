@@ -187,6 +187,7 @@ async function startDispatch(){
      PRIMARY KEY (booking_type, reference))`);
    await client.query(fs.readFileSync(path.join(__dirname,'migrations','006-luxury-sedan.sql'),'utf8'));
    await client.query('ALTER TABLE booking_requests ALTER COLUMN fare_cents DROP NOT NULL');
+   await client.query('ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS driver_operational_details JSONB');
    await client.query("ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS source_vehicle TEXT CHECK (source_vehicle IN ('vehicle-1','vehicle-2','ipad-backup'))");
    await client.query(`DO $$
    BEGIN

@@ -82,7 +82,7 @@ test('admin creation saves one-way, paired round trips, and hourly trips without
   assert.equal((await send({ ...rd, returnPickupAddress: 'Terminal E', returnDestinationAddress: 'Cambridge' })).status, 201);
   assert.deepEqual(rows[4].slice(1, 3), ['Terminal E', 'Cambridge']);
   assert.equal((await send({ ...base, serviceType: 'hourly', durationMinutes: 150 })).status, 201);
-  assert.deepEqual(rows[5].slice(5), ['hourly', null, 150, null, null]);
+  assert.deepEqual(rows[5].slice(5), ['hourly', null, 150, null, null, 'null']);
   const { destinationAddress, ...pickupOnly } = base;
   assert.equal((await send({ ...pickupOnly, serviceType: 'hourly', durationMinutes: 120 })).status, 201);
   assert.deepEqual(rows[6].slice(1, 3), ['Boston', 'Boston']);

@@ -61,10 +61,10 @@ test('admin panel keeps manual edits through re-quote, quote failure or route ch
  const h=fs.readFileSync(path.join(__dirname,'../private-panel.html'),'utf8');
  const s=h.slice(h.indexOf('const manualServiceType='),h.indexOf("el('createTripForm').onsubmit="));
  const els=new Map();
- const el=id=>{if(!els.has(id))els.set(id,{value:'',handlers:{},addEventListener(k,f){this.handlers[k]=f;}});return els.get(id);};
+ const el=id=>{if(!els.has(id))els.set(id,{value:'',append(){},replaceChildren(){},handlers:{},addEventListener(k,f){this.handlers[k]=f;}});return els.get(id);};
  let response;
  el('manualServiceType').value='transfer';el('manualFareTier').value='luxury';el('pickup').value='Logan';el('destination').value='Cambridge';
- const api=vm.runInNewContext(s+'\n({enteredFareCents})',{el,Intl,fetch:async()=>{if(response instanceof Error)throw response;return response;}});
+ const api=vm.runInNewContext(s+'\n({enteredFareCents})',{el,button:()=>({}),node:()=>({append(){},addEventListener(){}}),Intl,fetch:async()=>{if(response instanceof Error)throw response;return response;}});
  const value=el('manualFareAmount'),status=el('manualFareStatus'),button=el('calculateManualFare');
  response={ok:true,json:async()=>({fareCents:8000,discountCents:0})};
  await button.onclick();assert.equal(value.value,'80.00');
