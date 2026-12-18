@@ -62,3 +62,15 @@ test('reusing an existing service requires authenticated production database att
  }});
  assert.equal((await send({reference:'PT-ABC1234'})).stored,true);assert.equal(calls,2);
 });
+
+test('dispatch must attest ordered itinerary support before forwarding a booking with stops',async()=>{
+ const booking={reference:'PT-ABC1234',stops:['1 Test St, Boston, MA'],returnStops:['2 Test Ave, Boston, MA']};
+ let supports=false,intakes=0;
+ const send=createProductionDispatchSender({endpoint:'https://dispatch.onrender.com/booking/intake',secret,enabled:true,roundTrip:true,fetchImpl:async(url,options)=>{
+  if(url.endsWith('/booking/environment'))return {ok:true,json:async()=>({mode:'production',databaseVerified:true,roundTripReady:true,orderedStops:supports})};
+  intakes++;assert.deepEqual(JSON.parse(options.body),booking);
+  return {ok:true,json:async()=>({stored:true,reference:booking.reference})};
+ }});
+ await assert.rejects(send(booking),/not verified/);assert.equal(intakes,0);
+ supports=true;assert.equal((await send(booking)).stored,true);assert.equal(intakes,1);
+});
