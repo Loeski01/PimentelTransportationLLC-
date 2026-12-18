@@ -122,11 +122,11 @@ test('installed driver app refreshes assignments when returning to foreground or
 
 test('driver displays backend wait, preserves start, and locks no-show until deadline',async()=>{
  const html=fs.readFileSync(path.join(__dirname,'..','private-panel.html'),'utf8');
- const source=html.slice(html.indexOf('let driverTripsRequest ='),html.indexOf('async function restoreSession()'));
+ const source=html.slice(html.indexOf('const driverNoShowKey='),html.indexOf('async function restoreSession()'));
  let time=100, current, pending, consent;
  const make=(tag,text='')=>({tag,textContent:text,isConnected:true,style:{},children:[],setAttribute(){},append(...items){this.children.push(...items)},replaceChildren(){this.children=[]}});
- const root=make('root');
- const ctx=vm.createContext({api:async()=>[current],el:()=>root,node:make,button:(text,click)=>Object.assign(make('button',text),{click}),document:{createElement:make},dispatchTripRoute:()=>'',textoEstado:()=>'',manualTripLabel:()=>'',hourlyPickupOnly:()=>false,performance:{now:()=>time},Intl,Date,
+ const root=make('root'), others=new Map();
+ const ctx=vm.createContext({api:async()=>[current],el:id=>{if(id==='myTrips')return root;if(!others.has(id))others.set(id,make('div'));return others.get(id)},node:make,button:(text,click)=>Object.assign(make('button',text),{click}),document:{createElement:make},dispatchTripRoute:()=>'',textoEstado:()=>'',manualTripLabel:()=>'',hourlyPickupOnly:()=>false,performance:{now:()=>time},Intl,Date,
  setTimeout:fn=>{pending=fn},setInterval:()=>1,clearInterval(){},msg(){},act:fn=>fn(),confirm:text=>{consent=text;return false;}});
  const driver=vm.runInContext(source+'\nloadDriver',ctx);
  const children=()=>root.children.find(x=>x.tag==='section').children;
