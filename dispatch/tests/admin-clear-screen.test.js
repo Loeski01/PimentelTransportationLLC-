@@ -35,6 +35,7 @@ function browser({state,storage=new Map()}){
       const routes={
         '/auth/session':{authenticated:false},
         '/dispatch/admin/trips':state.trips,
+        '/dispatch/driver/trips':state.trips,
         '/dispatch/admin/drivers':[],
         '/dispatch/admin/notifications':state.notices,
         '/dispatch/admin/arrival-sms':[],
@@ -113,4 +114,24 @@ test('a ratings archive outage does not restore already archived dispatch notice
   assert.match(contents(byId('adminNotifications')),/Sin avisos de despacho/);
   assert.match(contents(byId('archivedAdminNotificationsList')),/En camino/);
   assert.match(contents(byId('msg')),/No se pudieron archivar las calificaciones/);
+});
+
+test('each role archives only the chosen no-show and can restore it without server writes',async()=>{
+ const state={trips:[{...trip(41,'no_show'),passenger_surname:'AlphaFixture'},{...trip(42,'no_show'),passenger_surname:'BravoFixture'},{...trip(43,'assigned'),passenger_surname:'CharlieFixture'}],notices:[]};
+ const {byId,requests}=browser({state});
+ for(const [refresh,list,hist,historyButton] of [['refreshAdmin','trips','history','showHistory'],['refreshDriver','myTrips','driverTripHistory','showDriverTripHistory']]){
+  await byId(refresh).onclick();
+  const card=byId(list).children.find(e=>contents(e).includes('AlphaFixture'));
+  assert.ok(card);
+  await buttonWith(card,'Archivar viaje').onclick();
+  assert.doesNotMatch(contents(byId(list)),/AlphaFixture/);
+  assert.match(contents(byId(list)),/BravoFixture/);
+  assert.match(contents(byId(list)),/CharlieFixture/);
+  byId(historyButton).onclick();
+  const row=byId(hist).children.find(e=>e.textContent.includes('#41'));
+  assert.ok(row);
+  await buttonWith(row,'Mostrar en pantalla').onclick();
+  assert.match(contents(byId(list)),/AlphaFixture/);
+ }
+ assert.ok(requests.every(([,method])=>method==='GET'));
 });
