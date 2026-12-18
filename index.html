@@ -376,6 +376,11 @@ document.documentElement.lang = siteLanguage;
 <label for="serviceType"><span data-es="Tipo de servicio">Service</span></label><select id="serviceType"><option value="transfer" data-es="Solo ida">One way</option><option value="round_trip" data-es="Ida y vuelta">Round trip</option><option value="hourly">Hourly chauffeur</option></select>
 <div id="hourlyFields" hidden><label for="hours"><span data-es="Horas (SUV mínimo 3, Comfort mínimo 2)">Hours (SUV minimum 3, Comfort minimum 2)</span></label><input id="hours" type="number" min="3" max="24" step="0.25" value="3"><p id="hourlyRateText"><span data-es="$95 por hora · Mínimo $285. Máximo 24 horas por reserva.">$95 per hour · Minimum $285. Maximum 24 hours per booking.</span></p><p><span data-es="Elige cómo pagar. Te mostraremos los pasos al continuar.">Choose how to pay. We’ll show you the next steps when you continue.</span></p></div>
 <label for="origen"><span data-es="Pickup / Dirección de recogida *">Pickup *</span></label><input id="origen" required maxlength="200" autocomplete="street-address" placeholder="Boston Logan Airport, MA">
+<div id="bookingStops" hidden>
+ <div id="bookingStopRows"></div>
+ <button type="button" class="boton" id="addBookingStop"><span data-es="+ Añadir parada">+ Add a stop</span></button>
+ <p><small data-es="Hasta 5 paradas. Incluye ciudad y estado.">Up to 5 stops. Include city and state.</small></p>
+</div>
 <label for="destino"><span data-es="Drop-off / Destino *">Drop-off *</span></label><input id="destino" required maxlength="200" placeholder="Woburn, MA">
 <div id="roundTripSchedule" hidden>
 <p><span data-es="Horarios de Boston. El regreso invierte la ruta de ida.">Boston local time. The return follows the reverse route.</span></p>
@@ -528,6 +533,10 @@ let hourlyPolicyReady=false, sedanHourlyAvailable=false;
 const vehicleOptionsRequest=fetch(API+'/api/vehicle-options',{signal:AbortSignal.timeout(45000)})
  .then(response=>response.ok?response.json():null)
   .then(data=>{
+  if(data?.orderedStops===true){
+   el('bookingStops').dataset.ready='true';
+   syncStopFields();
+  }
   if(data?.sedanTransfers===true)document.getElementById('sedanOption').hidden=false;
   hourlyPolicyReady=data?.hourlyPromotion===false;
   sedanHourlyAvailable=data?.sedanHourly===true;
@@ -542,6 +551,45 @@ const promotionText=(original,discount,limited=false)=>siteText("Original fare: 
  (limited?siteText(" · Promotion savings: "," · Ahorro promocional: "):siteText(" · 10% savings: "," · Ahorro del 10%: "))+money(discount);
 
 let quote=null;
+let stopSequence=0;
+const stopRows=()=>Array.from(el('bookingStopRows')?.children||[]);
+const stopValues=()=>stopRows().map(row=>row.querySelector('input').value.trim());
+const sameStops=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((value,i)=>value===b[i]);
+const stopsPayload=stops=>stops.length?{stops}:{};
+function syncStopFields(){
+ const root=el('bookingStops');
+ if(!root)return;
+ root.hidden=tripType.value==='hourly'||(root.dataset.ready!=='true'&&!stopRows().length);
+ stopRows().forEach((row,i)=>{
+  row.querySelector('label').textContent=siteText('Stop ','Parada ')+(i+1);
+  row.querySelector('button').setAttribute('aria-label',siteText('Remove stop ','Quitar parada ')+(i+1));
+  const input=row.querySelector('input');
+  input.disabled=tripType.value==='hourly';input.required=!input.disabled;
+ });
+ el('addBookingStop').disabled=root.dataset.ready!=='true'||stopRows().length>=5;
+}
+function routeStopsChanged(){
+ roundTripHelp(false);quote=null;el('quoteResult').hidden=true;
+ if(tripType.value==='transfer')setManualQuoteButton(false);
+ el('quoteStatus').textContent='';el('bookingStatus').textContent='';updateTotals();
+ el('unifiedForm').dispatchEvent(new Event('route-stops-changed'));
+}
+function addStop(value='',focus=false){
+ if(stopRows().length>=5)return;
+ const row=document.createElement('div'), label=document.createElement('label'), input=document.createElement('input'), remove=document.createElement('button');
+ input.id='bookingStop'+(++stopSequence);label.htmlFor=input.id;
+ input.type='text';input.maxLength=200;input.autocomplete='off';input.value=value;
+ input.placeholder=siteText('Street address, city, state','Dirección, ciudad y estado');
+ input.addEventListener('input',routeStopsChanged);
+ input.addEventListener('change',routeStopsChanged);
+ remove.type='button';remove.className='boton';remove.textContent=siteText('Remove','Quitar');
+ remove.addEventListener('click',()=>{row.remove();syncStopFields();routeStopsChanged();el('addBookingStop').focus();});
+ row.append(label,input,remove);el('bookingStopRows').append(row);
+ syncStopFields();
+ if(focus){routeStopsChanged();input.focus();}
+}
+el('addBookingStop')?.addEventListener('click',()=>addStop('',true));
+
 const selectedTier=()=>document.querySelector('input[name="tier"]:checked').value;
 const tierName=()=>selectedTier()==='comfort'?siteText("Comfort Private Ride", "Viaje privado Comfort"):selectedTier()==='cadillac'?'Cadillac Premium':selectedTier()==='sedan'?siteText('Luxury Sedan','Sedán de lujo'):siteText("Executive Black SUV · Suburban", "SUV ejecutiva · Suburban");
 const passengerLimit=()=>selectedTier()==='sedan'?4:6;
@@ -660,7 +708,7 @@ async function openBookingCheckout(service,pricing){
   const previous=JSON.parse(sessionStorage.getItem(stripeDraftKey)||'null');
   if(previous?.sessionId&&previous.fingerprint!==fingerprint)await cancelBookingCheckout(previous.sessionId);
   const attempt=previous?.fingerprint===fingerprint?previous.attempt:crypto.randomUUID();
-  sessionStorage.setItem(stripeDraftKey,JSON.stringify({attempt,fingerprint,fields}));
+  sessionStorage.setItem(stripeDraftKey,JSON.stringify({attempt,fingerprint,fields,stops:booking.stops}));
   const response=await fetch(API+'/api/stripe-booking-checkout',{
    method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(65000),
    body:JSON.stringify({...booking,attempt})
@@ -669,7 +717,7 @@ async function openBookingCheckout(service,pricing){
   if(!response.ok)throw Error(data.error||siteText("Stripe is unavailable.","Stripe no está disponible."));
   const url=new URL(data.url);
   if(url.origin!=='https://checkout.stripe.com'||(stripePreflight&&!/^cs_test_[A-Za-z0-9]+$/.test(data.sessionId||'')))throw Error(siteText("Invalid payment link.","Enlace de pago inválido."));
-  sessionStorage.setItem(stripeDraftKey,JSON.stringify({attempt,fingerprint,fields,sessionId:data.sessionId}));
+  sessionStorage.setItem(stripeDraftKey,JSON.stringify({attempt,fingerprint,fields,stops:booking.stops,sessionId:data.sessionId}));
   location.assign(url.href);
  }catch(error){status.textContent=error.message;}
  finally{button.disabled=false;}
@@ -743,6 +791,7 @@ async function restoreStripeBooking(){
   try{draft=JSON.parse(sessionStorage.getItem(stripeDraftKey)||'null');}catch{}
   if(draft?.fields){
    for(const [id,value] of Object.entries(draft.fields))if(el(id))el(id).value=value;
+   if(Array.isArray(draft.stops))draft.stops.slice(0,5).filter(value=>typeof value==='string').forEach(value=>addStop(value));
    updateChildSeatControls();
    for(const [id,value] of Object.entries(draft.fields))if(id.startsWith('childSeat')&&el(id))el(id).value=value;
    tripType.dispatchEvent(new Event('change'));
@@ -778,7 +827,7 @@ async function sendRoundTripRequest(){
  const current=quote,btn=el('submitBooking'),status=el('bookingStatus');
  const v=id=>el(id).value.trim();
  if(!current||current.service!=='round_trip'||current.tier!==selectedTier()||current.from!==v('origen')||
-    current.to!==v('destino')||current.timingKey!==scheduleKey()){
+    current.to!==v('destino')||!sameStops(current.stops,stopValues())||current.timingKey!==scheduleKey()){
   status.textContent=siteText("Calculate both rides first.","Primero calcula la tarifa de ambos trayectos.");
   el('calcular').click();return;
  }
@@ -790,14 +839,14 @@ async function sendRoundTripRequest(){
  if(payment==='now'){
   let tip;
   try{tip=tipData();}catch(error){status.textContent=error.message;return;}
-  await openBookingCheckout('round_trip',{from:current.from,to:current.to,...current.timing,expectedFareCents:current.amount+childSeatFeeCents(),...tip});
+  await openBookingCheckout('round_trip',{from:current.from,to:current.to,...stopsPayload(current.stops),...current.timing,expectedFareCents:current.amount+childSeatFeeCents(),...tip});
   return;
  }
  let tip;try{tip=tipData();}catch(error){status.textContent=error.message;return;}
  btn.disabled=true;status.textContent=siteText("Sending request…","Enviando solicitud…");
  try{
   const response=await fetch(API+'/api/round-trip-request',{method:'POST',headers:{'Content-Type':'application/json'},
-   signal:AbortSignal.timeout(65000),body:JSON.stringify({from:current.from,to:current.to,tier:current.tier,...current.timing,
+   signal:AbortSignal.timeout(65000),body:JSON.stringify({from:current.from,to:current.to,tier:current.tier,...stopsPayload(current.stops),...current.timing,
    name:v('nombre'),email:v('email'),phone:v('telefono'),passengers:v('pasajeros'),expectedFareCents:current.amount+childSeatFeeCents(),payment,...arrivalSmsConsentPayload(),...driverFlightPayload(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tip})});
   const data=await response.json();
   if(response.status===409&&data.code==='FARE_CHANGED'){
@@ -825,6 +874,8 @@ let bookingRequestFinished=false;
 function clearSubmittedBookingForm(){
  const form=el('unifiedForm');
  form.reset();
+ el('bookingStopRows')?.replaceChildren();
+ syncStopFields();
  for(const id of ['origen','destino','nombre','telefono','email','fecha','hora','returnDate','returnTime','flightNumber','returnFlightNumber','detalles','tipAmount']){
   el(id).value='';
  }
@@ -1070,14 +1121,16 @@ el('calcular').addEventListener('click',async()=>{
  const from=el('origen').value.trim(),to=el('destino').value.trim(),tier=selectedTier();
  const service=tripType.value,round=service==='round_trip',timing=schedule(),timingKey=scheduleKey();
  if(service==='hourly')return;
- const currentRoute=()=>tripType.value===service&&selectedTier()===tier&&el('origen').value.trim()===from&&el('destino').value.trim()===to&&(!round||timingKey===scheduleKey());
+ const stops=stopValues();
+ if(stops.some(address=>!address)){el('quoteStatus').textContent=siteText('Complete or remove each stop.','Completa o quita cada parada.');return;}
+ const currentRoute=()=>tripType.value===service&&selectedTier()===tier&&el('origen').value.trim()===from&&el('destino').value.trim()===to&&sameStops(stops,stopValues())&&(!round||timingKey===scheduleKey());
  if(!from||!to){el('quoteStatus').textContent=siteText("Enter pickup and destination, including city and state.", "Escribe recogida y destino, con ciudad y estado.");return;}
  if(round&&!returnIsValid(timing)){el('quoteStatus').textContent=siteText("Enter a return time after pickup.","El regreso debe ser después de la salida.");return;}
  const btn=el('calcular');if(btn.disabled)return;btn.disabled=true;el('quoteStatus').textContent=siteText("Calculating fare. The first request may take up to 75 seconds.", "Calculando tarifa. La primera consulta puede tardar hasta 75 segundos.");
  roundTripHelp(false);quote=null;el('quoteResult').hidden=true;updateTotals();
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),75000);
  try{
-  const response=await fetch(API+(round?'/api/round-trip-quote':'/api/quote'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from,to,tier,...(round?timing:{})}),signal:controller.signal});
+  const response=await fetch(API+(round?'/api/round-trip-quote':'/api/quote'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from,to,tier,...stopsPayload(stops),...(round?timing:{})}),signal:controller.signal});
   const data=await response.json();
   if(!response.ok&&data.code==='BOSTON_STREET_ZIP'){
    if(!currentRoute())return;
@@ -1087,20 +1140,32 @@ el('calcular').addEventListener('click',async()=>{
    );
    return;
   }
+
+  if(stops.length&&!response.ok&&['ADDRESS_NOT_FOUND','INVALID_STOPS','NO_ROUTE'].includes(data.code)){
+   if(currentRoute())el('quoteStatus').textContent=siteText("Check pickup, destination and each stop. Include street, city and state.","Revisa la recogida, el destino y cada parada. Incluye calle, ciudad y estado.");
+   return;
+  }
   if(!response.ok)throw new Error((data.error ? siteText("Unable to calculate the fare. You can request a quote.", "No se pudo calcular la tarifa. Puedes solicitar una cotización.") : siteText("Unable to calculate the fare.", "No se pudo calcular la tarifa.")));
   if(!currentRoute())return;
+  if(stops.length&&(!sameStops(data.stops,stops)||(round&&!sameStops(data.returnStops,[...stops].reverse())))){
+   el('quoteStatus').textContent=siteText("The stop addresses were not verified. Please try again.","No se verificaron las paradas. Inténtalo de nuevo.");return;
+  }
   if(round){
    const fields=['subtotalCents','extrasCents','discountCents','totalCents'];
    if(!fields.every(key=>Number.isSafeInteger(data[key])&&data[key]>=0)||
       ![0,10].includes(data.discountPercent)||(['luxury','sedan','cadillac'].includes(tier)?data.discountCents>Math.ceil(data.subtotalCents*(data.discountPercent/100)):data.discountCents!==Math.round(data.subtotalCents*(data.discountPercent/100)))||
       data.totalCents!==data.subtotalCents+data.extrasCents-data.discountCents)throw Error('Invalid round-trip fare');
-   quote={from,to,tier,service,timingKey,timing,amount:data.totalCents,bookingAvailable:data.bookingAvailable===true};
+   quote={from,to,stops,tier,service,timingKey,timing,amount:data.totalCents,bookingAvailable:data.bookingAvailable===true};
    el('quoteTotal').textContent=money(quote.amount);
    el('quotePromotion').hidden=false;
    el('quotePromotion').textContent=data.promotionExclusion==='suv_over_100_miles'
     ?siteText("The 10% promotion does not apply to this category when a leg exceeds 100 road miles.", "El 10% no aplica a esta categoría si un trayecto supera 100 millas por carretera.")
-    :data.discountPercent===0?(data.outbound?.pricingRule==='logan_suv_flat' || data.inbound?.pricingRule==='logan_suv_flat' ? siteText("Boston Logan flat fare. No airport surcharge or discount.", "Tarifa fija de Boston Logan. Sin recargo de aeropuerto ni descuento.") : tier==='sedan'?'':siteText("The 10% discount does not apply to Logan Comfort trips within 6 miles.", "El 10% no aplica a viajes Comfort de Logan dentro de 6 millas.")):promotionText(data.subtotalCents+data.extrasCents,data.discountCents,['luxury','sedan','cadillac'].includes(tier));
+    :data.discountPercent===0?(stops.length ? siteText("No promotion applies to this route.","No aplica promoción a esta ruta.") : data.outbound?.pricingRule==='logan_suv_flat' || data.inbound?.pricingRule==='logan_suv_flat' ? siteText("Boston Logan flat fare. No airport surcharge or discount.", "Tarifa fija de Boston Logan. Sin recargo de aeropuerto ni descuento.") : tier==='sedan'?'':siteText("The 10% discount does not apply to Logan Comfort trips within 6 miles.", "El 10% no aplica a viajes Comfort de Logan dentro de 6 millas.")):promotionText(data.subtotalCents+data.extrasCents,data.discountCents,['luxury','sedan','cadillac'].includes(tier));
    el('quoteDetails').textContent=data.extrasCents?siteText("Includes airport fees: ","Incluye cargos de aeropuerto: ")+money(data.extrasCents):'';
+   if(stops.length)el('quoteDetails').textContent+=
+    (el('quoteDetails').textContent?' · ':'')+siteText("With stops: ","Con paradas: ")+
+    (data.outbound.miles+data.inbound.miles).toFixed(1)+siteText(" total miles · "," millas en total · ")+
+    Math.round(data.outbound.minutes+data.inbound.minutes)+siteText(" minutes"," minutos");
    el('quoteResult').hidden=false;
    roundTripHelp(!quote.bookingAvailable);
    el('quoteStatus').textContent=quote.bookingAvailable?
@@ -1112,12 +1177,13 @@ el('calcular').addEventListener('click',async()=>{
   if(!Number.isSafeInteger(data.amount)||data.amount<0||!Number.isFinite(data.miles)||!Number.isFinite(data.minutes))throw new Error(siteText("Unable to verify the fare.", "No se pudo verificar la tarifa."));
   if(!currentRoute())return;
   setManualQuoteButton(false);
-  quote={from,to,tier,amount:data.amount,service};
+  quote={from,to,stops,tier,amount:data.amount,service};
   el('quoteTotal').textContent=money(data.amount);
   const longSuvTrip=data.promotionExclusion==='suv_over_100_miles';
   el('quotePromotion').hidden=!(data.discountCents>0||longSuvTrip);
   el('quotePromotion').textContent=longSuvTrip?siteText("The 10% promotion does not apply to this category over 100 road miles.", "El 10% no aplica a esta categoría en viajes de más de 100 millas por carretera."):data.discountCents>0?promotionText(data.originalFareCents,data.discountCents,['luxury','sedan','cadillac'].includes(tier)):'';
   el('quoteDetails').textContent=data.pricingRule==='logan_suv_flat'?siteText("Boston Logan flat fare · No airport surcharge or discount", "Tarifa fija de Boston Logan · Sin recargo de aeropuerto ni descuento"):data.miles.toFixed(1)+siteText(" miles · ", " millas · ")+Math.round(data.minutes)+siteText(" minutes", " minutos")+(data.airportFee?siteText(" · Airport: $", " · Aeropuerto: $")+Number(data.airportFee).toFixed(2):'');
+  if(stops.length)el('quoteDetails').textContent+=siteText(" · Stops: "," · Paradas: ")+stops.length;
   el('quoteResult').hidden=false;el('quoteStatus').textContent=siteText("Fare calculated. Complete your request.", "Tarifa calculada. Completa tu solicitud.");
   updateTotals();
  }catch{
@@ -1198,7 +1264,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
  }
  if(tripType.value==='hourly'){sendHourlyRequest();return;}
  if(tripType.value==='round_trip'){await sendRoundTripRequest();return;}
- if(!quote||quote.tier!==selectedTier()||quote.from!==val('origen')||quote.to!==val('destino')){
+ if(!quote||quote.tier!==selectedTier()||quote.from!==val('origen')||quote.to!==val('destino')||!sameStops(quote.stops,stopValues())){
   if(manualQuoteRequired&&!stripePreflight){sendUnpricedRequest();return;}
   el('bookingStatus').textContent=siteText("Calculate and review your fare before continuing.","Calcula y revisa la tarifa antes de continuar.");
   el('calcular').click();return;
@@ -1206,7 +1272,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
  let tip;
  try{tip=tipData();}catch(e){el('bookingStatus').textContent=e.message;return;}
  if(payment==='now'){
-  await openBookingCheckout('transfer',{from:quote.from,to:quote.to,expectedFareCents:quote.amount+childSeatFeeCents(),...tip});
+  await openBookingCheckout('transfer',{from:quote.from,to:quote.to,...stopsPayload(quote.stops),expectedFareCents:quote.amount+childSeatFeeCents(),...tip});
   return;
  }
  const fare=quote.amount+childSeatFeeCents();
@@ -1228,7 +1294,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),65000);
     let response,data;
     try{
-      response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:val('nombre'),email:val('email'),phone:val('telefono'),from:quote.from,to:quote.to,date:val('fecha'),time:val('hora'),passengers:val('pasajeros'),details:val('detalles'),payment,tier:selectedTier(),expectedFareCents:fare,...arrivalSmsConsentPayload(),...driverFlightPayload(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tip})});
+      response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:val('nombre'),email:val('email'),phone:val('telefono'),from:quote.from,to:quote.to,...stopsPayload(quote.stops),date:val('fecha'),time:val('hora'),passengers:val('pasajeros'),details:val('detalles'),payment,tier:selectedTier(),expectedFareCents:fare,...arrivalSmsConsentPayload(),...driverFlightPayload(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tip})});
       data=await response.json();
     }finally{clearTimeout(timer);}
     if(!response.ok||data.dispatchStored!==true||!data.reference)throw new Error(data.error||siteText("Unable to verify the booking in dispatch.", "No se pudo verificar la reserva en despacho."));
@@ -1324,6 +1390,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
   if(hourlyOption)hourlyOption.disabled=sedan&&!sedanHourlyAvailable;
   if(sedan&&!sedanHourlyAvailable&&type.value==='hourly')type.value='transfer';
   const hourly=type.value==='hourly';
+  syncStopFields();
   el('hourlyRateText').textContent=selectedTier()==='comfort'?siteText("$75 per hour · Minimum $150 · Subject to approval.", "$75 por hora · Mínimo $150 · Sujeto a aprobación."):selectedTier()==='cadillac'?siteText("$110 per hour · 3-hour minimum ($330, no promotion) · Subject to approval.", "$110 por hora · Mínimo 3 horas ($330, sin promoción) · Sujeto a aprobación."):siteText("$95 per hour · Minimum $285 · Subject to approval.", "$95 por hora · Mínimo $285 · Sujeto a aprobación.");
   el('hourlyFields').hidden=!hourly;el('hourlyTotal').hidden=!hourly;hours.required=hourly;hours.disabled=!hourly;hours.min=selectedTier()==='comfort'?'2':'3';
   el('destino').required=!hourly;
@@ -1414,15 +1481,15 @@ el('unifiedForm').addEventListener('submit',async event=>{
  function queueQuote(){
   clearTimeout(timer);
   const from=el('origen').value.trim(),to=el('destino').value.trim();
-  const service=type.value,timing=service==='round_trip'?scheduleKey():'';
-  if(service==='hourly'||!from||!to||completed.origen!==from||completed.destino!==to||
+  const service=type.value,timing=service==='round_trip'?scheduleKey():'',stops=stopValues();
+  if(service==='hourly'||!from||!to||stops.some(address=>!address)||completed.origen!==from||completed.destino!==to||
      (service==='round_trip'&&!returnIsValid(schedule())))return;
   timer=setTimeout(function attemptQuote(){
-   if(type.value!==service||el('origen').value.trim()!==from||el('destino').value.trim()!==to||(timing&&timing!==scheduleKey()))return;
+   if(type.value!==service||el('origen').value.trim()!==from||el('destino').value.trim()!==to||!sameStops(stops,stopValues())||(timing&&timing!==scheduleKey()))return;
    if(el('calcular').disabled){timer=setTimeout(attemptQuote,400);return;}
-   const key=JSON.stringify([service,from,to,selectedTier(),timing]);
+   const key=JSON.stringify([service,from,to,stops,selectedTier(),timing]);
    if(lastAttempt===key)return;
-   if(quote&&quote.service===service&&quote.from===from&&quote.to===to&&quote.tier===selectedTier()&&(!timing||timing===quote.timingKey))return;
+   if(quote&&quote.service===service&&quote.from===from&&quote.to===to&&sameStops(quote.stops,stops)&&quote.tier===selectedTier()&&(!timing||timing===quote.timingKey))return;
    lastAttempt=key;
    el('calcular').click();
   },300);
@@ -1431,6 +1498,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
   el(id).addEventListener('input',()=>{clearTimeout(timer);completed[id]='';lastAttempt='';});
   for(const event of ['change','blur'])el(id).addEventListener(event,()=>{completed[id]=el(id).value.trim();queueQuote();});
  }
+ el('unifiedForm').addEventListener('route-stops-changed',()=>{lastAttempt='';queueQuote()});
  type.addEventListener('change',()=>{lastAttempt='';queueQuote()});
  queueQuote();
  window.sendUnpricedRequest=async function(){
@@ -1439,7 +1507,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
   const message=[...(sourceLabel ? ['Origen: '+sourceLabel] : []),siteText("RESERVATION REQUEST", "SOLICITUD DE RESERVA"),
    siteText("Category: ", "Categoría: ")+tierName(),siteText("Name: ", "Nombre: ")+v('nombre'),siteText("Email: ", "Correo: ")+v('email'),siteText("Phone: ", "Teléfono: ")+v('telefono'),
    siteText("Date: ", "Fecha: ")+v('fecha'),siteText("Time: ", "Hora: ")+v('hora'),siteText("Pickup: ", "Recogida: ")+v('origen'),
-   siteText("Destination: ", "Destino: ")+v('destino'),siteText("Passengers: ", "Pasajeros: ")+v('pasajeros')+childSeatContactNote(),
+   siteText("Destination: ", "Destino: ")+v('destino'),...stopValues().map((address,i)=>siteText('Stop ','Parada ')+(i+1)+': '+address),siteText("Passengers: ", "Pasajeros: ")+v('pasajeros')+childSeatContactNote(),
    siteText("Optional tip preference: ", "Preferencia de propina: ")+tip,siteText("Details: ", "Detalles: ")+v('detalles'),
    siteText("FARE PENDING COMPANY QUOTE", "TARIFA PENDIENTE DE COTIZACIÓN"),
    siteText("No payment collected. Payment arranged after fare approval.", "Sin cobro. Pago a coordinar después de aprobar la tarifa."),
@@ -1449,7 +1517,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
   el('bookingStatus').textContent=siteText("Sending quote request", "Enviando solicitud con tarifa pendiente...");
   const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),65000);
   try{
-   const response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:v('nombre'),email:v('email'),phone:v('telefono'),from:v('origen'),to:v('destino'),date:v('fecha'),time:v('hora'),passengers:v('pasajeros'),details:v('detalles'),payment:'coordinate',tier:selectedTier(),quotePending:true,...arrivalSmsConsentPayload(),...driverFlightPayload(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tipData()})});
+   const response=await fetch(API+'/api/booking-request',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({name:v('nombre'),email:v('email'),phone:v('telefono'),from:v('origen'),to:v('destino'),...stopsPayload(stopValues()),date:v('fecha'),time:v('hora'),passengers:v('pasajeros'),details:v('detalles'),payment:'coordinate',tier:selectedTier(),quotePending:true,...arrivalSmsConsentPayload(),...driverFlightPayload(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tipData()})});
    const data=await response.json();
    if(!response.ok||data.received!==true)throw Error(data.error||siteText("Unable to save the request.", "No se pudo guardar la solicitud"));
    if(!data.reference)throw Error('Unverified receipt');

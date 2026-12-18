@@ -136,7 +136,7 @@ test('automatic fare waits for both address fields to be completed and does not 
  const el=id=>elements[id]??={value:id==='serviceType'?'transfer':'',disabled:false,events:{},addEventListener(name,fn){(this.events[name]??=[]).push(fn);},click(){calls++;}};
  const fire=(id,event)=>{for(const fn of el(id).events[event]||[])fn();};
  const flush=()=>{for(const [id,fn] of [...tasks]){tasks.delete(id);fn();}};
- vm.runInNewContext(source,{el,quote:null,selectedTier:()=> 'luxury',setTimeout(fn){tasks.set(++next,fn);return next;},clearTimeout(id){tasks.delete(id);}});
+ vm.runInNewContext(source,{el,quote:null,stopValues:()=>[],sameStops:()=>true,selectedTier:()=> 'luxury',setTimeout(fn){tasks.set(++next,fn);return next;},clearTimeout(id){tasks.delete(id);}});
  el('origen').value='Boston';fire('origen','input');fire('origen','blur');flush();assert.equal(calls,0);
  el('destino').value='Woburn';fire('destino','input');flush();assert.equal(calls,0);
  fire('destino','change');fire('destino','blur');flush();assert.equal(calls,1);
