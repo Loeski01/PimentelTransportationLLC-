@@ -34,11 +34,13 @@ async function persistBookingChange({ client, bookingId, expectedVersion, before
     }
     const updated = await client.query(
       `UPDATE pt_customer_bookings
-       SET outbound=$1::jsonb, return_leg=$2::jsonb, fare_cents=$3, customer_phone=$10, customer_email=$11, passengers=$12, version=version+1, updated_at=now()
+       SET outbound=$1::jsonb || CASE WHEN outbound ? 'driverDetails' THEN jsonb_build_object('driverDetails',outbound->'driverDetails') ELSE '{}'::jsonb END,
+           return_leg=$2::jsonb || CASE WHEN return_leg ? 'driverDetails' THEN jsonb_build_object('driverDetails',return_leg->'driverDetails') ELSE '{}'::jsonb END,
+           fare_cents=$3, customer_phone=$10, customer_email=$11, passengers=$12, version=version+1, updated_at=now()
        WHERE id=$4 AND version=$5 AND status IN ('pending','approved','confirmed')
        AND ($16::text IS NULL OR status=$16)
        AND reference=$6 AND fare_cents=$7
-       AND outbound=$8::jsonb AND return_leg IS NOT DISTINCT FROM $9::jsonb
+       AND (outbound-'driverDetails')=$8::jsonb AND (return_leg-'driverDetails') IS NOT DISTINCT FROM $9::jsonb
        AND customer_phone IS NOT DISTINCT FROM $13
        AND customer_email IS NOT DISTINCT FROM $14
        AND passengers IS NOT DISTINCT FROM $15

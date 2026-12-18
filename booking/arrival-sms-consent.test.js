@@ -12,7 +12,7 @@ test('public arrival consent is optional, distinct and resets when the phone cha
  assert.match(checkbox,/type="checkbox"/);
  assert.doesNotMatch(checkbox,/\bchecked\b|\brequired\b/);
  assert.match(html,/el\('unifiedForm'\);\s*form.reset\(\)/);
- const exact=html.match(/const arrivalOptIn=[\s\S]+?^\}/m)[0];
+ const exact=html.slice(html.indexOf("const arrivalOptIn="),html.indexOf("\n}",html.indexOf("function arrivalSmsConsentPayload"))+2);
  const field={checked:false};let input;
  const ctx=vm.createContext({document:{getElementById:id=>id==='arrivalSmsOptIn'?field:{addEventListener:(_,fn)=>{input=fn;}}}});
  vm.runInContext(exact,ctx);
@@ -25,4 +25,20 @@ test('all website booking paths pass the same explicit version without changing 
  assert.equal((html.match(/\.\.\.arrivalSmsConsentPayload\(\)/g)||[]).length,5);
  assert.equal((backend.match(/===\s*["']arrival-sms-en-v1["']/g)||[]).length,4);
  assert.match(html,/Pimentel Transportation LLC text in English when my driver arrives/);
+});
+
+test('booking flight fields are optional and hidden return flight never enters a single trip',()=>{
+ const pick=id=>html.match(new RegExp('<input id="'+id+'"[^>]*>'))[0];
+ assert.doesNotMatch(pick('flightNumber'),/\brequired\b/);
+ assert.doesNotMatch(pick('returnFlightNumber'),/\brequired\b/);
+ assert.match(pick('returnFlightNumber'),/\bhidden disabled\b/);
+ const fn=html.match(/function driverFlightPayload\(\)\{[\s\S]+?^\}/m)[0];
+ const inputs={flightNumber:{value:''},returnFlightNumber:{value:'B6102',disabled:true}};
+ const get=vm.runInNewContext(fn+'\ndriverFlightPayload',{el:id=>inputs[id]});
+ const read=()=>JSON.parse(JSON.stringify(get()));
+ assert.deepEqual(read(),{});
+ inputs.flightNumber.value=' AA101 ';
+ assert.deepEqual(read(),{flightNumber:'AA101'});
+ inputs.returnFlightNumber.disabled=false;
+ assert.deepEqual(read(),{flightNumber:'AA101',returnFlightNumber:'B6102'});
 });
