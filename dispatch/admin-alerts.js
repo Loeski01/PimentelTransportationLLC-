@@ -58,7 +58,10 @@ function readAlertConfig(env,{smoke=false}={}){
       throw new Error('Invalid dispatch WhatsApp sender or templates');
     }
   }
-  return {apiKey,recipient,smsSender,whatsappSender,templates};
+  const selected=env.DISPATCH_ADMIN_SMS_EVENTS;
+  const alertEvents=selected===undefined?Object.keys(LABELS):[...new Set(selected.split(',').map(x=>x.trim()).filter(Boolean))];
+  if(!alertEvents.length||!alertEvents.every(x=>Object.hasOwn(LABELS,x)))throw new Error('Invalid admin SMS event selection');
+  return {apiKey,recipient,smsSender,whatsappSender,templates,alertEvents};
 }
 
 function makeTransport({apiKey,smsSender,whatsappSender,templates={},recipient,fetchImpl=globalThis.fetch}){
@@ -155,19 +158,22 @@ function collectBookings(table){
 const CLAIM=`
   UPDATE dispatch_admin_alert_outbox o SET status='sending',updated_at=clock_timestamp()
   WHERE source_key=(
-    SELECT source_key FROM dispatch_admin_alert_outbox WHERE status='queued'
+    SELECT source_key FROM dispatch_admin_alert_outbox WHERE status='queued' AND event_type=ANY($1::text[])
     ORDER BY event_at,source_key LIMIT 1 FOR UPDATE SKIP LOCKED
   ) RETURNING source_key,event_type,reference
 `;
 
-async function runOnce({db,transport,oneWay=false,roundTrip=false}){
+async function runOnce({db,transport,oneWay=false,roundTrip=false,alertEvents=Object.keys(LABELS)}){
   await db.query('INSERT INTO dispatch_admin_alert_settings(singleton) VALUES(TRUE) ON CONFLICT DO NOTHING');
   // Derive alerts only after the original audit or booking separately commits.
   // Outbox failures can't turn a passenger intake or driver status request into an error.
+  const selected=new Set(alertEvents);
+  const driverActions=Object.keys(ACTIONS).filter(action=>selected.has(ACTIONS[action]));
+  const booking=selected.has('new_booking');
   const collectors=[
-    ()=>db.query(COLLECT_AUDIT,[JSON.stringify(ACTIONS),Object.keys(ACTIONS)]),
-    ...(oneWay?[()=>db.query(collectBookings('booking_requests'))]:[]),
-    ...(roundTrip?[()=>db.query(collectBookings('pt_customer_bookings'))]:[])
+    ...(driverActions.length?[()=>db.query(COLLECT_AUDIT,[JSON.stringify(ACTIONS),driverActions])]:[]),
+    ...(booking&&oneWay?[()=>db.query(collectBookings('booking_requests'))]:[]),
+    ...(booking&&roundTrip?[()=>db.query(collectBookings('pt_customer_bookings'))]:[])
   ];
   const collection=await Promise.allSettled(collectors.map(collect=>collect()));
   // A killed worker might already have sent the provider request. Never automatically replay uncertain sends.
@@ -176,7 +182,7 @@ async function runOnce({db,transport,oneWay=false,roundTrip=false}){
     WHERE status='sending' AND updated_at<clock_timestamp()-interval '2 minutes'
   `);
   for(let i=0;i<5;i++){
-    const {rows:[event]}=await db.query(CLAIM);
+    const {rows:[event]}=await db.query(CLAIM,[alertEvents]);
     if(!event)break;
     const outcome=await transport(event).catch(()=>({status:'unknown'}));
     const status=['accepted','failed','unknown'].includes(outcome.status)?outcome.status:'unknown';

@@ -101,7 +101,7 @@ async function startDispatch(){
  try{
   const cfg=adminAlerts.readAlertConfig(process.env,{smoke:smsSmoke||operationalTest});
   if(cfg)alertsOptions={
-   db,transport:adminAlerts.makeTransport(cfg),testPhone:cfg.recipient,
+   db,transport:adminAlerts.makeTransport(cfg),testPhone:cfg.recipient,alertEvents:cfg.alertEvents,
    oneWay:process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'||process.env.BOOKING_INTAKE_STAGING_ENABLED==='true',
    roundTrip:roundTripProduction||process.env.BOOKING_INTAKE_STAGING_ENABLED==='true'
   };
@@ -240,7 +240,7 @@ async function startDispatch(){
    }
    if(alertsEnabled){
     adminAlerts.startAdminAlerts(alertsOptions);
-    console.info('Dispatch administrator alerts enabled');
+    console.info('Dispatch administrator alerts enabled:',alertsOptions.alertEvents.join(','));
    }
   }catch(error){console.error('Dispatch administrator alerts unavailable:',error.code||error.name);}
  }

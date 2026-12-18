@@ -134,3 +134,19 @@ test('a smoke test surfaces only a safe provider failure category',async()=>{
  assert.deepEqual(r,{channel:'sms',status:'failed',http:403,reason:'ip_restriction'});
  assert(!JSON.stringify(r).includes('private-value'));
 });
+
+test('configured SMS allowlist collects and claims only new bookings and completions',async()=>{
+ const alertEvents=readAlertConfig({...ready,DISPATCH_ADMIN_SMS_EVENTS:'new_booking,trip_completed'}).alertEvents;
+ assert.deepEqual(alertEvents,['new_booking','trip_completed']);
+ assert.throws(()=>readAlertConfig({...ready,DISPATCH_ADMIN_SMS_EVENTS:'bad'}),/Invalid admin SMS event selection/);
+ const q=[],sent=[],events=[{source_key:'booking:test',event_type:'new_booking',reference:'PT-TEST'},{source_key:'audit:9',event_type:'trip_completed',reference:'9'}];
+ await runOnce({db:{query:async(sql,params)=>{q.push({sql,params});return {rows:sql.includes('SKIP LOCKED')?events.splice(0,1):[]};}},
+   transport:async x=>{sent.push(x.event_type);return {status:'accepted',channel:'sms'};},alertEvents,oneWay:true,roundTrip:true});
+ assert.deepEqual(q.find(x=>x.sql.includes('FROM dispatch_trip_audit')).params[1],['driver:completed']);
+ assert.equal(q.filter(x=>/FROM (booking_requests|pt_customer_bookings) b/.test(x.sql)).length,2);
+ for(const x of q.filter(x=>x.sql.includes('SKIP LOCKED'))){
+   assert.match(x.sql,/event_type=ANY\(\$1::text\[\]\)/);
+   assert.deepEqual(x.params,[alertEvents]);
+ }
+ assert.deepEqual(sent,alertEvents);
+});
