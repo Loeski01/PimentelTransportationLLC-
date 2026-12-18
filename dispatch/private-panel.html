@@ -133,6 +133,8 @@
   <label>Teléfono del pasajero (internacional, ejemplo +16175550123)<input id="passengerPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="off"></label>
   <label><input id="manualArrivalSmsOptIn" type="checkbox" style="width:auto"> El pasajero aceptó recibir por SMS el aviso de llegada a este número.</label>
   <label>Dirección de recogida<input id="pickup" maxlength="250" required></label>
+  <div id="manualStops"></div>
+  <small id="hourlyStopsNote" hidden>Las paradas quedan en el itinerario. La tarifa por horas depende de la duración.</small>
   <label><span id="manualDestinationLabel">Dirección de destino</span><input id="destination" maxlength="250" required></label>
   <label>Fecha y hora de recogida (Boston)<input id="pickupAt" type="datetime-local" required></label>
   <div id="createDriverDetails"></div>
@@ -141,6 +143,9 @@
     <small>Si dejas estas direcciones en blanco, el regreso usa las mismas direcciones en orden inverso.</small>
     <label>Recogida del regreso (opcional)<input id="manualReturnPickup" maxlength="250" disabled></label>
     <label>Destino del regreso (opcional)<input id="manualReturnDestination" maxlength="250" disabled></label>
+    <label><input id="manualCustomReturnStops" type="checkbox" style="width:auto"> Usar paradas distintas para el regreso</label>
+    <small>Si no marcas esta opción, el regreso usa las paradas de la ida en orden inverso.</small>
+    <div id="manualReturnStops" hidden></div>
     <div id="returnDriverDetails"></div>
   </div>
   <label id="manualHoursField" hidden>Duración en horas (ejemplo: 2.5)<input id="manualHours" type="number" inputmode="decimal" min="0.5" max="24" step="0.25" disabled></label>
@@ -176,9 +181,20 @@
     <label>Teléfono del pasajero<input name="passengerPhone" type="tel" maxlength="16" pattern="[+][1-9][0-9]{7,14}" placeholder="+16175550123"></label>
     <label><input name="arrivalSmsOptIn" type="checkbox" style="width:auto"> El pasajero aceptó recibir por SMS el aviso de llegada a este número.</label>
     <label>Dirección de recogida<input name="pickupAddress" maxlength="250" required></label>
+    <div id="editTripStops"></div>
     <label>Destino<input name="destinationAddress" maxlength="250" required></label>
     <label>Fecha y hora de recogida (Boston)<input name="pickupLocal" type="datetime-local" required></label>
     <div id="editDriverDetails"></div>
+    <div id="editRouteFare" hidden>
+      <label>Categoría para cotizar este trayecto<select id="editRouteTier">
+        <option value="">Seleccionar</option><option value="luxury">Suburban ejecutiva</option>
+        <option value="comfort">Comfort</option><option value="cadillac">Cadillac Premium</option>
+        <option value="sedan">Sedán de lujo</option>
+      </select></label>
+      <button id="calculateEditFare" type="button">Ver tarifa estimada del trayecto</button>
+      <small>Guardar la ruta no modifica la tarifa ni cobra al pasajero.</small>
+      <p id="editRouteFareStatus" role="status"></p>
+    </div>
     <p id="tripEditorError" role="alert"></p>
     <button id="saveTripEdit" type="submit">Guardar cambios</button>
     <button id="closeTripEditor" type="button">Cerrar</button>
@@ -204,6 +220,7 @@ function renderCreateTripFields(){
   el('manualReturnAt').required=round;
   el('manualHoursField').hidden=el('manualHours').disabled=!hourly;
   el('manualHours').required=hourly;
+  el('hourlyStopsNote').hidden=!hourly;
   el('destination').required=!hourly;
   el('manualDestinationLabel').textContent=hourly?'Dirección final prevista (opcional)':'Dirección de destino';
   el('create').textContent=round?'Crear ida y regreso pendientes':'Crear viaje pendiente';
@@ -213,13 +230,74 @@ const fareFormat=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}
 const fareInputs=['manualServiceType','manualFareTier','pickup','destination','pickupAt','manualReturnAt','manualReturnPickup','manualReturnDestination','manualHours'];
 let fareSequence=0, fareAutoValue=null, fareEditSequence=0;
 const fareValue=id=>el(id).value.trim();
+function stopsEditor(container,title,initial,onRouteChanged){
+  const fieldset=node('fieldset','');
+  fieldset.append(node('legend',title));
+  const add=button('Añadir parada',()=>{if(fields.length<5){appendStop('').focus();onRouteChanged();}});
+  add.type='button';
+  const slots=node('div','');
+  const fields=[];
+  function sync(){
+    fields.forEach(({title,up,down},i)=>{
+      title.textContent='Parada '+(i+1);
+      up.disabled=i===0;down.disabled=i===fields.length-1;
+      up.setAttribute('aria-label','Subir parada '+(i+1));
+      down.setAttribute('aria-label','Bajar parada '+(i+1));
+    });
+    add.disabled=fields.length>=5;
+  }
+  function appendStop(value){
+    const row=node('div',''), label=node('label',''), title=node('span','');
+    const address=node('input','');
+    address.type='text';address.maxLength=200;address.required=true;
+    address.placeholder='Calle, ciudad y estado';address.value=value;
+    address.addEventListener('input',onRouteChanged);
+    const remove=button('Quitar parada',()=>{
+      fields.splice(fields.findIndex(field=>field.address===address),1);
+      row.remove();sync();onRouteChanged();
+    });
+    remove.type='button';
+    const move=offset=>{
+      const current=fields.findIndex(field=>field.address===address), next=current+offset;
+      if(next<0||next>=fields.length)return;
+      [fields[current],fields[next]]=[fields[next],fields[current]];
+      fields.forEach(field=>slots.append(field.row));
+      sync();onRouteChanged();address.focus();
+    };
+    const up=button('Subir',()=>move(-1)),down=button('Bajar',()=>move(1));
+    up.type=down.type='button';
+    label.append(title,address);row.append(label,up,down,remove);slots.append(row);
+    fields.push({address,title,row,up,down});sync();
+    return address;
+  }
+  for(const address of initial??[])appendStop(address);
+  fieldset.append(slots,add);
+  container.replaceChildren(fieldset);
+  return {read:()=>fields.map(field=>field.address.value.trim()),fieldset};
+}
+let createStops,returnStops,editStops;
+function resetTripStops(){
+  createStops=stopsEditor(el('manualStops'),'Paradas intermedias (opcionales)',[],invalidateFare);
+  returnStops=stopsEditor(el('manualReturnStops'),'Paradas del regreso',[],invalidateFare);
+  renderReturnStops();
+}
+function renderReturnStops(){
+  const enabled=manualServiceType.value==='round_trip'&&el('manualCustomReturnStops').checked;
+  el('manualReturnStops').hidden=!enabled;
+  returnStops.fieldset.disabled=!enabled;
+}
+el('manualCustomReturnStops').onchange=()=>{renderReturnStops();invalidateFare();};
+function routeDistance(q){
+  return typeof q.routeMiles==='number'?' · '+q.routeMiles.toFixed(1)+' millas':'';
+}
 function fareQuoteInput(){
   const serviceType=manualServiceType.value;
   return {serviceType,tier:fareValue('manualFareTier'),
     ...(serviceType==='hourly'?{durationMinutes:Number(fareValue('manualHours'))*60}:
-      {pickupAddress:fareValue('pickup'),destinationAddress:fareValue('destination')}),
+      {pickupAddress:fareValue('pickup'),destinationAddress:fareValue('destination'),stops:createStops.read()}),
     ...(serviceType==='round_trip'?{pickupLocal:fareValue('pickupAt'),returnLocal:fareValue('manualReturnAt'),
-      returnPickupAddress:fareValue('manualReturnPickup'),returnDestinationAddress:fareValue('manualReturnDestination')}:{})};
+      returnPickupAddress:fareValue('manualReturnPickup'),returnDestinationAddress:fareValue('manualReturnDestination'),
+      ...(el('manualCustomReturnStops').checked?{returnStops:returnStops.read()}:{})}:{})};
 }
 function invalidateFare(){
   fareSequence++;
@@ -242,11 +320,11 @@ quoteButton.onclick=async()=>{
     if(!r.ok||!Number.isSafeInteger(q.fareCents)||q.fareCents<0)throw Error(q.error||'No se pudo calcular. Puedes escribir la tarifa.');
     const quoted=fareFormat.format(q.fareCents/100);
     if(edit!==fareEditSequence||existingManual){
-      fareStatus.textContent='Tarifa web: '+quoted+'. Se conserva tu total manual.';
+      fareStatus.textContent='Tarifa web: '+quoted+routeDistance(q)+'. Se conserva tu total manual.';
       return;
     }
     fareAutoValue=(q.fareCents/100).toFixed(2);fareAmount.value=fareAutoValue;
-    fareStatus.textContent='Tarifa web: '+quoted+(q.discountCents>0?' (descuento incluido).':'.')+' Puedes editar el total.';
+    fareStatus.textContent='Tarifa web: '+quoted+routeDistance(q)+(q.discountCents>0?' (descuento incluido).':'.')+' Puedes editar el total.';
   }catch(error){if(seq===fareSequence)fareStatus.textContent=error.message==='Failed to fetch'?'No se pudo calcular. Puedes escribir la tarifa.':error.message;}
   finally{if(seq===fareSequence)quoteButton.disabled=false;}
 };
@@ -325,8 +403,9 @@ function showDriverOps(box,notes){
     box.append(list);
   }
 }
-manualServiceType.onchange=renderCreateTripFields;
+manualServiceType.onchange=()=>{renderCreateTripFields();renderReturnStops();invalidateFare();};
 el('passengerPhone').addEventListener('input',()=>{el('manualArrivalSmsOptIn').checked=false;});
+resetTripStops();
 renderCreateTripFields();
 el('createTripForm').onsubmit=async event=>{
   event.preventDefault();
@@ -334,9 +413,10 @@ el('createTripForm').onsubmit=async event=>{
   const input=id=>el(id).value.trim();
   const serviceType=manualServiceType.value;
   const body={serviceType,passengerSurname:input('surname'),passengerPhone:input('passengerPhone'),arrivalSmsOptIn:el('manualArrivalSmsOptIn').checked,
-    pickupAddress:input('pickup'),destinationAddress:input('destination'),pickupLocal:input('pickupAt'),driverDetails:createDriverDetails()};
+    pickupAddress:input('pickup'),destinationAddress:input('destination'),pickupLocal:input('pickupAt'),driverDetails:createDriverDetails(),stops:createStops.read()};
   if(serviceType==='round_trip')Object.assign(body,{
-    returnLocal:input('manualReturnAt'),returnPickupAddress:input('manualReturnPickup'),returnDestinationAddress:input('manualReturnDestination'),returnDriverDetails:returnDriverDetails()
+    returnLocal:input('manualReturnAt'),returnPickupAddress:input('manualReturnPickup'),returnDestinationAddress:input('manualReturnDestination'),returnDriverDetails:returnDriverDetails(),
+    ...(el('manualCustomReturnStops').checked?{returnStops:returnStops.read()}:{})
   });
   if(serviceType==='hourly')body.durationMinutes=Number(input('manualHours'))*60;
   try{body.fareCents=enteredFareCents();}
@@ -352,6 +432,7 @@ el('createTripForm').onsubmit=async event=>{
     }
     el('createTripForm').reset();
     resetDriverOpsFields();
+    resetTripStops();
     invalidateFare();
     renderCreateTripFields();
     createTripStatus.textContent=serviceType==='round_trip'?'Ida y regreso guardados. Ambos pendientes de aprobación.':'Viaje guardado, pendiente de aprobación.';
@@ -365,7 +446,7 @@ function hourlyPickupOnly(t){
   return t.manual_service_type==='hourly'&&t.pickup_address===t.destination_address;
 }
 function dispatchTripRoute(t){
-  return t.pickup_address+(hourlyPickupOnly(t)?'':' → '+t.destination_address);
+  return [t.pickup_address,...(t.stops??[]),...(hourlyPickupOnly(t)?[]:[t.destination_address])].join(' → ');
 }
 function manualTripLabel(t){
   if(t.manual_service_type==='hourly'){
@@ -620,7 +701,7 @@ async function loadDriver(quiet = false) {
     const waitMinutes=[15,60].includes(t.no_show_wait_minutes)?t.no_show_wait_minutes:null;
     const deadline=Number.isInteger(t.no_show_remaining_ms)?performance.now()+t.no_show_remaining_ms:null;
     const remainingWait=()=>deadline===null?null:Math.max(0,Math.ceil((deadline-performance.now())/1000));
-    const box=node('section',t.passenger_surname+' — '+dispatchTripRoute(t)+' — '+textoEstado(t.status));if(manualTripLabel(t))box.append(node('p',manualTripLabel(t)));if(t.driver_operational_details)showDriverOps(box,t.driver_operational_details);const pickupDate=new Date(t.pickup_at);const pickupLabel=Number.isFinite(pickupDate.getTime())?new Intl.DateTimeFormat('es-US',{timeZone:'America/New_York',weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true}).format(pickupDate):'Fecha y hora no disponibles; consultar al administrador';const pickupInfo=node('p','Pickup / Recogida: '+pickupLabel+' (hora de Boston)');pickupInfo.style.cssText='background:#171717;border:2px solid #edc652;border-radius:10px;padding:14px;color:#edc652;font-size:clamp(18px,4vw,24px);font-weight:800;line-height:1.4';box.append(pickupInfo);if(t.passenger_phone){const phone=t.passenger_phone;const contacts=node('div','Contactar al pasajero: ');const link=(label,url)=>{const a=document.createElement('a');a.textContent=label;a.href=url;a.rel='noopener noreferrer';a.style.cssText='display:inline-block;color:#edc652;margin:6px 14px 6px 0';contacts.append(a)};link('Llamar','tel:'+phone);link('SMS','sms:'+phone);link('WhatsApp','https://wa.me/'+phone.slice(1));box.append(contacts);}if(['assigned','accepted','started'].includes(t.status)&&!(t.status==='started'&&hourlyPickupOnly(t))){const navigation=document.createElement('div');const goingToDestination=t.status==='started';navigation.append(node('p',goingToDestination?'GPS · Ir al destino':'GPS · Ir a recogida'));
+    const box=node('section',t.passenger_surname+' — '+dispatchTripRoute(t)+' — '+textoEstado(t.status));if(manualTripLabel(t))box.append(node('p',manualTripLabel(t)));if(t.driver_operational_details)showDriverOps(box,t.driver_operational_details);const pickupDate=new Date(t.pickup_at);const pickupLabel=Number.isFinite(pickupDate.getTime())?new Intl.DateTimeFormat('es-US',{timeZone:'America/New_York',weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true}).format(pickupDate):'Fecha y hora no disponibles; consultar al administrador';const pickupInfo=node('p','Pickup / Recogida: '+pickupLabel+' (hora de Boston)');pickupInfo.style.cssText='background:#171717;border:2px solid #edc652;border-radius:10px;padding:14px;color:#edc652;font-size:clamp(18px,4vw,24px);font-weight:800;line-height:1.4';box.append(pickupInfo);if(t.passenger_phone){const phone=t.passenger_phone;const contacts=node('div','Contactar al pasajero: ');const link=(label,url)=>{const a=document.createElement('a');a.textContent=label;a.href=url;a.rel='noopener noreferrer';a.style.cssText='display:inline-block;color:#edc652;margin:6px 14px 6px 0';contacts.append(a)};link('Llamar','tel:'+phone);link('SMS','sms:'+phone);link('WhatsApp','https://wa.me/'+phone.slice(1));box.append(contacts);}if(['assigned','accepted','started'].includes(t.status)&&!(t.status==='started'&&hourlyPickupOnly(t)&&!t.stops?.length)){const navigation=document.createElement('div');const goingToDestination=t.status==='started';navigation.append(node('p',goingToDestination?(t.stops?.length?'GPS · Paradas en orden':'GPS · Ir al destino'):'GPS · Ir a recogida'));
 const mapLinks = document.createElement('div');
 mapLinks.className = 'driver-map-links';
 navigation.append(mapLinks);
@@ -633,7 +714,16 @@ const navLink = (label, url) => {
   a.className = 'driver-map-link';
   mapLinks.append(a);
 };
-const target=encodeURIComponent(goingToDestination?t.destination_address:t.pickup_address);navLink('Google Maps','https://www.google.com/maps/dir/?api=1&destination='+target+'&travelmode=driving');navLink('Apple Maps','https://maps.apple.com/?daddr='+target+'&dirflg=d');navLink('Waze','https://waze.com/ul?q='+target+'&navigate=yes');box.append(navigation);}const sign=button('Cartel de bienvenida',()=>{
+if(goingToDestination&&t.stops?.length){
+  // Each leg works in mobile browsers without relying on Google Maps waypoint limits.
+  t.stops.forEach((address,i)=>navLink('Parada '+(i+1)+' · Google Maps','https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(address)+'&travelmode=driving'));
+  if(!hourlyPickupOnly(t))navLink('Destino final · Google Maps','https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(t.destination_address)+'&travelmode=driving');
+}else{
+  const target=encodeURIComponent(goingToDestination?t.destination_address:t.pickup_address);
+  navLink('Google Maps','https://www.google.com/maps/dir/?api=1&destination='+target+'&travelmode=driving');
+  navLink('Apple Maps','https://maps.apple.com/?daddr='+target+'&dirflg=d');
+  navLink('Waze','https://waze.com/ul?q='+target+'&navigate=yes');
+}box.append(navigation);}const sign=button('Cartel de bienvenida',()=>{
  welcomeTripId=String(t.id);
  el('welcomeSurname').textContent=t.passenger_surname.toUpperCase();
  el('welcomeSign').showModal();
@@ -724,7 +814,30 @@ const bostonWallClock = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric',
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
 });
-let tripEdit;
+let tripEdit,editQuoteSequence=0;
+function clearEditQuote(){
+  editQuoteSequence++;
+  el('calculateEditFare').disabled=false;
+  el('editRouteFareStatus').textContent='';
+}
+el('calculateEditFare').onclick=async()=>{
+  const sequence=++editQuoteSequence;
+  const status=el('editRouteFareStatus'),calculate=el('calculateEditFare');
+  calculate.disabled=true;
+  status.textContent='Calculando…';
+  const field=name=>tripEditForm.elements.namedItem(name).value.trim();
+  const payload={serviceType:'transfer',tier:el('editRouteTier').value,
+    pickupAddress:field('pickupAddress'),destinationAddress:field('destinationAddress'),stops:editStops.read()};
+  try{
+    const response=await fetch('/dispatch/admin/fare-preview',{method:'POST',credentials:'same-origin',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const quote=await response.json();
+    if(sequence!==editQuoteSequence)return;
+    if(!response.ok||!Number.isSafeInteger(quote.fareCents))throw Error(quote.error||'No se pudo cotizar el trayecto.');
+    status.textContent='Estimado del trayecto: '+fareFormat.format(quote.fareCents/100)+routeDistance(quote)+'. No modifica el total guardado.';
+  }catch(error){if(sequence===editQuoteSequence)status.textContent=error.message;}
+  finally{if(sequence===editQuoteSequence)calculate.disabled=false;}
+};
 function openTripEditor(trip) {
   const time = new Date(trip.pickup_at);
   const parts = trip.pickup_at && Number.isFinite(time.getTime())
@@ -740,6 +853,10 @@ function openTripEditor(trip) {
   }
   tripEditForm.elements.namedItem('arrivalSmsOptIn').checked = trip.arrival_sms_opt_in === true;
   editDriverDetails=driverOpsEditor(el('editDriverDetails'),'Datos para el conductor (vuelo y sillas)',trip.driver_operational_details);
+  editStops=stopsEditor(el('editTripStops'),'Paradas intermedias (opcionales)',trip.stops,clearEditQuote);
+  el('editRouteFare').hidden=trip.manual_service_type==='hourly';
+  el('editRouteTier').value=trip.requested_vehicle_tier??'';
+  clearEditQuote();
   el('tripEditorTitle').textContent = 'Editar viaje #' + trip.id;
   tripEditorError.textContent = '';
   saveTripEdit.disabled = false;
@@ -749,7 +866,10 @@ closeTripEditor.onclick = () => tripEditor.close();
 tripEditor.addEventListener('cancel', event => {
   if (closeTripEditor.disabled) event.preventDefault();
 });
-tripEditForm.addEventListener('input',event=>{if(event.target.name==='passengerPhone')tripEditForm.elements.namedItem('arrivalSmsOptIn').checked=false;});
+tripEditForm.addEventListener('input',event=>{
+  if(event.target.name==='passengerPhone')tripEditForm.elements.namedItem('arrivalSmsOptIn').checked=false;
+  if(['pickupAddress','destinationAddress'].includes(event.target.name)||event.target.id==='editRouteTier')clearEditQuote();
+});
 tripEditForm.onsubmit = async event => {
   event.preventDefault();
   saveTripEdit.disabled = true;
@@ -759,6 +879,7 @@ tripEditForm.onsubmit = async event => {
   const fields = Object.fromEntries(new FormData(tripEditForm));
   fields.arrivalSmsOptIn=tripEditForm.elements.namedItem('arrivalSmsOptIn').checked;
   fields.driverDetails=editDriverDetails();
+  fields.stops=editStops.read();
   if (fields.pickupLocal === pickupLocal) delete fields.pickupLocal;
   try {
     await api('/dispatch/admin/trips/' + encodeURIComponent(id), 'PATCH', {...fields, version});

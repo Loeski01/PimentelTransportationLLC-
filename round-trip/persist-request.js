@@ -1,5 +1,6 @@
 'use strict';
 
+const {tripStops}=require('../dispatch/trip-stops');
 const {operationalDetails}=require('../booking/driver-operational-details');
 const {vehicleLabel}=require('../booking/vehicle-source');
 const {validReturnSchedule}=require('./pricing');
@@ -24,10 +25,12 @@ async function persistRoundTripRequest({db, booking}) {
       ![seatLegs.outbound,seatLegs.inbound].some(value=>typeof value==='string'&&value.trim()) ||
       [seatLegs.outbound,seatLegs.inbound].some(value=>value!==undefined&&!validText(value,1200))))
     throw new RangeError('Invalid round-trip seat notes');
+  const stops=tripStops(booking.stops);
+  const returnStops=booking.returnStops===undefined?[...stops].reverse():tripStops(booking.returnStops);
   const outboundDetails=operationalDetails(driverLegs?.outbound);
   const inboundDetails=operationalDetails(driverLegs?.inbound);
-  const outbound=JSON.stringify({from,to,date,time,...(outboundDetails?{driverDetails:outboundDetails}:{}),...(seatLegs?.outbound?{seatNotes:seatLegs.outbound}:{}),...(stripePaid===true?{payment:"stripe_paid"}:{})});
-  const inbound=JSON.stringify({date:returnDate,time:returnTime,...(inboundDetails?{driverDetails:inboundDetails}:{}),...(seatLegs?.inbound?{seatNotes:seatLegs.inbound}:{})});
+  const outbound=JSON.stringify({from,to,date,time,...(stops.length?{stops}:{}),...(outboundDetails?{driverDetails:outboundDetails}:{}),...(seatLegs?.outbound?{seatNotes:seatLegs.outbound}:{}),...(stripePaid===true?{payment:"stripe_paid"}:{})});
+  const inbound=JSON.stringify({date:returnDate,time:returnTime,...(returnStops.length?{stops:returnStops}:{}),...(inboundDetails?{driverDetails:inboundDetails}:{}),...(seatLegs?.inbound?{seatNotes:seatLegs.inbound}:{})});
   const result=await db.query(`INSERT INTO pt_customer_bookings
     (reference,customer_name,customer_email,customer_phone,passengers,trip_type,tier,
      outbound,return_leg,fare_cents,extras_cents,tip_cents,source_vehicle,payment_preference,arrival_sms_consent_phone)
