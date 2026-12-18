@@ -46,7 +46,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
   // Admin-only queue; fare data is deliberately never exposed in driver endpoints.
   router.get('/admin/trips',requireAdmin,async(req,res,next)=>{
     try {
-      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,fare_cents,fare_cents AS admin_total_cents,requested_vehicle_tier,driver_id,status,manual_service_type,manual_group,manual_duration_minutes,driver_operational_details,(arrival_sms_consented_at IS NOT NULL AND COALESCE(arrival_sms_consent_phone=passenger_phone,FALSE)) AS arrival_sms_opt_in,updated_at::text AS edit_version FROM dispatch_trips ORDER BY pickup_at DESC LIMIT 100");
+      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,fare_cents,fare_cents AS admin_total_cents,requested_vehicle_tier,driver_id,status,manual_service_type,manual_group,manual_duration_minutes,driver_operational_details,(arrival_sms_consented_at IS NOT NULL AND COALESCE(arrival_sms_consent_phone=passenger_phone,FALSE)) AS arrival_sms_opt_in,updated_at::text AS edit_version,(status='rejected' AND driver_id IS NOT NULL AND (SELECT a.actor_role='driver' AND a.action='driver:rejected' AND a.actor_id=dispatch_trips.driver_id::text FROM dispatch_trip_audit AS a WHERE a.trip_id=dispatch_trips.id ORDER BY a.id DESC LIMIT 1) IS TRUE) AS can_return_decline_to_dispatch FROM dispatch_trips ORDER BY pickup_at DESC LIMIT 100");
       res.json(q.rows);
     } catch(e){next(e)}
   });
@@ -323,6 +323,19 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
       res.json(q.rows[0]);
     }catch(e){next(e)}
   });
+  router.post('/admin/trips/:id/return-decline-to-dispatch',requireAdmin,async(req,res,next)=>{
+    try {
+      const id=req.params.id, version=req.body?.version;
+      if(!/^[1-9]\d{0,14}$/.test(id)||typeof version!=='string'||!version.trim()||version.length>80)
+        return res.status(400).json({error:'Invalid trip or version'});
+      const q=await updateAndAudit(`UPDATE dispatch_trips SET status='approved',driver_id=NULL,updated_at=NOW()
+        WHERE id=$1 AND status='rejected' AND driver_id IS NOT NULL AND updated_at::text=$2
+          AND (SELECT a.actor_role='driver' AND a.action='driver:rejected' AND a.actor_id=dispatch_trips.driver_id::text FROM dispatch_trip_audit AS a WHERE a.trip_id=dispatch_trips.id ORDER BY a.id DESC LIMIT 1) IS TRUE RETURNING id,status,driver_id`,
+        [id,version], 'admin', req.session?.userId||'admin', 'returned_driver_decline_to_dispatch');
+      if(!q.rowCount)return res.status(409).json({error:'Trip changed or was not declined by its driver'});
+      res.json(q.rows[0]);
+    }catch(e){next(e)}
+  });
   router.post('/admin/trips/:id/assign',requireAdmin,async(req,res,next)=>{
     try {
       const {driverId}=req.body||{};
@@ -488,7 +501,12 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
       if(!['accepted','rejected','started','completed','no_show'].includes(status)) return res.status(400).json({error:'Invalid status'});
       const allowedFrom=Object.keys(nextStatus).filter(k=>nextStatus[k].includes(status));
       let q;
-      if(status==='completed'){
+      if(status==='rejected'){
+        q=await updateAndAudit(`UPDATE dispatch_trips SET status='approved',driver_id=NULL,updated_at=NOW()
+          WHERE id=$1 AND driver_id=$2 AND status='assigned'
+            AND EXISTS (SELECT 1 FROM dispatch_drivers WHERE id=$2 AND active=TRUE) RETURNING id,status`,
+          [req.params.id,req.driver.id], 'driver', req.driver.id, 'driver:rejected');
+      }else if(status==='completed'){
         const client=await db.connect();
         try {
           await client.query('BEGIN');
