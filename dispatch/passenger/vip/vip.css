@@ -174,7 +174,15 @@ a.fleet-vehicle{border:1px solid var(--line);border-radius:12px;background:#211a
 .suburban-vip-wide .partner-vip-cover{padding:0;background:#15100b}
 .partner-welcome{z-index:2;position:absolute;inset:auto auto clamp(2.2rem,7vh,3rem) clamp(.8rem,3vw,2rem)}
 .partner-welcome h1{margin:.35rem 0 0;text-shadow:0 2px 9px #000}
-.suburban-vip-wide .suburban-vip-cover.partner-vip-cover::before{opacity:.92;background-size:auto,auto,max(100%,278cqh) auto}
+.suburban-vip-wide .suburban-vip-cover.partner-vip-cover::before{
+  opacity:1;
+  background-image:
+    linear-gradient(0deg,#07050488 0%,#07050425 17%,transparent 32%),
+    url("/passenger-assets/suburban1-vip-boston-02.jpg");
+  background-position:center,center top;
+  background-repeat:no-repeat;
+  background-size:auto,max(100%,278cqh) auto;
+}
 
 /* Keep the supplied crest and wordmark intact at every tablet aspect ratio. */
 .suburban-vip-wide .suburban-vip-cover:not(.partner-vip-cover){
