@@ -176,6 +176,16 @@ function createDispatchRouter({db, requireAdmin, requireDriver}) {
       res.json(q.rows[0]);
     } catch(e){next(e)}
   });
+  // Reassignment is allowed only before departure, with explicit stale-state protection.
+  router.post('/admin/trips/:id/reassign',requireAdmin,async(req,res,next)=>{
+    try {
+      const {driverId,previousDriverId}=req.body||{};
+      if(!Number.isSafeInteger(driverId)||driverId<1||!Number.isSafeInteger(previousDriverId)||previousDriverId<1||driverId===previousDriverId)return res.status(400).json({error:'Invalid reassignment'});
+      const q=await updateAndAudit("UPDATE dispatch_trips SET driver_id=$1,status='assigned',updated_at=NOW() WHERE id=$2 AND driver_id=$3 AND status IN ('assigned','accepted') AND on_my_way_at IS NULL AND arrived_at IS NULL AND EXISTS (SELECT 1 FROM dispatch_drivers WHERE id=$1 AND active=TRUE) RETURNING id,status,driver_id",[driverId,req.params.id,previousDriverId],'admin',req.session?.userId||'admin','reassigned');
+      if(!q.rowCount)return res.status(409).json({error:'Trip no longer eligible for reassignment'});
+      res.json(q.rows[0]);
+    }catch(e){next(e)}
+  });
   router.get('/driver/trips',requireDriver,async(req,res,next)=>{
     try {
       const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,status FROM dispatch_trips WHERE driver_id=$1 AND status IN ('assigned','accepted','started','no_show') AND EXISTS (SELECT 1 FROM dispatch_drivers WHERE id=$1 AND active=TRUE) ORDER BY pickup_at",[req.driver.id]);
