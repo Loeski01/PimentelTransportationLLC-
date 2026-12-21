@@ -1162,6 +1162,8 @@ el('calcular').addEventListener('click',async()=>{
     ?siteText("The 10% promotion does not apply to this category when a leg exceeds 100 road miles.", "El 10% no aplica a esta categoría si un trayecto supera 100 millas por carretera.")
     :data.discountPercent===0?(stops.length ? siteText("No promotion applies to this route.","No aplica promoción a esta ruta.") : data.outbound?.pricingRule==='logan_suv_flat' || data.inbound?.pricingRule==='logan_suv_flat' ? siteText("Boston Logan flat fare. No airport surcharge or discount.", "Tarifa fija de Boston Logan. Sin recargo de aeropuerto ni descuento.") : tier==='sedan'?'':siteText("The 10% discount does not apply to Logan Comfort trips within 6 miles.", "El 10% no aplica a viajes Comfort de Logan dentro de 6 millas.")):promotionText(data.subtotalCents+data.extrasCents,data.discountCents,['luxury','sedan','cadillac'].includes(tier));
    el('quoteDetails').textContent=data.extrasCents?siteText("Includes airport fees: ","Incluye cargos de aeropuerto: ")+money(data.extrasCents):'';
+   if(data.outbound?.routeDetailsUnavailable===true||data.inbound?.routeDetailsUnavailable===true)
+    el('quoteDetails').textContent=siteText("Flat fare verified. Distance and travel time are temporarily unavailable.","Tarifa fija verificada. La distancia y el tiempo de viaje no están disponibles temporalmente.");
    if(stops.length)el('quoteDetails').textContent+=
     (el('quoteDetails').textContent?' · ':'')+siteText("With stops: ","Con paradas: ")+
     (data.outbound.miles+data.inbound.miles).toFixed(1)+siteText(" total miles · "," millas en total · ")+
@@ -1174,7 +1176,8 @@ el('calcular').addEventListener('click',async()=>{
    updateTotals();
    return;
   }
-  if(!Number.isSafeInteger(data.amount)||data.amount<0||!Number.isFinite(data.miles)||!Number.isFinite(data.minutes))throw new Error(siteText("Unable to verify the fare.", "No se pudo verificar la tarifa."));
+  const verifiedFlatOnly=!stops.length&&data.pricingRule==='logan_suv_flat'&&data.routeDetailsUnavailable===true&&data.miles===null&&data.minutes===null;
+  if(!Number.isSafeInteger(data.amount)||data.amount<0||(!verifiedFlatOnly&&(!Number.isFinite(data.miles)||!Number.isFinite(data.minutes))))throw new Error(siteText("Unable to verify the fare.", "No se pudo verificar la tarifa."));
   if(!currentRoute())return;
   setManualQuoteButton(false);
   quote={from,to,stops,tier,amount:data.amount,service};
@@ -1183,6 +1186,7 @@ el('calcular').addEventListener('click',async()=>{
   el('quotePromotion').hidden=!(data.discountCents>0||longSuvTrip);
   el('quotePromotion').textContent=longSuvTrip?siteText("The 10% promotion does not apply to this category over 100 road miles.", "El 10% no aplica a esta categoría en viajes de más de 100 millas por carretera."):data.discountCents>0?promotionText(data.originalFareCents,data.discountCents,['luxury','sedan','cadillac'].includes(tier)):'';
   el('quoteDetails').textContent=data.pricingRule==='logan_suv_flat'?siteText("Boston Logan flat fare · No airport surcharge or discount", "Tarifa fija de Boston Logan · Sin recargo de aeropuerto ni descuento"):data.miles.toFixed(1)+siteText(" miles · ", " millas · ")+Math.round(data.minutes)+siteText(" minutes", " minutos")+(data.airportFee?siteText(" · Airport: $", " · Aeropuerto: $")+Number(data.airportFee).toFixed(2):'');
+  if(verifiedFlatOnly)el('quoteDetails').textContent+=siteText(" · Distance and travel time temporarily unavailable"," · Distancia y tiempo de viaje no disponibles temporalmente");
   if(stops.length)el('quoteDetails').textContent+=siteText(" · Stops: "," · Paradas: ")+stops.length;
   el('quoteResult').hidden=false;el('quoteStatus').textContent=siteText("Fare calculated. Complete your request.", "Tarifa calculada. Completa tu solicitud.");
   updateTotals();
