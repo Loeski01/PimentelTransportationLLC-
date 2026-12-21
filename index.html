@@ -1124,7 +1124,7 @@ el('calcular').addEventListener('click',async()=>{
  const stops=stopValues();
  if(stops.some(address=>!address)){el('quoteStatus').textContent=siteText('Complete or remove each stop.','Completa o quita cada parada.');return;}
  const currentRoute=()=>tripType.value===service&&selectedTier()===tier&&el('origen').value.trim()===from&&el('destino').value.trim()===to&&sameStops(stops,stopValues())&&(!round||timingKey===scheduleKey());
- if(!from||!to){el('quoteStatus').textContent=siteText("Enter pickup and destination, including city and state.", "Escribe recogida y destino, con ciudad y estado.");return;}
+ if(!from||!to){el('quoteStatus').textContent=siteText("Enter the pickup and drop-off street addresses with city and state or ZIP.", "Escribe la calle de recogida y destino con ciudad y estado, o con el ZIP.");return;}
  if(round&&!returnIsValid(timing)){el('quoteStatus').textContent=siteText("Enter a return time after pickup.","El regreso debe ser después de la salida.");return;}
  const btn=el('calcular');if(btn.disabled)return;btn.disabled=true;el('quoteStatus').textContent=siteText("Calculating fare. The first request may take up to 75 seconds.", "Calculando tarifa. La primera consulta puede tardar hasta 75 segundos.");
  roundTripHelp(false);quote=null;el('quoteResult').hidden=true;updateTotals();
@@ -1132,6 +1132,15 @@ el('calcular').addEventListener('click',async()=>{
  try{
   const response=await fetch(API+(round?'/api/round-trip-quote':'/api/quote'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from,to,tier,...stopsPayload(stops),...(round?timing:{})}),signal:controller.signal});
   const data=await response.json();
+  if(!response.ok&&data.code==='ADDRESS_NEEDS_ZIP'){
+   if(!currentRoute())return;
+   setManualQuoteButton(false);
+   el('quoteStatus').textContent=siteText(
+    "This street address matches more than one location. Add the correct ZIP code to calculate your fare.",
+    "La dirección coincide con más de un lugar. Añade el ZIP correcto para calcular la tarifa."
+   );
+   return;
+  }
   if(!response.ok&&data.code==='BOSTON_STREET_ZIP'){
    if(!currentRoute())return;
    el('quoteStatus').textContent=siteText(
