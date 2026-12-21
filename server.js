@@ -24,6 +24,7 @@ const stripeQaHost=process.env.RENDER_SERVICE_NAME === 'pimentel-stripe-sandbox-
 if(stripeQaHost&&!stripeSandbox)throw Error('This service must run in Stripe test mode');
 const stripeQa=stripeQaHost?require('./booking/qa-bridge').qaBridge():null;
 if(stripeQaHost&&!stripeQa)throw Error('Missing dedicated QA fixture configuration');
+const geoapify= stripeQa ? require('./booking/geoapify-routing-qa').geoapifyQa() : null;
 const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRetries: 0 }) : null;
 // The preflight host never accepts other routes that could create or send a commercial booking.
 if(stripeSandbox){
@@ -42,7 +43,8 @@ if(stripeSandbox){
   if(!source.includes(marker))return res.sendStatus(503);
   res.set('Cache-Control','no-store').set('X-Robots-Tag','noindex, nofollow')
    .set('Content-Security-Policy',"connect-src 'self' https://photon.komoot.io; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-   .type('html').send(source.replace(marker,'data-stripe-preflight="true"'));
+   .type('html').send(source.replace(marker,'data-stripe-preflight="true"').replace(
+    '<p id="quotePromotion"',(geoapify ? '<p>QA routing for selected public landmarks: <a href="https://www.geoapify.com/">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>' : '')+'<p id="quotePromotion"'));
  });
 }
 
@@ -398,6 +400,16 @@ async function getRoute(from, to, stops = []) {
   if (cached && cached.expires > Date.now()) return cached.value;
   return shareMapRequest(routeInFlight, key, async () => {
     const signal = AbortSignal.timeout(stops.length ? 30000 : 10000); // One deadline for the complete map operation.
+    const sampleAddresses=[from,...stops,to];
+    const samplePoints=geoapify&&sampleAddresses.map(geoapify.pointFor);
+    if(samplePoints&&samplePoints.every(Boolean)){
+      const route=await geoapify.drive(sampleAddresses,signal);
+      const places=samplePoints.map((point,index)=>({...point,display_name:sampleAddresses[index]}));
+      const value={a:places[0],b:places.at(-1),route,intermediate:places.slice(1,-1)};
+      if(routeCache.size>=500)routeCache.delete(routeCache.keys().next().value);
+      routeCache.set(key,{value,expires:Date.now()+300000});
+      return value;
+    }
     const canParallelize = process.env.CENSUS_BACKUP_GEOCODING === "true" &&
       !LOGAN_QUOTE_ALIASES.test(from) && !LOGAN_QUOTE_ALIASES.test(to);
     // Each fallback may need a network round trip. Keep both within the shared deadline.
