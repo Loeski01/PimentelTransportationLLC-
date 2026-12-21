@@ -24,6 +24,9 @@ test('city and ZIP modes validate the same public address without silently addin
   assert.equal(result.zipTyped,false);
   assert.equal(result.postcode,'02199');
  }
+ assert.deepEqual(publicLandmark('100 Cambridge St, Boston').possibleZips,['02114','02129']);
+ assert.equal(publicLandmark('100 Cambridge St, Boston').postcode,null);
+ assert.equal(publicLandmark('100 Cambridge St, 02129').postcode,'02129');
  assert.equal(publicLandmark('02199'),null);
  assert.equal(publicLandmark('Boston'),null);
  assert.equal(publicLandmark('800 Boylston St, Cambridge, MA'),null);
@@ -61,6 +64,8 @@ test('queries exact geocodes once, routes their actual coordinates, rejects bad 
   return {ok:true,json:async()=>({features:[{properties:{distance:5000,time:600,distance_units:'meters',legs:[{distance:5000,time:600}]}}]})};
  }});
  await assert.rejects(api.drive([a.replace('02114','02111'),b]),{code:'ADDRESS_NOT_FOUND'});
+ await assert.rejects(api.drive(['100 Cambridge St Boston',b]),error=>
+  error.code==='ADDRESS_NEEDS_ZIP' && /02114.*02129/.test(error.message));
  assert.equal(paths.length,0);
  const value=await api.drive([a,b]);
  assert.equal(value.distance,5000);
