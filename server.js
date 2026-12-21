@@ -184,6 +184,20 @@ async function locate(address, signal) {
 async function locateUncached(address, signal, key) {
   let place;
   const backupEnabled = process.env.CENSUS_BACKUP_GEOCODING === "true";
+  if(backupEnabled&&process.env.CENSUS_CITY_OR_ZIP_QUOTES==='true'){
+    const {structuredAddress,locateWithCensus}=require("./booking/census-geocoder");
+    const requested=structuredAddress(address);
+    if(requested&&(!requested.city||!requested.zip)){
+      // New input modes require exact verification; never use a ZIP centroid
+      // or silently select one of several same-number streets.
+      const verified=await locateWithCensus(address,mapWithDeadline(signal,5200),getJSON,{disambiguate:true});
+      if(!verified)throw new QuoteError(422,"ADDRESS_NEEDS_DETAIL","Check the street, city and state or valid ZIP. / Verifica la calle, la ciudad y el estado o un ZIP válido.");
+      if(addressCache.size>=1000)addressCache.delete(addressCache.keys().next().value);
+      addressCache.set(key,{place:verified,expires:Date.now()+300000});
+      return verified;
+    }
+  }
+
   if (!backupEnabled) checkGeocoderCooldown();
   let primaryError;
   let degraded = false;
@@ -315,6 +329,8 @@ function sendError(res, error) {
   if (error.name === "TimeoutError" || error.name === "AbortError") {
     return res.status(504).json({ code: "QUOTE_TIMEOUT", error: "El cálculo tardó demasiado. Inténtalo nuevamente en unos segundos." });
   }
+  if(error.code==='ADDRESS_NEEDS_ZIP'&&Array.isArray(error.zipOptions))
+    return res.status(422).json({code:error.code,zipOptions:error.zipOptions,error:error.message});
   res.status(error.status || 502).json({ code: error.code || "MAP_ERROR", error: error.status ? error.message : "No se pudo consultar la ruta. Inténtalo más tarde." });
 }
 
@@ -421,7 +437,7 @@ function exactLoganForFlatFare(address) {
 async function verifiedLoganFlatFare(from,to,tier,stops,error) {
   // Road distance doesn't set the published flat fare. Never estimate it or a
   // detour when routing is down, and never use an unverified address.
-  if(process.env.CENSUS_BACKUP_GEOCODING!=='true'||stops.length||!['luxury','cadillac','sedan'].includes(tier)||
+  if(['ADDRESS_NEEDS_ZIP','ADDRESS_NEEDS_DETAIL'].includes(error.code)||process.env.CENSUS_BACKUP_GEOCODING!=='true'||stops.length||!['luxury','cadillac','sedan'].includes(tier)||
       (error instanceof QuoteError&&error.status<500&&error.code!=="ADDRESS_NOT_FOUND"))return null;
   const fromLogan=exactLoganForFlatFare(from),toLogan=exactLoganForFlatFare(to);
   if(fromLogan===toLogan)return null;
