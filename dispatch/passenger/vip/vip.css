@@ -1,0 +1,220 @@
+:root{color-scheme:dark;--gold:#f6cf74;--gilt:#b88436;--muted:#c8bb9e;--line:#685233;--ink:#11100e;font-family:system-ui,-apple-system,sans-serif;background:#090807;color:#fff7e6}
+*{box-sizing:border-box}body{margin:0}button,a,input,select{font:inherit}button,a{touch-action:manipulation}a{color:var(--gold)}button{min-height:44px;color:inherit;background:#211a12;border:1px solid var(--line);border-radius:12px;padding:.55rem .75rem;font-weight:650;cursor:pointer}button:hover{border-color:var(--gold)}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #8fffe1;outline-offset:2px}button:disabled{opacity:.45;cursor:not-allowed}button[aria-current],.gold{background:linear-gradient(150deg,#fff1b8,#eac06a 49%,#b27832);color:#211306;box-shadow:inset 0 1px #fff2c5,0 5px 14px #070501bd;border-color:#f4cc79}
+#shell{height:100vh;height:100dvh;display:grid;grid-template-columns:clamp(130px,19vw,230px) minmax(0,1fr);overflow:hidden;background:radial-gradient(ellipse at 80% 0,#352815,#0a0908 65%)}
+aside{min-height:0;display:flex;flex-direction:column;gap:.45rem;padding:max(10px,env(safe-area-inset-top)) .55rem max(6px,env(safe-area-inset-bottom)) max(.55rem,env(safe-area-inset-left));background:#0b0a09;border-right:1px solid var(--line)}
+#brand{min-height:36px;display:flex;align-items:center;justify-content:center;gap:.4rem;font:700 clamp(12px,1.5vw,20px) Georgia,serif;color:var(--gold);text-align:center}#brand img{display:block;max-width:96%;max-height:58px;object-fit:contain}
+nav{display:grid;gap:4px;overflow:auto;scrollbar-width:thin}nav :is(button,a){text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:clamp(.76rem,1.43vw,1.05rem);padding:.45rem}nav a,.booking-link{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:12px;text-decoration:none;font-weight:650}nav a{background:#211a12;color:inherit}nav a:hover{border-color:var(--gold)}nav :is(button,a){min-height:44px}nav .icon{margin-right:.3em}#network{font-size:.75rem;color:var(--muted);text-align:center;margin-top:auto;min-height:14px}
+#stage{min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:.7rem;padding:max(.7rem,env(safe-area-inset-top)) max(.7rem,env(safe-area-inset-right)) max(.7rem,env(safe-area-inset-bottom)) .7rem}
+main{overflow:auto;position:relative;min-height:0;border:1px solid var(--line);border-radius:20px;padding:clamp(.7rem,2vw,1.8rem);background:#15110d;scrollbar-width:thin}main.home{overflow:hidden;background:#16110c}main h1{font:700 clamp(1.55rem,4vw,3.4rem) Georgia,serif;margin:0 0 .5rem;color:#fff2d1}label,h2{font-weight:700}main h2{margin:.2rem 0 .45rem}p{margin:.35rem 0 .9rem;color:#eee1c7;line-height:1.42}
+.hero{position:absolute;inset:0;margin:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:clamp(15px,3vw,36px);background:#211810;border:0;text-align:left;border-radius:0;width:100%;overflow:hidden}.hero img{position:absolute;width:100%;height:100%;inset:0;object-fit:cover}.hero:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#0a0806ef,#110b0650 37%,transparent 75%);pointer-events:none}.hero strong,.hero span,.hero h1,.hero small{position:relative;z-index:1}.eyebrow{color:var(--gold);font-weight:700;letter-spacing:.18em;text-transform:uppercase;font-size:.8rem}.hint{color:#fff0cb;margin-top:.25rem}.row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:.6rem}.cards button{min-height:65px;text-align:left}.cards img{width:100%;height:clamp(42px,10vh,110px);object-fit:cover;border-radius:8px;margin-bottom:.25rem}
+#dock{display:flex;align-items:center;justify-content:flex-end;gap:.6rem;min-width:0}#dock:empty{display:none}.dock-copy{margin-right:auto;color:var(--gold);font:italic 1rem Georgia,serif}.qr-control,.tip-card{display:flex;align-items:center;gap:.5rem;text-align:left}.qr-control img{border-radius:4px;background:white;width:clamp(55px,9vw,106px);height:auto}.qr-large{width:min(250px,54vh,65%);height:auto;display:block;background:white;border-radius:8px}.tip-card{flex-direction:column;color:#17120f;background:#ffefbb}.tip-card img{width:min(130px,100%);height:auto}.tip-card.venmo{background:#dbedff}.tip-card.zelle{background:#ebdcff}.tip-card.cash-app{background:#ddf5df}.tip-card.selected img{width:min(280px,48vh,100%)}.tip-card.selected{width:100%;max-width:320px}.film{width:100%;max-height:49vh;display:block;background:#050505;margin:.4rem 0 .6rem}audio{width:min(100%,480px);display:block;margin:.55rem 0}small{color:#e9d7b5}.muted{color:var(--muted)}.callout{border:1px solid var(--line);padding:.8rem;border-radius:12px}.tour-photo{width:min(440px,100%);max-height:40vh;object-fit:cover;border-radius:12px}
+.admin{max-width:960px;margin:auto;padding:1.1rem}.admin form{display:grid;gap:.75rem}.admin fieldset{border:1px solid var(--line);border-radius:12px;display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}.admin label{display:flex;gap:.35rem;flex-wrap:wrap;align-items:center}.admin input:not([type=checkbox]),.admin select{border-radius:8px;padding:.5rem;background:#19130e;color:white;border:1px solid var(--line);width:100%;min-height:40px}.admin iframe{width:100%;height:min(60vw,590px);border:1px solid var(--line);border-radius:12px;margin-top:.7rem}.admin .status{min-height:1.4em}
+@media(min-height:570px){nav :is(button,a){min-height:46px}}@media(max-height:550px){nav{gap:2px}nav :is(button,a){min-height:38px}#brand img{max-height:36px}#dock .dock-copy{display:none}#dock img{width:48px}#stage{gap:.35rem}}
+@media(max-width:550px) and (orientation:portrait){#shell{grid-template-columns:104px minmax(0,1fr)}aside{padding-left:.3rem;padding-right:.3rem}nav :is(button,a){white-space:normal}nav .icon{display:none}#dock{flex-wrap:wrap;justify-content:center}.dock-copy{display:none}#stage{padding:.35rem}.qr-control{padding:.25rem;gap:.3rem}.qr-control img{width:38px}}
+
+.youtube-shortcut{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem;margin:.65rem 0 1rem}.youtube-link,.booking-link{display:inline-flex;align-items:center;min-height:44px;padding:.55rem .85rem;border:1px solid var(--gold);border-radius:12px;text-decoration:none;font-weight:700}
+
+.language-choices button{min-height:62px;text-align:center;font-size:clamp(1rem,2vw,1.35rem)}
+.localized-slide-title{font-size:clamp(1.4rem,3.5vw,3rem);color:#fff2d1}
+html:is([lang="fr"],[lang="pt-BR"],[lang="it"]) nav :is(button,a){white-space:normal;line-height:1.15}
+
+.music-genres{margin-bottom:.7rem}.music-genres button[aria-pressed="true"]{border-color:var(--gold);background:#3a2c17;color:#fff1c7}
+.music-status:empty{display:none}.music-info{margin-top:.55rem;color:var(--muted)}.music-info summary{min-height:44px;padding:.65rem 0;cursor:pointer;color:var(--gold);touch-action:manipulation}.music-info summary:focus-visible{outline:3px solid #8fffe1;outline-offset:2px}.music-info small{display:inline-block;margin-top:.35rem}
+
+a.qr-control{min-height:44px;color:inherit;background:#211a12;border:1px solid var(--line);border-radius:12px;padding:.55rem .75rem;font-weight:650;text-decoration:none}a.qr-control:hover{border-color:var(--gold)}@media(max-width:550px) and (orientation:portrait){a.qr-control{padding:.25rem}}
+
+/* Large-tablet presentation is limited to Pimentel's own Suburban 1 VIP. */
+#shell.suburban-vip-wide{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.suburban-vip-wide>aside{grid-row:2;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.45rem;border-right:0;border-top:1px solid var(--line);padding:.35rem max(.5rem,env(safe-area-inset-right)) max(.35rem,env(safe-area-inset-bottom)) max(.5rem,env(safe-area-inset-left))}
+.suburban-vip-wide #brand img{width:clamp(42px,7vw,86px);height:40px;max-height:none}
+.suburban-vip-wide #network{grid-column:1/-1;margin:0;min-height:0}.suburban-vip-wide #network:empty{display:none}
+.suburban-vip-wide nav{grid-template-columns:repeat(auto-fit,minmax(126px,1fr));scrollbar-width:none}
+.suburban-vip-wide nav :is(button,a){white-space:normal;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.1;color:#fff}
+.suburban-vip-wide nav button[aria-current]{background:#634517;color:#fff}
+.suburban-vip-wide #stage{grid-row:1;padding:0;gap:0}
+.suburban-vip-wide main{border-radius:0}
+.suburban-vip-wide #dock:not(:empty){padding:.25rem max(.5rem,env(safe-area-inset-right)) .25rem max(.5rem,env(safe-area-inset-left))}
+.suburban-vip-wide .qr-control img{width:clamp(42px,5vw,69px)}
+.suburban-vip-slide main{border:0;padding:0;background:#090807;isolation:isolate}
+.boston-photo{position:absolute;inset:0;padding:0;border:0;border-radius:0;width:100%;height:100%;background:#0b0908;text-align:left;overflow:hidden;isolation:isolate}
+.boston-photo:focus-visible{outline-offset:-4px}
+.boston-photo img:first-child,.boston-photo .boston-backdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:-1}
+.boston-photo .boston-backdrop{object-fit:cover;filter:blur(24px) brightness(.36);transform:scale(1.08);z-index:-2}
+.boston-photo .boston-mark{position:absolute;inset:max(12px,env(safe-area-inset-top)) auto auto max(12px,env(safe-area-inset-left));width:clamp(76px,14vw,180px);max-height:clamp(46px,12vh,110px);object-fit:contain;filter:drop-shadow(0 2px 5px #000)}
+.boston-caption{position:absolute;inset:auto 0 0;display:grid;gap:.18rem;padding:1.65rem max(1rem,env(safe-area-inset-right)) calc(68px + env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left));background:linear-gradient(transparent,#0a0806c9 26%,#0a0806f5 92%);color:#fff}
+.boston-caption strong{font:700 clamp(1.5rem,4.5vw,3.65rem)/1.08 Georgia,serif;color:#fff4d4}
+.boston-caption small{color:var(--gold);font-size:clamp(.7rem,1.6vw,1rem);font-weight:750;letter-spacing:.06em}
+.boston-caption span{font-size:clamp(.82rem,2vw,1.3rem);font-weight:550}
+.boston-controls{position:absolute;z-index:1;bottom:max(.4rem,env(safe-area-inset-bottom));left:max(1rem,env(safe-area-inset-left));right:max(1rem,env(safe-area-inset-right));display:flex;gap:.35rem;align-items:center}
+.boston-controls button{white-space:normal;background:#211a12ef;color:#fff}
+.boston-controls span{color:#fff4d4;font-size:.78rem;text-align:center}
+.boston-picks{margin:0 0 .8rem}
+@media(max-width:620px){.suburban-vip-wide nav{grid-template-columns:repeat(3,minmax(0,1fr))}.suburban-vip-wide nav :is(button,a){padding:.3rem;min-height:44px}.suburban-vip-wide #brand img{max-width:52px}.boston-controls button{font-size:.73rem;padding:.38rem}}
+
+.suburban-vip-wide .suburban-vip-cover{background:#030303;padding:0}
+.suburban-vip-wide .suburban-vip-cover img{object-fit:contain;object-position:center}
+.suburban-vip-wide .suburban-vip-cover::after{display:none}
+
+/* The portrait source has blank black margins above and below the artwork.
+   In landscape, clip only those margins so the original logo reads larger. */
+@media (orientation:landscape){
+  .suburban-vip-wide .suburban-vip-cover img{inset:-10% 0 auto;height:120%}
+}
+
+/* Use the top of César's original photograph so the sunset gets more room.
+   The rendered viewport stops above the large caption baked into the photo. */
+.suburban-vip-wide .suburban-vip-cover{isolation:isolate;container-type:size;--logo-shade-x:50%}
+.suburban-vip-wide .suburban-vip-cover::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+    radial-gradient(ellipse 40% 88% at var(--logo-shade-x) 57%,#070504e8 0%,#100906ad 45%,transparent 100%),
+    linear-gradient(180deg,#f29b6a28 0%,#a4447020 26%,transparent 65%,#06050738 100%),
+    url("/passenger-assets/suburban1-vip-boston-02.jpg") center top/cover no-repeat;
+  background-size:auto,auto,max(100%,263cqh) auto;
+}
+@media (min-width:700px) and (orientation:landscape){
+  .suburban-vip-wide .suburban-vip-cover{--logo-shade-x:25%}
+  .suburban-vip-wide .suburban-vip-cover img{inset:-5% 0 auto;height:110%;object-position:13% center}
+}
+.suburban-vip-wide .suburban-vip-cover .home-location{
+  position:absolute;inset:auto max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) auto;
+  z-index:2;padding:.34em .68em;border:1px solid #e2be765e;border-radius:5px;
+  background:#0e0a08d9;color:#fff0cd;font-weight:650;font-size:clamp(.68rem,1.15vw,.86rem);
+  letter-spacing:.05em;white-space:nowrap
+}
+.suburban-vip-wide .suburban-vip-cover img{mix-blend-mode:screen}
+.suburban-vip-wide .suburban-vip-cover::after{
+  display:block;z-index:1;
+  background:
+    radial-gradient(ellipse at 50% -28%,#f8bb4924,transparent 59%),
+    linear-gradient(90deg,transparent,#e5ac5266,transparent) top/100% 1px no-repeat;
+}
+
+/* Let tip cards and their existing QR images use the whole tablet panel. */
+@media (orientation:landscape) and (min-width:700px) and (min-height:440px){
+  .suburban-vip-wide main.suburban-tips{
+    display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:.4rem;
+    padding:clamp(.7rem,1.7vw,1.35rem);
+    background:radial-gradient(ellipse at 18% 0,#effbb8,#d8ef87 53%,#bcd968);
+    color:#1b2609;
+  }
+  .suburban-vip-wide main.suburban-tips-single{grid-template-rows:auto auto minmax(0,1fr) auto}
+  .suburban-tips :is(h1,p){margin:0;color:#1b2609}
+  .suburban-tips>.cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.45rem,1.1vw,1rem)}
+  .suburban-tips>.row{display:grid;justify-items:center;align-items:stretch}
+  .suburban-tips .tip-card{
+    container-type:size;min-width:0;min-height:0;max-width:none;
+    justify-content:center;gap:clamp(.3rem,1vh,.8rem);padding:clamp(.5rem,1.35vw,1rem);
+    text-align:center;font-size:clamp(1rem,1.95vw,1.5rem);
+  }
+  .suburban-tips .tip-card img{
+    width:min(100%,clamp(125px,30dvh,285px));
+    width:min(100%,68cqh,285px);height:auto;aspect-ratio:1;object-fit:contain;margin:0;
+  }
+  .suburban-tips .tip-card.selected{width:min(100%,530px)}
+  .suburban-tips .tip-card.selected img{
+    width:min(100%,clamp(130px,34dvh,350px));width:min(100%,92cqh,350px);
+  }
+  .suburban-tips-single>button{justify-self:center}
+}
+
+/* A compact showroom on the Pimentel passenger screen, independent of booking. */
+.suburban-vip-wide main.suburban-fleet{padding:clamp(.7rem,1.65vw,1.35rem);background:radial-gradient(ellipse at 50% 110%,#39240f,#12100d 72%)}
+.suburban-fleet h1{font-size:clamp(1.65rem,3.5vw,2.8rem);margin:0}
+.suburban-fleet>p{margin:.15rem 0 .5rem}
+.suburban-fleet .fleet-heading{font-size:.8rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#efcb81;margin:.55rem 0 .3rem}
+.fleet-services,.fleet-vehicles{display:grid;gap:clamp(.3rem,.8vw,.7rem)}
+.fleet-services{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fleet-vehicles{grid-template-columns:repeat(4,minmax(0,1fr))}
+.suburban-fleet :is(button[aria-pressed="true"],a[aria-current="true"]){border-color:#f8d17e;background:#3c2a15;box-shadow:0 0 0 1px #eac16a;color:#fff2ca}
+.fleet-services button{padding:.35rem;font-size:clamp(.78rem,1.45vw,1.03rem)}
+.fleet-vehicle{display:grid;grid-template-rows:auto 1fr;padding:0;overflow:hidden;text-align:left}
+a.fleet-vehicle{border:1px solid var(--line);border-radius:12px;background:#211a12;color:inherit;text-decoration:none}
+.fleet-vehicle img{display:block;width:100%;height:clamp(62px,15dvh,175px);object-fit:cover;background:#090806}
+.fleet-vehicle-name{display:grid;align-content:center;gap:.13rem;padding:.42rem .5rem;font-size:clamp(.78rem,1.45vw,1.08rem)}
+.fleet-vehicle-name small,.fleet-status small{font-size:clamp(.73rem,1.12vw,.92rem)}
+.fleet-footer,.fleet-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .65rem}
+.fleet-footer{margin-top:.55rem;justify-content:space-between}
+.fleet-status{display:grid;gap:.12rem}
+.fleet-actions .booking-link{font-size:.86rem}
+.fleet-actions [hidden]{display:none}
+@media (max-width:630px){.fleet-vehicles{grid-template-columns:repeat(2,minmax(0,1fr))}.fleet-vehicle img{height:clamp(72px,16vh,126px)}}
+
+/* The owner supplied a vertical clip: keep the whole frame on wide tablets. */
+.film.vip-owner-clip{object-fit:contain;background:radial-gradient(ellipse at center,#21170d,#090807 74%)}
+
+.youtube-trial{border:1px solid var(--line);border-radius:12px;padding:.6rem;margin:0 0 1rem;background:#211a12}
+.youtube-trial>summary{cursor:pointer;color:var(--gold);font-weight:750;padding:.35rem}
+.youtube-trial input{width:min(100%,25rem);min-height:44px;padding:.45rem .6rem;border:1px solid var(--line);border-radius:8px;background:#110e0b;color:#fff7e6}
+/* Reserve space for the visible YouTube player; neither overlay nor detach it on navigation. */
+.youtube-docked #stage{grid-template-rows:minmax(0,1fr) auto auto}
+.youtube-docked #stage>main{grid-row:1}
+.youtube-docked #dock{grid-row:3}
+.youtube-view{grid-row:2;display:grid;grid-template-rows:auto auto;align-content:center;gap:.2rem;padding:.25rem;min-width:0;background:#0b0908;border:1px solid var(--line)}
+.youtube-view>button{justify-self:end;width:44px;padding:0;font-size:1.5rem;line-height:1}
+.youtube-trial-player{display:block;width:100%;min-width:200px;height:clamp(200px,32dvh,270px);border:0;background:#000}
+@media(min-width:480px) and (orientation:landscape){
+  .youtube-docked #stage{grid-template-columns:minmax(0,1fr) minmax(248px,min(40%,480px));grid-template-rows:minmax(0,1fr) auto}
+  .youtube-docked #stage>main,.youtube-docked #dock{grid-column:1}
+  .youtube-docked #dock{grid-row:2}
+  .youtube-view{grid-row:1/3;grid-column:2;align-content:start}
+}
+@media(min-width:480px) and (max-height:410px) and (orientation:landscape){
+  .youtube-docked nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .youtube-view{grid-template-columns:minmax(200px,1fr) auto;grid-template-rows:auto;align-items:start}
+  .youtube-view>button{grid-column:2;grid-row:1;width:38px}
+  .youtube-trial-player{grid-column:1;grid-row:1}
+}
+.youtube-trial-status:empty{display:none}
+
+/* The partner carousel fills its panel while keeping that screen's menu and review QR. */
+.partner-vip-tour main{padding:0;background:#090807;isolation:isolate}
+.partner-vip-tour .boston-caption{padding-left:clamp(.65rem,2vw,1.3rem);padding-right:clamp(.65rem,2vw,1.3rem)}
+
+.suburban-vip-wide .partner-vip-cover{padding:0;background:#15100b}
+.partner-welcome{z-index:2;position:absolute;inset:auto auto clamp(2.2rem,7vh,3rem) clamp(.8rem,3vw,2rem)}
+.partner-welcome h1{margin:.35rem 0 0;text-shadow:0 2px 9px #000}
+.suburban-vip-wide .suburban-vip-cover.partner-vip-cover::before{
+  opacity:1;
+  background-image:
+    linear-gradient(0deg,#07050488 0%,#07050425 17%,transparent 32%),
+    url("/passenger-assets/suburban1-vip-boston-02.jpg");
+  background-position:center,center top;
+  background-repeat:no-repeat;
+  background-size:auto,max(100%,278cqh) auto;
+}
+
+/* Keep the supplied crest and wordmark intact at every tablet aspect ratio. */
+.suburban-vip-wide .suburban-vip-cover:not(.partner-vip-cover){
+  background:linear-gradient(180deg,#0a0909 0%,#110d0d 77%,#352117 92%,#71462a 100%);
+}
+.suburban-vip-wide .suburban-vip-cover:not(.partner-vip-cover)::before,
+.suburban-vip-wide .suburban-vip-cover:not(.partner-vip-cover)::after{display:none}
+.suburban-vip-wide .suburban-vip-cover:not(.partner-vip-cover) img{
+  inset:0;margin:auto;width:auto;height:auto;min-height:0;max-width:100%;max-height:100%;
+  object-fit:contain;object-position:center;mix-blend-mode:normal;
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 7%,#000 93%,transparent);
+  mask-image:linear-gradient(to right,transparent,#000 7%,#000 93%,transparent)
+}
+@media (orientation:landscape){
+  .suburban-vip-wide .suburban-vip-cover:not(.partner-vip-cover) img{height:100%}
+}
+
+/* Match the public contact card's gold with contrasting text. */
+#dock .driver-contact-control{background:#ffc107;color:#15181c;border-color:#ffc107}
+#dock .driver-contact-control:is(:hover,:focus-visible){background:#ffda63;border-color:#ffda63}
+.driver-contact-dialog{max-inline-size:calc(100% - 2rem);max-block-size:calc(100% - 2rem);box-sizing:border-box;padding:clamp(.6rem,2vh,1.2rem);border:1px solid #ffc107;border-radius:16px;background:#15181c;color:#fff;text-align:center}
+.driver-contact-dialog::backdrop{background:rgba(0,0,0,.74)}
+.driver-contact-dialog h2,.driver-contact-dialog p{margin:.2em 0 .5em}
+#dock .driver-contact-dialog img{display:block;inline-size:min(260px,55vw,46vh);block-size:auto;margin:.4rem auto;border-radius:4px;background:#fff}
+
+/* Keep the harbor and sky in view while leaving room for the welcome. */
+.backup-vip-welcome{padding:clamp(.9rem,3.8vw,3rem)}
+.backup-vip-welcome img{height:145%;object-position:center top}
+.backup-vip-welcome::after{background:linear-gradient(90deg,#080e1ca3,transparent 74%),linear-gradient(0deg,#080c16f2,#10162254 42%,transparent 75%)}
+.backup-vip-welcome h1{text-shadow:0 2px 16px #000;margin:.34rem 0;font-size:clamp(1.8rem,5.2vw,4.4rem)}
+.backup-vip-welcome .eyebrow{color:#ffe298}
+.backup-vip-welcome .hint{color:#fff4dc;font-weight:550}
+
+#dock .driver-contact-soft{background:#e9ce89;border-color:#e9ce89}
+#dock .driver-contact-soft:is(:hover,:focus-visible){background:#f2dfa8;border-color:#f2dfa8}

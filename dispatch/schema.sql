@@ -23,8 +23,13 @@ CREATE TABLE IF NOT EXISTS dispatch_trips (
 -- Additive fields for manually entered service types. Existing rides remain one-way unless classified separately.
 ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS manual_service_type TEXT CHECK (manual_service_type IN ('round_outbound','round_return','hourly'));
 ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS manual_group UUID;
+ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS driver_operational_details JSONB;
+ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS stops TEXT[] NOT NULL DEFAULT '{}'::text[];
 ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS requested_vehicle_tier TEXT CHECK (requested_vehicle_tier IN ('luxury','comfort','cadillac','sedan'));
 ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS manual_duration_minutes SMALLINT CHECK (manual_duration_minutes BETWEEN 30 AND 1440);
+-- Explicit arrival SMS consent is bound to the passenger's current phone.
+ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS arrival_sms_consent_phone TEXT;
+ALTER TABLE dispatch_trips ADD COLUMN IF NOT EXISTS arrival_sms_consented_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS dispatch_trips_driver_idx ON dispatch_trips(driver_id,pickup_at);
 CREATE TABLE IF NOT EXISTS dispatch_trip_audit (
  id BIGSERIAL PRIMARY KEY,
@@ -99,3 +104,11 @@ BEGIN
       CHECK (vehicle_id IN ('vehicle-1', 'vehicle-2', 'ipad-backup'));
   END IF;
 END $$;
+
+-- Independent passenger VIP settings; existing screens and dispatch rows are untouched.
+CREATE TABLE IF NOT EXISTS passenger_vip_settings (
+  vehicle_id TEXT PRIMARY KEY CHECK (vehicle_id IN ('vehicle-1','vehicle-2','ipad-backup')),
+  settings JSONB NOT NULL,
+  previous JSONB,
+  revision INTEGER NOT NULL CHECK (revision > 0)
+);

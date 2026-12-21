@@ -7,6 +7,7 @@ const QRCode = require('qrcode');
 const { rateLimit } = require('express-rate-limit');
 const { vehicles, vehicleLabel } = require('../../booking/vehicle-source');
 
+const vipDefaults = require('./vip/config.json');
 const website = 'https://loeski01.github.io/PimentelTransportationLLC-/';
 
 function bookingLink(vehicle) {
@@ -43,13 +44,20 @@ function createPassengerRouter({ db, requireAdmin }) {
       return res.sendStatus(400);
     }
     try {
-      await db.query(`INSERT INTO passenger_screens (vehicle_id, mode, tips, partner_tips)
+      await db.query(`WITH saved AS (INSERT INTO passenger_screens (vehicle_id, mode, tips, partner_tips)
         VALUES ($1, $2, CASE WHEN $2 = 'pimentel' THEN $3 ELSE FALSE END,
           CASE WHEN $2 = 'partner' THEN $3 ELSE TRUE END)
         ON CONFLICT (vehicle_id) DO UPDATE SET mode = EXCLUDED.mode,
           tips = CASE WHEN EXCLUDED.mode = 'pimentel' THEN EXCLUDED.tips ELSE passenger_screens.tips END,
-          partner_tips = CASE WHEN EXCLUDED.mode = 'partner' THEN EXCLUDED.partner_tips ELSE passenger_screens.partner_tips END`,
-      [vehicle, mode, tips]);
+          partner_tips = CASE WHEN EXCLUDED.mode = 'partner' THEN EXCLUDED.partner_tips ELSE passenger_screens.partner_tips END
+        RETURNING vehicle_id)
+        INSERT INTO passenger_vip_settings AS vip (vehicle_id, settings, revision)
+        SELECT vehicle_id, $4::jsonb, 1 FROM saved
+        ON CONFLICT (vehicle_id) DO UPDATE
+        SET settings = jsonb_set(vip.settings, '{mode}', '"inherit"'::jsonb),
+            revision = vip.revision + 1
+        WHERE vip.settings->>'mode' IS DISTINCT FROM 'inherit'`,
+      [vehicle, mode, tips, { ...vipDefaults, mode: 'inherit' }]);
       res.json({ mode, tips });
     } catch (error) { next(error); }
   });
@@ -120,6 +128,13 @@ function createPassengerRouter({ db, requireAdmin }) {
     } catch (error) { next(error); }
   });
 
+  router.get('/passenger/:vehicle/review-qr.png', async (req, res, next) => {
+    if (!vehicleLabel(req.params.vehicle)) return res.sendStatus(404);
+    try {
+      res.type('png').send(await QRCode.toBuffer('https://g.page/r/CX3wBE94TpFqEBI/review', { width: 360, margin: 4, errorCorrectionLevel: 'M' }));
+    } catch (error) { next(error); }
+  });
+
   router.get('/passenger/:vehicle/booking-qr.png', async (req, res, next) => {
     if (!vehicleLabel(req.params.vehicle)) return res.sendStatus(404);
     try {
@@ -133,9 +148,9 @@ function createPassengerRouter({ db, requireAdmin }) {
     const start = '/passenger/' + vehicle + '/';
     res.type('application/manifest+json').send({
       id: start, start_url: start, scope: start, display: 'standalone', orientation: 'landscape',
-      name: 'Passenger Screen · ' + vehicleLabel(vehicle), short_name: vehicle === 'ipad-backup' ? 'Pimentel iPad' : 'Passenger Screen',
+      name: 'Passenger Screen · ' + vehicleLabel(vehicle), short_name: 'Passenger Screen',
       background_color: '#121212', theme_color: '#121212',
-      icons: [192, 512].map(size => ({ src: '/passenger-assets/icon-' + size + '.png', sizes: size + 'x' + size, type: 'image/png' }))
+      icons: [192, 512].map(size => ({ src: '/passenger-assets/passenger-green-' + size + '.png', sizes: size + 'x' + size, type: 'image/png' }))
     });
   });
 
@@ -164,27 +179,36 @@ function createPassengerRouter({ db, requireAdmin }) {
     res.sendFile(path.join(__dirname, req.params.file));
   });
 
+  const slides = new Set(['back-bay.webp', 'seaport.webp', 'suburban.webp', 'pimentel-hotel-ad.webp',
+    'logan.webp', 'new-hampshire.webp', 'rhode-island.webp', 'suburban1-escalade-exterior.webp',
+    'old-state-house.webp', 'faneuil-hall.webp', 'uss-constitution.webp', 'skyline.webp',
+    'suburban1-boston-library.webp', 'suburban1-fenway-park.webp', 'suburban1-trinity-day.webp',
+    'suburban1-td-garden.webp', 'suburban1-logan-cesar.webp', 'suburban1-comfort-ride.webp',
+    'suburban1-fleet-night.webp', 'suburban1-fleet-detail.webp', 'pimentel-waterfront-ad.webp',
+    'suburban1-meet-cesar.webp', 'suburban1-hourly-cesar.webp', 'suburban1-executive-cesar.webp',
+    'suburban1-meet-cesar-es.webp', 'suburban1-logan-cesar-es.webp',
+    'suburban1-hourly-cesar-es.webp', 'suburban1-executive-cesar-es.webp']);
+  router.get('/passenger-photo-credits', (_req, res) => {
+    res.type('text/plain').sendFile(path.join(__dirname, 'slides/CREDITS.md'));
+  });
   const assets = {
     'logo.png': 'pimentel-approved-logo.png', 'icon-192.png': 'passenger-icon-192.png',
     'icon-512.png': 'passenger-icon-512.png',
     'airport.webp': 'airport-transfer.webp',
-    'executive.webp': 'executive-chauffeur.webp', 'escalade.webp': 'escalade-1.webp',
-    'escalade-interior.webp': 'escalade-4.webp'
+    'executive.webp': 'executive-chauffeur.webp'
   };
   router.get('/passenger-assets/:file', (req, res) => {
     const { file } = req.params;
+    if (/^passenger-(?:green|blue)-(?:180|192|512)\.png$/.test(file)) {
+      return res.sendFile(path.join(__dirname, 'icons', file));
+    }
+    if (['pimentel-welcome-cover.jpg', 'suburban1-vip-home.jpg', 'suburban1-vip-final-cover.jpg'].includes(file)) return res.sendFile(path.join(__dirname, 'slides', file));
     if (['cash-app.png', 'venmo.png', 'zelle.png'].includes(file)) {
       return res.sendFile(path.join(__dirname, 'payments', file));
     }
-    if (['seaport.webp', 'back-bay.webp', 'skyline.webp', 'suburban.webp',
-      'faneuil-hall.webp', 'old-state-house.webp', 'uss-constitution.webp',
-      'beacon-hill-art.webp', 'public-garden-art.webp',
-      'pimentel-waterfront-ad.webp', 'pimentel-hotel-ad.webp',
-      'suburban1-suburban-boston.webp', 'suburban1-fleet-night.webp', 'suburban1-fenway-park.webp', 'suburban1-boston-library.webp',
-      'suburban1-fleet-ad.webp', 'suburban1-td-garden.webp', 'suburban1-escalade-exterior.webp', 'suburban1-trinity-evening.webp',
-      'suburban1-airport-ad.webp', 'suburban1-prudential.webp', 'suburban1-trinity-day.webp'].includes(file)) {
-      return res.set('Cache-Control', 'public, max-age=3600').sendFile(path.join(__dirname, 'slides', file));
-    }
+    if (/^vip-fleet-(?:suburban|escalade|mercedes|highlander)\.webp$/.test(file)) return res.sendFile(path.join(__dirname, 'slides', file));
+    if (/^suburban1-vip-boston-(?:0[12]\.jpg|(?:0[3-9]|1[0-7])\.webp)$/.test(file)) return res.sendFile(path.join(__dirname, 'slides', file));
+    if (['vip-boston-public-market.webp', 'vip-union-oyster-house.webp', 'vip-neptune-oyster.webp', 'vip-backup-boston-sunset.webp'].includes(file) || slides.has(file)) return res.sendFile(path.join(__dirname, 'slides', file));
     if (!Object.hasOwn(assets, file)) return res.sendStatus(404);
     res.sendFile(path.join(__dirname, '../../assets', assets[file]));
   });

@@ -5,6 +5,8 @@ const test=require('node:test');
 const {spawn}=require('node:child_process');
 const {once}=require('node:events');
 const path=require('node:path');
+const os=require('node:os');
+const fs=require('node:fs');
 const {Pool}=require('pg');
 const {SCHEMA,ACTIONS,runOnce}=require('../admin-alerts');
 const url=process.env.DISPATCH_INTEGRATION_DATABASE_URL;
@@ -19,8 +21,14 @@ test('real local PostgreSQL: creation, authorization, reassignment, trip states 
  assert.equal(empty.rows[0].old,null,'use a fresh DB; never truncate preexisting data');
  const password='isolated-test-admin-password-only';
  const intakeKey='isolated-test-intake-secret-only-not-live';
- const child=spawn(process.execPath,[path.resolve(__dirname,'../app.js')],{
+ const mailDir=fs.mkdtempSync(path.join(os.tmpdir(),'dispatch-offline-mail-'));
+ const mailPath=path.join(mailDir,'capture.jsonl');
+ fs.writeFileSync(mailPath,'');
+ const readMail=()=>fs.readFileSync(mailPath,'utf8').trim().split('\n').filter(Boolean).map(JSON.parse);
+ t.after(()=>fs.rmSync(mailDir,{recursive:true,force:true}));
+ const child=spawn(process.execPath,['--require',path.resolve(__dirname,'offline-mail-fixture.cjs'),path.resolve(__dirname,'../app.js')],{
   env:{PATH:process.env.PATH,NODE_PATH:process.env.NODE_PATH,DISPATCH_DATABASE_URL:url,
+       BREVO_API_KEY:'offline-mail-fixture',BREVO_SENDER_EMAIL:'dispatch@example.invalid',TEST_BREVO_CAPTURE:mailPath,
        PORT:String(PORT),DISPATCH_SESSION_SECRET:'isolated-test-session-secret-only-long',
        DISPATCH_ADMIN_PASSWORD:password,BOOKING_SCHEMA_PRODUCTION_ENABLED:'true',BOOKING_INTAKE_PRODUCTION_ENABLED:'true',ROUND_TRIP_PRODUCTION_ENABLED:'true',NODE_ENV:'production',DISPATCH_PRODUCTION_DATABASE_NAME:dbUrl.pathname.slice(1),BOOKING_SERVICE_SECRET:intakeKey},
   stdio:['ignore','pipe','pipe']
@@ -53,12 +61,21 @@ test('real local PostgreSQL: creation, authorization, reassignment, trip states 
  await req(adm+'/notifications','GET',null,d1,403);
  await req(adm+'/trips','GET',null,null,403);
  const v={passengerSurname:'Isolated fixture',pickupAddress:'Fixture A',destinationAddress:'Fixture B',pickupLocal:'2026-12-20T12:00',passengerPhone:''};
- const ride=await req(adm+'/trips','POST',v,a,201);
+ const manualDetails={flightNumber:'DL400',childSeats:[{type:'Booster',age:'7 years',weight:'56 lb'}]};
+ const ride=await req(adm+'/trips','POST',{...v,driverDetails:manualDetails,stops:['Stop one','Stop two'],fareCents:15300},a,201);
+ assert.deepEqual((await req(adm+'/trips','GET',null,a)).find(x=>x.id===ride.id).driver_operational_details,manualDetails);
  const paired=await req(adm+'/trips','POST',{...v,serviceType:'round_trip',returnLocal:'2026-12-21T12:00',returnPickupAddress:'Fixture C',returnDestinationAddress:'Fixture D'},a,201);
  const hourly=await req(adm+'/trips','POST',{...v,destinationAddress:undefined,serviceType:'hourly',durationMinutes:150},a,201);
  const rows=()=>req(adm+'/trips','GET',null,a);
  const get=async id=>(await rows()).find(r=>r.id===id);
  const part=paired.trips;
+ assert.deepEqual((await get(ride.id)).stops,['Stop one','Stop two']);
+ await req(adm+'/trips/'+ride.id,'PATCH',{...v,stops:['Stop two','Stop one'],version:(await get(ride.id)).edit_version},a);
+ assert.deepEqual((await get(ride.id)).stops,['Stop two','Stop one']);
+ assert.equal((await get(ride.id)).fare_cents,15300);
+ await req(adm+'/trips/'+ride.id,'PATCH',{...v,version:(await get(ride.id)).edit_version},a);
+ assert.deepEqual((await get(ride.id)).stops,['Stop two','Stop one']);
+ assert.deepEqual((await get(hourly.id)).stops,[]);
  assert.equal((await get(part[0].id)).manual_group,(await get(part[1].id)).manual_group);
  assert.equal((await get(part[1].id)).destination_address,'Fixture D');
  assert.equal((await get(hourly.id)).manual_duration_minutes,150);
@@ -71,6 +88,8 @@ test('real local PostgreSQL: creation, authorization, reassignment, trip states 
  const state=(driver,id,status,expected=200,extra={})=>req(dri+'/'+id+'/status','POST',{status,...extra},driver,expected);
  await assign(part[0].id,mk.id);await assign(part[1].id,ms.id);await assign(ride.id,mk.id);await assign(hourly.id,ms.id);
  const list1=await req(dri,'GET',null,d1);
+ assert.deepEqual(list1.find(x=>x.id===ride.id).driver_operational_details,manualDetails);
+ assert.deepEqual(list1.find(x=>x.id===ride.id).stops,['Stop two','Stop one']);
  assert(list1.some(x=>x.id===part[0].id)&&!list1.some(x=>x.id===part[1].id));
  assert(list1.every(x=>!Object.keys(x).some(k=>/fare|payment|price|cents/.test(k))));
  await state(d1,ride.id,'accepted');
@@ -89,7 +108,31 @@ test('real local PostgreSQL: creation, authorization, reassignment, trip states 
  await state(d2,ride.id,'started',404);
  await req(dri+'/'+ride.id+'/arrive','POST',{},d2);
  await state(d2,ride.id,'started');await state(d2,ride.id,'completed');
- await state(d1,part[0].id,'rejected');await state(d2,hourly.id,'accepted');
+ await state(d1,part[0].id,'rejected');
+ const returned=await get(part[0].id);
+ assert.equal(returned.status,'approved');
+ assert.equal(returned.driver_id,null);
+ assert.ok((await req(adm+'/trips/'+part[0].id+'/history','GET',null,a)).some(x=>x.action==='driver:rejected'));
+ assert.ok(!(await req(dri,'GET',null,d1)).some(x=>x.id===part[0].id));
+ const legacy=await req(adm+'/trips','POST',{...v,fareCents:12345},a,201);
+ await assign(legacy.id,mk.id);
+ await db.query("UPDATE dispatch_trips SET status='rejected' WHERE id=$1",[legacy.id]);
+ const recover=adm+'/trips/'+legacy.id+'/return-decline-to-dispatch';
+ const {edit_version:version}=await get(legacy.id);
+ assert.equal((await get(legacy.id)).can_return_decline_to_dispatch,false);
+ await req(recover,'POST',{version},a,409);
+ await db.query("INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,'driver',$2,'driver:rejected')",[legacy.id,String(mk.id)]);
+ assert.equal((await get(legacy.id)).can_return_decline_to_dispatch,true);
+ await req(recover,'POST',{version},d1,403);
+ await req(recover,'POST',{version:'stale'},a,409);
+ await req(recover,'POST',{version},a);
+ assert.equal((await get(legacy.id)).status,'approved');
+ assert.equal((await get(legacy.id)).driver_id,null);
+ assert.equal((await get(legacy.id)).fare_cents,12345);
+ await req(recover,'POST',{version},a,409);
+ await req(adm+'/trips/'+legacy.id+'/assign','POST',{driverId:Number(ms.id)},a);
+ assert.ok((await req(dri,'GET',null,d2)).some(x=>x.id===legacy.id));
+ await state(d2,hourly.id,'accepted');
  await req(dri+'/'+hourly.id+'/on-my-way','POST',{},d2);await req(dri+'/'+hourly.id+'/arrive','POST',{},d2);
  await state(d2,hourly.id,'no_show',400);await state(d2,hourly.id,'no_show',404,{confirmAtPickup:true});
  await db.query("UPDATE dispatch_trips SET on_my_way_at=NOW()-INTERVAL '16 minutes',arrived_at=NOW()-INTERVAL '14 minutes 58 seconds' WHERE id=$1",[hourly.id]);
@@ -107,8 +150,122 @@ test('real local PostgreSQL: creation, authorization, reassignment, trip states 
  await state(d2,part[1].id,'no_show',200,{confirmAtPickup:true});
  assert.equal((await req(dri,'GET',null,d2)).find(x=>x.id===part[1].id).no_show_remaining_ms,0);
  const web={reference:'PT-ISOLATED01',name:'Fixture',phone:'+16175550123',email:'fixture@example.invalid',from:'Boston',to:'Cambridge',date:'2026-12-20',time:'14:30',tier:'luxury',payment:'later',fareCents:8000,tipCents:0};
- const booking=await raw('/booking/intake','POST',web,null,{'x-booking-service-key':intakeKey});
+ const webDetails={flightNumber:'AA234',childSeats:[{type:'Rear-facing',age:'10 months',weight:'20 lb'}]};
+ const env=await raw('/booking/environment','GET',null,null,{'x-booking-service-key':intakeKey});
+ assert.deepEqual(await env.json(),{mode:'production',orderedStops:true,databaseVerified:true,roundTripReady:true});
+ const booking=await raw('/booking/intake','POST',{...web,stops:['North stop','South stop'],driverDetails:{...webDetails,privateMemo:'PRIVATE',fareCents:8000},details:'PRIVATE DISPATCH NOTE'},null,{'x-booking-service-key':intakeKey});
  assert.equal(booking.status,201,await booking.text());
+ const webInbox=(await req('/booking/inbox','GET',null,a)).find(x=>x.reference===web.reference);
+ assert.deepEqual(webInbox.stops,['North stop','South stop']);
+ assert.equal((await raw('/booking/intake','POST',{...web,stops:['Other']},null,{'x-booking-service-key':intakeKey})).status,409);
+ const transfer=await req('/booking/'+web.reference+'/send-to-dispatch','POST',{},a);
+ const acceptPath='/booking/'+web.reference+'/accept-and-notify';
+ assert.equal(readMail().length,0,'intake/transfer must not send final acceptance');
+ assert.equal((await raw(acceptPath,'POST',{})).status,403);
+ assert.equal((await req(acceptPath,'POST',{},a)).notice,'sent');
+ assert.equal((await req(acceptPath,'POST',{},a)).alreadySent,true);
+ assert.equal(readMail().length,1);
+ assert.match(readMail()[0].subject,/BOOKING ACCEPTED/i);
+ assert.equal(readMail()[0].to[0].email,web.email);
+ await req(adm+'/trips/'+transfer.id+'/assign','POST',{driverId:Number(mk.id)},a);
+ const webCard=(await req(dri,'GET',null,d1)).find(x=>x.id===transfer.id);
+ assert.deepEqual(webCard.driver_operational_details,webDetails);
+ assert.deepEqual(webCard.stops,['North stop','South stop']);
+ assert.doesNotMatch(JSON.stringify(webCard),/PRIVATE|fare|payment|cents/i);
+ assert(!(await req(dri,'GET',null,d2)).some(x=>x.id===transfer.id));
+ const outboundDetails={flightNumber:'B6101',childSeats:[]};
+ const roundWeb={...web,reference:'PT-ISOLATED-ROUND',stops:['North stop','South stop'],returnDate:'2026-12-21',returnTime:'10:00',extrasCents:0,driverLegs:{outbound:outboundDetails,inbound:webDetails}};
+ const roundResp=await raw('/booking/round-trip-intake','POST',roundWeb,null,{'x-booking-service-key':intakeKey});
+ assert.equal(roundResp.status,201,await roundResp.text());
+ const roundTransfer=await req('/booking/round-trip/'+roundWeb.reference+'/send-to-dispatch','POST',{},a,201);
+ const outgoing=roundTransfer.trips.find(x=>x.leg==='OUTBOUND').id;
+ const returning=roundTransfer.trips.find(x=>x.leg==='RETURN').id;
+ const roundConfirmPath='/booking/round-trip/'+roundWeb.reference+'/confirm';
+ assert.equal((await raw(roundConfirmPath,'POST',{},a)).status,409);
+ await assign(outgoing,mk.id);
+ assert.equal((await raw(roundConfirmPath,'POST',{},a)).status,409,'one leg cannot confirm the whole booking');
+ assert.equal(readMail().length,1);
+ await assign(returning,ms.id);
+ assert.equal((await req(roundConfirmPath,'POST',{},a)).notice,'accepted_by_provider');
+ assert.equal((await raw(roundConfirmPath,'POST',{},a)).status,409,'only one final email');
+ const complete=readMail();
+ assert.equal(complete.length,2);
+ assert.match(complete[1].textContent,/Outbound \/ Ida/);
+ assert.match(complete[1].textContent,/Return \/ Regreso/);
+ assert.equal(complete[1].to[0].email,roundWeb.email);
+ // Optional bridge uses the current website checkout handler against this same local dispatch.
+ if(process.env.STRIPE_QA_WRITER_ROOT){
+  const writer=process.env.STRIPE_QA_WRITER_ROOT;
+  const Stripe=require(require.resolve('stripe',{paths:[writer]}));
+  const express=require('express');
+  const {registerStripeBooking}=require(path.join(writer,'booking/stripe-booking.js'));
+  const signer=new Stripe('sk_test_local_fixture_only');
+  const secret='whsec_local_fixture_only';
+  const sessions=new Map(), notices=[];
+  const testStripe={webhooks:signer.webhooks,checkout:{sessions:{
+   create:async options=>{
+    const id='cs_test_CombinedFixture012345678901';
+    const purchase={id,status:'open',payment_status:'unpaid',metadata:options.metadata,currency:'usd',
+     amount_total:options.line_items.reduce((sum,line)=>sum+line.price_data.unit_amount,0),url:'https://example.invalid/fixture'};
+    sessions.set(id,purchase);
+    return purchase;
+   },
+   retrieve:async id=>sessions.get(id),
+   update:async(id,{metadata})=>Object.assign(sessions.get(id).metadata,metadata)
+  }}};
+  const {reference:_,...checkoutInput}=roundWeb;
+  const payments=express();
+  const finish=registerStripeBooking({app:payments,express,secret,stripe:testStripe,site:'https://example.invalid/',checkoutEnabled:true,
+   prepare:async()=>({service:'round_trip',booking:{...checkoutInput,tipCents:1200}}),
+   forward:async(service,booking)=>{
+    assert.equal(service,'round_trip');
+    const response=await raw('/booking/round-trip-intake','POST',{...booking,stripePaid:true},null,{'x-booking-service-key':intakeKey});
+    assert.equal(response.status,201);
+    assert.equal((await response.json()).reference,booking.reference);
+   },
+   notify:async(reference,booking,total)=>{notices.push({reference,total});}
+  });
+  payments.use(express.json());finish();
+  const server=payments.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const post=(endpoint,payload,headers={})=>fetch('http://127.0.0.1:'+server.address().port+'/api/stripe-booking-'+endpoint,
+    {method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(payload)});
+  const checkout=await post('checkout',{attempt:'2cba0d0d-1cb6-4819-9d46-8bdddfd8b1ef'});
+  assert.equal(checkout.status,200);
+  const {sessionId}=await checkout.json();
+  const stripeSession=sessions.get(sessionId);
+  assert.equal(stripeSession.amount_total,9200);
+  Object.assign(stripeSession,{status:'complete',payment_status:'paid'});
+  const event={type:'checkout.session.completed',data:{object:{id:sessionId}}};
+  const header=signer.webhooks.generateTestHeaderString({payload:JSON.stringify(event),secret});
+  for(let i=0;i<2;i++)assert.equal((await post('webhook',event,{'Stripe-Signature':header})).status,200);
+  assert.equal(notices.length,1);
+  const [{reference,total}]=notices;
+  assert.equal(total,9200);
+  const saved=await db.query('SELECT outbound,return_leg,tip_cents,status FROM pt_customer_bookings WHERE reference=$1',[reference]);
+  assert.equal(saved.rowCount,1);
+  assert.equal(Number(saved.rows[0].tip_cents),1200);
+  assert.equal(saved.rows[0].outbound.payment,'stripe_paid');
+  assert.equal(saved.rows[0].status,'pending');
+  assert.equal(saved.rows[0].return_leg.time,'10:00');
+  const paid=await req('/booking/round-trip/'+reference+'/send-to-dispatch','POST',{},a,201);
+  assert.equal(paid.trips.length,2);
+  const confirm='/booking/round-trip/'+reference+'/confirm';
+  assert.equal((await raw(confirm,'POST',{},a)).status,409);
+  for(const [i,leg] of paid.trips.entries())await assign(leg.id,i?ms.id:mk.id);
+  assert.equal((await req(confirm,'POST',{},a)).notice,'accepted_by_provider');
+  assert.equal((await raw(confirm,'POST',{},a)).status,409);
+  assert.equal(readMail().filter(mail=>mail.subject.endsWith(reference)).length,1);
+  console.log('Paid round trip: simulated Checkout, signed webhook, PostgreSQL, both legs and final approval email passed');
+ }
+
+ const driverA=await req(dri,'GET',null,d1), driverB=await req(dri,'GET',null,d2);
+ assert.deepEqual(driverA.find(x=>x.id===outgoing).driver_operational_details,outboundDetails);
+ assert.deepEqual(driverB.find(x=>x.id===returning).driver_operational_details,webDetails);
+ assert.deepEqual(driverA.find(x=>x.id===outgoing).stops,['North stop','South stop']);
+ assert.deepEqual(driverB.find(x=>x.id===returning).stops,['South stop','North stop']);
+ assert(!driverA.some(x=>x.id===returning)&&!driverB.some(x=>x.id===outgoing));
  const inbox=await req(adm+'/notifications','GET',null,a);
  assert(inbox.some(x=>x.event_type==='new_booking'&&x.reference===web.reference));
  for(const type of Object.values(ACTIONS))assert(inbox.some(x=>x.event_type===type),type);

@@ -101,3 +101,52 @@ test('registered numeric SMS sender uses country code without the plus prefix',a
   await send(sample);
   assert.equal(calls[0][1].sender,'18775550125');
 });
+
+test('isolated SMS test uses the approved number and sends at most once per durable test id',async()=>{
+ const {runSmsSmoke}=require('../admin-alerts');
+ const claims=new Set(), calls=[], updates=[];
+ const db={async query(sql,params){
+   if(sql.includes('INSERT')){
+     if(claims.has(params[0]))return {rows:[]};
+     claims.add(params[0]);return {rows:[{}]};
+   }
+   updates.push(params);return {rows:[]};
+ }};
+ const cfg=readAlertConfig({...ready,DISPATCH_ADMIN_ALERTS_ENABLED:'false',DISPATCH_ADMIN_ALERT_SMS_SENDER:'+18772892060'},{smoke:true});
+ const transport=makeTransport({...cfg,fetchImpl:async(url,req)=>{
+   calls.push([url,JSON.parse(req.body)]);
+   return {ok:true,json:async()=>({messageId:7})};
+ }});
+ const results=await Promise.all([1,2].map(()=>runSmsSmoke({db,transport,id:'internal-test-1'})));
+ assert.deepEqual(results.sort(),['accepted','already_claimed']);
+ assert.equal(calls.length,1);
+ assert.equal(calls[0][1].recipient,'12025550123');
+ assert.equal(calls[0][1].sender,'18772892060');
+ assert.match(calls[0][1].content,/No es una reserva/);
+ assert.deepEqual(updates,[['sms-smoke:internal-test-1','accepted','7']]);
+ await assert.rejects(runSmsSmoke({db,transport,id:'bad token'}));
+ assert.equal(calls.length,1);
+});
+
+test('a smoke test surfaces only a safe provider failure category',async()=>{
+ const sender=makeTransport({...fixture,fetchImpl:async()=>({ok:false,status:403,json:async()=>({code:'unauthorized',message:'IP address 192.0.2.10 rejected; api private-value'})})});
+ const r=await sender.smoke();
+ assert.deepEqual(r,{channel:'sms',status:'failed',http:403,reason:'ip_restriction'});
+ assert(!JSON.stringify(r).includes('private-value'));
+});
+
+test('configured SMS allowlist collects and claims only new bookings and completions',async()=>{
+ const alertEvents=readAlertConfig({...ready,DISPATCH_ADMIN_SMS_EVENTS:'new_booking,trip_completed'}).alertEvents;
+ assert.deepEqual(alertEvents,['new_booking','trip_completed']);
+ assert.throws(()=>readAlertConfig({...ready,DISPATCH_ADMIN_SMS_EVENTS:'bad'}),/Invalid admin SMS event selection/);
+ const q=[],sent=[],events=[{source_key:'booking:test',event_type:'new_booking',reference:'PT-TEST'},{source_key:'audit:9',event_type:'trip_completed',reference:'9'}];
+ await runOnce({db:{query:async(sql,params)=>{q.push({sql,params});return {rows:sql.includes('SKIP LOCKED')?events.splice(0,1):[]};}},
+   transport:async x=>{sent.push(x.event_type);return {status:'accepted',channel:'sms'};},alertEvents,oneWay:true,roundTrip:true});
+ assert.deepEqual(q.find(x=>x.sql.includes('FROM dispatch_trip_audit')).params[1],['driver:completed']);
+ assert.equal(q.filter(x=>/FROM (booking_requests|pt_customer_bookings) b/.test(x.sql)).length,2);
+ for(const x of q.filter(x=>x.sql.includes('SKIP LOCKED'))){
+   assert.match(x.sql,/event_type=ANY\(\$1::text\[\]\)/);
+   assert.deepEqual(x.params,[alertEvents]);
+ }
+ assert.deepEqual(sent,alertEvents);
+});

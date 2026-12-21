@@ -61,10 +61,10 @@ test('admin panel keeps manual edits through re-quote, quote failure or route ch
  const h=fs.readFileSync(path.join(__dirname,'../private-panel.html'),'utf8');
  const s=h.slice(h.indexOf('const manualServiceType='),h.indexOf("el('createTripForm').onsubmit="));
  const els=new Map();
- const el=id=>{if(!els.has(id))els.set(id,{value:'',handlers:{},addEventListener(k,f){this.handlers[k]=f;}});return els.get(id);};
+ const el=id=>{if(!els.has(id))els.set(id,{value:'',append(){},replaceChildren(){},handlers:{},addEventListener(k,f){this.handlers[k]=f;}});return els.get(id);};
  let response;
  el('manualServiceType').value='transfer';el('manualFareTier').value='luxury';el('pickup').value='Logan';el('destination').value='Cambridge';
- const api=vm.runInNewContext(s+'\n({enteredFareCents})',{el,Intl,fetch:async()=>{if(response instanceof Error)throw response;return response;}});
+ const api=vm.runInNewContext(s+'\n({enteredFareCents})',{el,button:()=>({}),node:()=>({append(){},addEventListener(){}}),Intl,fetch:async()=>{if(response instanceof Error)throw response;return response;}});
  const value=el('manualFareAmount'),status=el('manualFareStatus'),button=el('calculateManualFare');
  response={ok:true,json:async()=>({fareCents:8000,discountCents:0})};
  await button.onclick();assert.equal(value.value,'80.00');
@@ -95,4 +95,35 @@ test('custom Cadillac return uses each route minimum: $100 for Logan and $90 for
  const preview=createAdminFarePreview({request:async()=>({ok:true,json:async()=>{const {n,min}=sides.shift();return {outboundFareCents:n,outbound:{amount:n,minimumFareCents:min},discountPercent:10};}})});
  const q=await preview({...base,tier:'cadillac',serviceType:'round_trip',returnPickupAddress:'Worcester',returnDestinationAddress:'Boston'});
  assert.deepEqual(q,{fareCents:19000,discountCents:1000,currency:'usd'});
+});
+
+test('keeps the address order, shows miles, and rejects a direct quote that ignores stops',async()=>{
+ const stops=['First stop','Second stop'];
+ const oneWay={...base,stops:[' First stop ',stops[1]]};
+ const seen=[];
+ const preview=createAdminFarePreview({request:async(url,options)=>{
+  const body=JSON.parse(options.body);seen.push(body);
+  return {ok:true,json:async()=>({amount:11900,discountCents:0,miles:18.4,stops:body.stops})};
+ }});
+ assert.deepEqual(await preview(oneWay),{fareCents:11900,discountCents:0,currency:'usd',routeMiles:18.4});
+ assert.deepEqual(seen[0].stops,stops);
+ const legacy=createAdminFarePreview({request:async()=>({ok:true,json:async()=>({amount:8000,discountCents:0,miles:9})})});
+ await assert.rejects(legacy(oneWay),/no se usó el precio/i);
+ await assert.rejects(preview({...base,stops:Array(6).fill('Boston')}),FareInputError);
+});
+
+test('round-trip quote sends reversed default or explicit return stops and addresses',async()=>{
+ const requests=[];
+ const preview=createAdminFarePreview({request:async(url,options)=>{
+  const body=JSON.parse(options.body);requests.push(body);
+  return {ok:true,json:async()=>({totalCents:21500,discountCents:0,stops:body.stops,
+   returnStops:body.returnStops, outbound:{miles:19},inbound:{miles:22}})};
+ }});
+ const round={...base,serviceType:'round_trip',stops:['First stop','Second stop']};
+ assert.equal((await preview(round)).routeMiles,41);
+ assert.deepEqual(requests[0].returnStops,['Second stop','First stop']);
+ await preview({...round,returnPickupAddress:'Newton',returnDestinationAddress:'Back Bay',returnStops:[]});
+ assert.deepEqual(requests[1].returnStops,[]);
+ assert.equal(requests[1].returnFrom,'Newton');
+ assert.equal(requests[1].returnTo,'Back Bay');
 });

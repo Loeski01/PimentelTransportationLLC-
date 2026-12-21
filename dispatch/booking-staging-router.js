@@ -1,4 +1,8 @@
 'use strict';
+const {tripStops}=require('./trip-stops');
+const {operationalDetails,canonicalSeatLines}=require('../booking/driver-operational-details');
+const {normalizeUsPhone,webArrivalConsent}=require('./arrival-sms');
+const consentFor=(phone,saved)=>saved&&normalizeUsPhone(phone)===saved?saved:null;
 const { vehicleLabel } = require('../booking/vehicle-source');
 const express=require('express'),crypto=require('node:crypto');
 const stripeHeader='PAYMENT RECEIVED THROUGH STRIPE / PAGO RECIBIDO POR STRIPE\n';
@@ -60,7 +64,7 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
   next();
  };
  r.get('/environment',auth,async(req,res,next)=>{
-  try{const q=await db.query('SELECT current_database() AS name');res.set('Cache-Control','no-store').json({mode:production?'production':'staging',databaseVerified:production&&!!productionDatabaseName&&q.rows[0].name===productionDatabaseName,...(roundTripProduction?{roundTripReady:true}:{})})}catch(e){next(e)}
+  try{const q=await db.query('SELECT current_database() AS name');res.set('Cache-Control','no-store').json({mode:production?'production':'staging',orderedStops:true,databaseVerified:production&&!!productionDatabaseName&&q.rows[0].name===productionDatabaseName,...(roundTripProduction?{roundTripReady:true}:{})})}catch(e){next(e)}
  });
  if(!production||roundTripProduction){
   if(stagingEditSecret){
@@ -99,8 +103,8 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
     }
     const {from,to,date,time}=booking.outbound;
     const legs=[
-     {key:'OUTBOUND',from,to,pickup:bostonPickupTime(date,time)},
-     {key:'RETURN',from:to,to:from,pickup:bostonPickupTime(booking.return_leg.date,booking.return_leg.time)}
+     {key:'OUTBOUND',from,to,pickup:bostonPickupTime(date,time),details:booking.outbound},
+     {key:'RETURN',from:to,to:from,pickup:bostonPickupTime(booking.return_leg.date,booking.return_leg.time),details:booking.return_leg}
     ];
     if(legs[1].pickup<=legs[0].pickup)throw RangeError('Return is not after departure');
     const surname=booking.customer_name.trim().split(/\s+/).at(-1);
@@ -108,9 +112,9 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
     for(const leg of legs){
      // The combined fare stays on the booking. Dispatch legs do not carry separate fares.
      const trip=await client.query(`INSERT INTO dispatch_trips
-      (booking_reference,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,requested_vehicle_tier,status)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,'pending') RETURNING id`,
-     [reference+'-'+leg.key,surname,booking.customer_phone,leg.from,leg.to,leg.pickup,booking.tier]);
+      (booking_reference,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,requested_vehicle_tier,status,arrival_sms_consent_phone,arrival_sms_consented_at,driver_operational_details,stops)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,'pending',$8,CASE WHEN $8::text IS NULL THEN NULL ELSE $9::timestamptz END,$10::jsonb,$11::text[]) RETURNING id`,
+     [reference+'-'+leg.key,surname,booking.customer_phone,leg.from,leg.to,leg.pickup,booking.tier,consentFor(booking.customer_phone,booking.arrival_sms_consent_phone),booking.created_at,JSON.stringify(operationalDetails(leg.details.driverDetails??{childSeats:canonicalSeatLines(leg.details.seatNotes)})),tripStops(leg.details.stops)]);
      const id=trip.rows[0].id;
      await client.query(`INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action)
       VALUES ($1,'admin',$2,'created_from_round_trip')`,[id,String(req.session.userId)]);
@@ -148,7 +152,7 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
      reference,passenger_email:booking.customer_email,passenger_name:booking.customer_name,
      pickup_address:booking.outbound.from,destination_address:booking.outbound.to,
      pickup_local_date:booking.outbound.date,pickup_local_time:booking.outbound.time,
-     return_leg:booking.return_leg,fare_cents:booking.fare_cents
+     return_leg:booking.return_leg,fare_cents:booking.fare_cents,stops:booking.outbound.stops
     });
     await db.query("UPDATE pt_customer_bookings SET acceptance_notice_status='accepted' WHERE reference=$1",[reference]);
     res.json({notice:'accepted_by_provider'});
@@ -173,6 +177,10 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
  }
  r.post('/intake',auth,async(req,res,next)=>{
   const b=req.body||{};
+  let stops;
+  try{stops=tripStops(b.stops);}catch{return res.status(400).json({error:'Invalid trip stops'});}
+  let driverDetails;
+  try{driverDetails=operationalDetails(b.driverDetails);}catch{return res.status(400).json({error:'Invalid driver operational details'});}
   if((b.sourceVehicle != null && !vehicleLabel(b.sourceVehicle)) ||
    !/^PT-[A-Z0-9-]{4,64}$/.test(b.reference||'')||
    !['luxury','comfort','cadillac','sedan'].includes(b.tier)||!['later','coordinate'].includes(b.payment)||
@@ -184,16 +192,16 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
    const q=await db.query(`INSERT INTO booking_requests
     (reference,passenger_name,passenger_phone,passenger_email,pickup_address,destination_address,
      pickup_local_date,pickup_local_time,passenger_count,service_tier,fare_cents,tip_cents,
-     payment_preference,special_instructions,source_vehicle)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+     payment_preference,special_instructions,source_vehicle,arrival_sms_consent_phone,driver_operational_details,stops)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::text[])
     ON CONFLICT(reference) DO NOTHING RETURNING reference`,
-    [b.reference,b.name,b.phone,b.email,b.from,b.to,b.date,b.time,b.passengers||null,b.tier,b.fareCents,b.tipCents,b.payment,b.details||null,b.sourceVehicle??null]);
+    [b.reference,b.name,b.phone,b.email,b.from,b.to,b.date,b.time,b.passengers||null,b.tier,b.fareCents,b.tipCents,b.payment,b.details||null,b.sourceVehicle??null,webArrivalConsent(b.arrivalSmsConsentVersion,b.phone),JSON.stringify(driverDetails),stops]);
    if(!q.rowCount){
     // A duplicate reference is only idempotent when every persisted booking field matches.
     // Never silently acknowledge a different passenger, time, route or price.
     const existing=await db.query(`SELECT passenger_name,passenger_phone,passenger_email,pickup_address,destination_address,
       pickup_local_date::text AS pickup_local_date,pickup_local_time::text AS pickup_local_time,
-      passenger_count,service_tier,fare_cents,tip_cents,payment_preference,special_instructions,source_vehicle
+      passenger_count,service_tier,fare_cents,tip_cents,payment_preference,special_instructions,source_vehicle,arrival_sms_consent_phone,driver_operational_details,stops
       FROM booking_requests WHERE reference=$1`,[b.reference]);
     const row=existing.rows[0];
     const equal=row&&row.passenger_name===b.name&&row.passenger_phone===b.phone&&
@@ -203,14 +211,17 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
       (row.fare_cents===null?null:Number(row.fare_cents))===b.fareCents&&
       Number(row.tip_cents)===b.tipCents&&row.payment_preference===b.payment&&
       (row.special_instructions??null)===(b.details??null)&&
-      (row.source_vehicle??null)===(b.sourceVehicle??null);
+      (row.source_vehicle??null)===(b.sourceVehicle??null)&&
+      (row.arrival_sms_consent_phone??null)===webArrivalConsent(b.arrivalSmsConsentVersion,b.phone)&&
+      JSON.stringify(operationalDetails(row.driver_operational_details))===JSON.stringify(driverDetails)&&
+      JSON.stringify(tripStops(row.stops))===JSON.stringify(stops);
     if(!equal)return res.status(409).json({error:'Booking reference already exists with different details'});
    }
    res.status(q.rowCount?201:200).json({stored:true,reference:b.reference});
   }catch(e){next(e)}
  });
  r.get('/inbox',requireAdmin,async(req,res,next)=>{
-  try{const q=await db.query(`SELECT reference,passenger_name,pickup_address,destination_address,
+  try{const q=await db.query(`SELECT reference,passenger_name,pickup_address,destination_address,stops,
    pickup_local_date::text AS pickup_local_date,pickup_local_time::text AS pickup_local_time,
    service_tier,fare_cents,tip_cents,payment_preference,special_instructions,source_vehicle,status,dispatch_trip_id,acceptance_notice_status,created_at FROM booking_requests b
    WHERE NOT EXISTS (SELECT 1 FROM booking_inbox_archive a WHERE a.booking_type='one_way' AND a.reference=b.reference)
@@ -244,10 +255,10 @@ function router({db,secret,requireAdmin,sendAcceptance,production=false,roundTri
    const dt=bostonPickupTime(localDate,localTime);
    const surname=b.passenger_name.trim().split(/\s+/).slice(-1)[0];
    const inserted=await client.query(`INSERT INTO dispatch_trips
-    (booking_reference,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,fare_cents,requested_vehicle_tier,status)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending')
+    (booking_reference,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,fare_cents,requested_vehicle_tier,status,arrival_sms_consent_phone,arrival_sms_consented_at,driver_operational_details,stops)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9,CASE WHEN $9::text IS NULL THEN NULL ELSE $10::timestamptz END,$11::jsonb,$12::text[])
     ON CONFLICT(booking_reference) WHERE booking_reference IS NOT NULL DO NOTHING RETURNING id,status`,
-    [ref,surname,b.passenger_phone,b.pickup_address,b.destination_address,dt.toISOString(),b.fare_cents,b.service_tier]);
+    [ref,surname,b.passenger_phone,b.pickup_address,b.destination_address,dt.toISOString(),b.fare_cents,b.service_tier,consentFor(b.passenger_phone,b.arrival_sms_consent_phone),b.created_at,JSON.stringify(operationalDetails(b.driver_operational_details)),tripStops(b.stops)]);
    const trip=inserted.rowCount?inserted.rows[0]:(await client.query('SELECT id,status FROM dispatch_trips WHERE booking_reference=$1',[ref])).rows[0];
    if(!trip)throw Error('Transfer unresolved');
    if(inserted.rowCount)await client.query(`INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action)

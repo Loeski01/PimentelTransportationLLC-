@@ -42,8 +42,8 @@ const SCHEMA=`
     ON dispatch_admin_alert_outbox(event_at,source_key) WHERE status='queued';
 `;
 
-function readAlertConfig(env){
-  if(env.DISPATCH_ADMIN_ALERTS_ENABLED!=='true')return null;
+function readAlertConfig(env,{smoke=false}={}){
+  if(!smoke&&env.DISPATCH_ADMIN_ALERTS_ENABLED!=='true')return null;
   const apiKey=env.BREVO_API_KEY;
   const recipient=normalizeUsPhone(env.DISPATCH_ADMIN_ALERT_RECIPIENT);
   const smsSender=env.DISPATCH_ADMIN_ALERT_SMS_SENDER;
@@ -58,12 +58,15 @@ function readAlertConfig(env){
       throw new Error('Invalid dispatch WhatsApp sender or templates');
     }
   }
-  return {apiKey,recipient,smsSender,whatsappSender,templates};
+  const selected=env.DISPATCH_ADMIN_SMS_EVENTS;
+  const alertEvents=selected===undefined?Object.keys(LABELS):[...new Set(selected.split(',').map(x=>x.trim()).filter(Boolean))];
+  if(!alertEvents.length||!alertEvents.every(x=>Object.hasOwn(LABELS,x)))throw new Error('Invalid admin SMS event selection');
+  return {apiKey,recipient,smsSender,whatsappSender,templates,alertEvents};
 }
 
 function makeTransport({apiKey,smsSender,whatsappSender,templates={},recipient,fetchImpl=globalThis.fetch}){
   if(!apiKey||!smsSender||!recipient||typeof fetchImpl!=='function')throw new Error('Incomplete admin alert transport');
-  async function send(channel,path,body){
+  async function send(channel,path,body,diagnostic=false){
     let response;
     try{
       response=await fetchImpl('https://api.brevo.com/v3/'+path,{
@@ -74,13 +77,29 @@ function makeTransport({apiKey,smsSender,whatsappSender,templates={},recipient,f
     }catch{return {channel,status:'unknown'};}
     if(!response.ok){
       // An explicit rejection is safe to fall back from. Never double-send after an ambiguous provider response.
-      return {channel,status:response.status>=400&&response.status<500&&response.status!==408?'failed':'unknown'};
+      const result={channel,status:response.status>=400&&response.status<500&&response.status!==408?'failed':'unknown'};
+      if(diagnostic){
+        const error=await response.json().catch(()=>({}));
+        const message=typeof error?.message==='string'?error.message:'';
+        const reason=typeof error?.code==='string'?error.code:'';
+        result.http=Number.isInteger(response.status)?response.status:null;
+        result.reason=/ip address|allowlist|whitelist/i.test(message)?'ip_restriction':
+          /not enough.*credit|insufficient.*credit|credit balance/i.test(message)?'sms_credits':
+          /recipient|destination|phone number/i.test(message)?'recipient':
+          /sender|toll.free/i.test(message)?'sender':
+          /brand|organisationPrefix|organization prefix/i.test(message)?'brand':
+          /^(?:unauthorized|permission_denied|invalid_parameter|missing_parameter|not_enough_credits|invalid_sender|not_found|method_not_allowed|duplicate_parameter|out_of_range)$/.test(reason)?reason:'unclassified';
+      }
+      return result;
     }
     const data=await response.json().catch(()=>({}));
     return {channel,status:'accepted',id:
       typeof data.messageId==='string'||typeof data.messageId==='number'?String(data.messageId).slice(0,100):null};
   }
-  return async ({event_type,reference})=>{
+  const sendSms=(content,diagnostic=false)=>send('sms','transactionalSMS/send',{
+    type:'transactional',sender:smsSender.replace(/^\+(?=\d+$)/,''),recipient:recipient.slice(1),unicodeEnabled:false,content
+  },diagnostic);
+  const transport=async ({event_type,reference})=>{
     if(!Object.hasOwn(LABELS,event_type)||typeof reference!=='string'||!/^(?:[1-9]\d{0,18}|PT-[A-Z0-9-]{4,64})$/.test(reference)){
       throw new Error('Invalid admin alert event');
     }
@@ -91,11 +110,30 @@ function makeTransport({apiKey,smsSender,whatsappSender,templates={},recipient,f
       });
       if(result.status!=='failed')return result;
     }
-    return send('sms','transactionalSMS/send',{
-      type:'transactional',sender:smsSender.replace(/^\+(?=\d+$)/,''),recipient:recipient.slice(1),unicodeEnabled:false,
-      content:'Pimentel: '+LABELS[event_type]+' #'+reference+'. Revisa despacho.'
-    });
+    return sendSms('Pimentel: '+LABELS[event_type]+' #'+reference+'. Revisa despacho.');
   };
+  transport.smoke=()=>sendSms('Pimentel Transportation LLC: prueba interna de alertas de despacho. No es una reserva.',true);
+  return transport;
+}
+
+// Each explicitly configured test has a durable claim before any provider call.
+// It never creates bookings, touches trip state, or sends to a caller-supplied phone.
+async function runSmsSmoke({db,transport,id}){
+  if(!/^[a-z0-9][a-z0-9-]{7,48}$/.test(id))throw new Error('Invalid dispatch SMS test identifier');
+  const key='sms-smoke:'+id;
+  const claim=await db.query(`
+    INSERT INTO dispatch_admin_alert_outbox (source_key,event_type,reference,event_at,status,channel)
+    VALUES ($1,'new_booking','PT-INTERNAL-SMS-TEST',clock_timestamp(),'sending','sms')
+    ON CONFLICT (source_key) DO NOTHING RETURNING source_key
+  `,[key]);
+  if(!claim.rows.length)return 'already_claimed';
+  const result=await transport.smoke().catch(()=>({status:'unknown'}));
+  const status=['accepted','failed','unknown'].includes(result.status)?result.status:'unknown';
+  await db.query(`
+    UPDATE dispatch_admin_alert_outbox SET status=$2,provider_id=$3,updated_at=clock_timestamp()
+    WHERE source_key=$1 AND status='sending'
+  `,[key,status,result.id??null]);
+  return result.http?status+' (HTTP '+result.http+', '+result.reason+')':status;
 }
 
 const COLLECT_AUDIT=`
@@ -120,19 +158,22 @@ function collectBookings(table){
 const CLAIM=`
   UPDATE dispatch_admin_alert_outbox o SET status='sending',updated_at=clock_timestamp()
   WHERE source_key=(
-    SELECT source_key FROM dispatch_admin_alert_outbox WHERE status='queued'
+    SELECT source_key FROM dispatch_admin_alert_outbox WHERE status='queued' AND event_type=ANY($1::text[])
     ORDER BY event_at,source_key LIMIT 1 FOR UPDATE SKIP LOCKED
   ) RETURNING source_key,event_type,reference
 `;
 
-async function runOnce({db,transport,oneWay=false,roundTrip=false}){
+async function runOnce({db,transport,oneWay=false,roundTrip=false,alertEvents=Object.keys(LABELS)}){
   await db.query('INSERT INTO dispatch_admin_alert_settings(singleton) VALUES(TRUE) ON CONFLICT DO NOTHING');
   // Derive alerts only after the original audit or booking separately commits.
   // Outbox failures can't turn a passenger intake or driver status request into an error.
+  const selected=new Set(alertEvents);
+  const driverActions=Object.keys(ACTIONS).filter(action=>selected.has(ACTIONS[action]));
+  const booking=selected.has('new_booking');
   const collectors=[
-    ()=>db.query(COLLECT_AUDIT,[JSON.stringify(ACTIONS),Object.keys(ACTIONS)]),
-    ...(oneWay?[()=>db.query(collectBookings('booking_requests'))]:[]),
-    ...(roundTrip?[()=>db.query(collectBookings('pt_customer_bookings'))]:[])
+    ...(driverActions.length?[()=>db.query(COLLECT_AUDIT,[JSON.stringify(ACTIONS),driverActions])]:[]),
+    ...(booking&&oneWay?[()=>db.query(collectBookings('booking_requests'))]:[]),
+    ...(booking&&roundTrip?[()=>db.query(collectBookings('pt_customer_bookings'))]:[])
   ];
   const collection=await Promise.allSettled(collectors.map(collect=>collect()));
   // A killed worker might already have sent the provider request. Never automatically replay uncertain sends.
@@ -141,7 +182,7 @@ async function runOnce({db,transport,oneWay=false,roundTrip=false}){
     WHERE status='sending' AND updated_at<clock_timestamp()-interval '2 minutes'
   `);
   for(let i=0;i<5;i++){
-    const {rows:[event]}=await db.query(CLAIM);
+    const {rows:[event]}=await db.query(CLAIM,[alertEvents]);
     if(!event)break;
     const outcome=await transport(event).catch(()=>({status:'unknown'}));
     const status=['accepted','failed','unknown'].includes(outcome.status)?outcome.status:'unknown';
@@ -166,4 +207,4 @@ function startAdminAlerts(options){
   void tick();
   return ()=>clearInterval(timer);
 }
-module.exports={ACTIONS,LABELS,SCHEMA,readAlertConfig,makeTransport,runOnce,startAdminAlerts};
+module.exports={ACTIONS,LABELS,SCHEMA,readAlertConfig,makeTransport,runOnce,startAdminAlerts,runSmsSmoke};

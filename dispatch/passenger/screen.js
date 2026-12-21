@@ -4,7 +4,7 @@ const byId = id => document.getElementById(id);
 const dialog = byId('activity');
 const content = byId('activity-content');
 const originalStrings = Array.from(document.querySelectorAll('[data-es]'), element => [element, element.textContent]);
-const vehicle = location.pathname.split('/').filter(Boolean).find(part => /^vehicle-\d+$/.test(part));
+const vehicle = location.pathname.split('/')[2];
 const bookingUrl = new URL('https://loeski01.github.io/PimentelTransportationLLC-/');
 bookingUrl.searchParams.set('vehicle', vehicle);
 bookingUrl.searchParams.set('sharedScreen', '1');
@@ -14,144 +14,153 @@ let activity = '';
 let bookingTimer;
 let current = { mode: 'partner', tips: false };
 const text = (en, es) => spanish ? es : en;
-const photos = ['suburban.webp', 'escalade.webp', 'pimentel-waterfront-ad.webp'];
-const suburbanOne = vehicle === 'vehicle-1';
-const suburbanCarousel = () => suburbanOne && current.mode === 'pimentel';
-let photo = 0;
-const landscapeSlides = [
-  { file: 'faneuil-hall.webp', title: ['Historic Faneuil Hall', 'Faneuil Hall histórico'], credit: 'Bestbudbrian · CC BY-SA 4.0' },
-  { file: 'beacon-hill-art.webp', title: ['Beacon Hill at sunset', 'Beacon Hill al atardecer'], credit: ['AI illustration', 'Ilustración con IA'] },
-  { file: 'old-state-house.webp', title: ['Old State House · Downtown Boston', 'Old State House · Centro de Boston'], credit: 'Bethany Wagner · CC BY-SA 4.0' },
-  { file: 'seaport.webp', title: ['Fan Pier · Seaport', 'Fan Pier · Seaport'], credit: 'Beyond My Ken · CC BY-SA 4.0' },
-  { file: 'uss-constitution.webp', title: ['USS Constitution · Boston Harbor', 'USS Constitution · Puerto de Boston'], credit: 'James Devine · U.S. Navy' },
-  { file: 'public-garden-art.webp', title: ['Spring at Boston Public Garden', 'Primavera en el Jardín Público de Boston'], credit: ['AI illustration', 'Ilustración con IA'] },
-  { file: 'back-bay.webp', title: ['Commonwealth Avenue · Back Bay', 'Commonwealth Avenue · Back Bay'], credit: 'Ajay Suresh · CC BY 2.0' },
-  { file: 'skyline.webp', title: ['Boston skyline · Charles River', 'Panorama de Boston · Río Charles'], credit: 'Chris Rycroft · CC BY 2.0' }
+const tourismPhotos = [
+  ['back-bay.webp', 'Back Bay, Boston'], ['logan.webp', 'Boston Logan International Airport'],
+  ['new-hampshire.webp', 'Mount Washington, New Hampshire'], ['seaport.webp', 'Boston Seaport'],
+  ['rhode-island.webp', 'Cliff Walk, Newport, Rhode Island']
 ];
-const serviceSlides = [
-  {
-    file: 'pimentel-waterfront-ad.webp',
-    title: 'Reserve your next ride',
-    detail: 'Executive transportation across MA, NH and RI'
-  },
-  { file: 'suburban.webp', title: ['Executive SUV service', 'Servicio en SUV ejecutiva'] },
-  { file: 'airport.webp', title: ['Boston Logan Airport transfers', 'Traslados al aeropuerto Boston Logan'] },
-  {
-    file: 'pimentel-hotel-ad.webp',
-    title: 'Executive chauffeur service',
-    detail: 'Airport transfers · Corporate travel · Private events'
-  },
-  { file: 'pimentel-waterfront-ad.webp', title: ['Corporate transportation', 'Transporte corporativo'] },
-  { file: 'escalade.webp', title: ['Private event transportation', 'Transporte para eventos privados'] },
-  { file: 'suburban.webp', title: ['Hourly chauffeur service', 'Chofer privado por horas'] },
-  { file: 'suburban.webp', title: ['Private round-trip rides', 'Traslados privados de ida y vuelta'] }
+const companyPhotos = [
+  ['suburban.webp', 'Pimentel Suburban'], ['airport.webp', 'Airport transfer'],
+  ['executive.webp', 'Executive chauffeur service'], ['suburban1-escalade-exterior.webp', 'Cadillac Escalade'],
+  ['pimentel-hotel-ad.webp', 'Pimentel hotel transfer']
 ];
-const brandedSlides = landscapeSlides.flatMap((scene, index) => serviceSlides[index] ? [scene, serviceSlides[index]] : [scene]);
-const persistentSlides = brandedSlides.filter(slide => slide.file !== 'escalade-interior.webp');
-// Exclusive to the Suburban 1 screen in Pimentel mode. All photos are served by this app.
-const localCarousel = [
-  { file: 'suburban1-suburban-boston.webp' },
-  { file: 'suburban1-fleet-night.webp' },
-  { file: 'suburban1-fenway-park.webp' },
-  { file: 'suburban1-boston-library.webp' },
-  { file: 'suburban1-fleet-ad.webp' },
-  { file: 'suburban1-td-garden.webp' },
-  { file: 'suburban1-escalade-exterior.webp' },
-  { file: 'suburban1-trinity-evening.webp' },
-  { file: 'suburban1-airport-ad.webp' },
-  { file: 'suburban1-prudential.webp' },
-  { file: 'suburban1-trinity-day.webp' },
+const brandedPhotos = companyPhotos.flatMap((item, index) => [item, tourismPhotos[index]]);
+// The two-block campaign is only for Suburban 1 in the branded mode.
+const suburbanBrandBlocks = [
+  [
+    ['suburban1-meet-cesar.webp', 'Meet César Pimentel, your chauffeur', 'suburban1-meet-cesar-es.webp', 'Conoce a César Pimentel, tu chofer'],
+    ['back-bay.webp', 'Back Bay, Boston'],
+    ['suburban1-fleet-detail.webp', 'Pimentel fleet vehicle'],
+    ['old-state-house.webp', 'Old State House'],
+    ['suburban1-logan-cesar.webp', 'To and from Boston Logan Airport with César Pimentel', 'suburban1-logan-cesar-es.webp', 'Hacia y desde el aeropuerto Logan con César Pimentel'],
+    ['logan.webp', 'Boston Logan International Airport'],
+    ['suburban1-executive-cesar.webp', 'Executive transportation with César Pimentel', 'suburban1-executive-cesar-es.webp', 'Transporte ejecutivo con César Pimentel'],
+    ['faneuil-hall.webp', 'Faneuil Hall'],
+    ['suburban1-escalade-exterior.webp', 'Cadillac Escalade'],
+    ['seaport.webp', 'Boston Seaport'],
+    ['pimentel-hotel-ad.webp', 'Hotel transfers by Pimentel'],
+    ['uss-constitution.webp', 'USS Constitution']
+  ],
+  [
+    ['suburban1-hourly-cesar.webp', 'Private rides by the hour with César Pimentel', 'suburban1-hourly-cesar-es.webp', 'Chofer privado por horas con César Pimentel'],
+    ['suburban1-boston-library.webp', 'Boston Public Library'],
+    ['suburban1-comfort-ride.webp', 'Comfort vehicle example'],
+    ['suburban1-fenway-park.webp', 'Fenway Park'],
+    ['suburban.webp', 'Pimentel Suburban'],
+    ['suburban1-trinity-day.webp', 'Trinity Church, Copley Square'],
+    ['suburban1-fleet-night.webp', 'Pimentel executive fleet at night'],
+    ['suburban1-td-garden.webp', 'TD Garden'],
+    ['airport.webp', 'Private airport transfers'],
+    ['skyline.webp', 'Boston Back Bay skyline'],
+    ['executive.webp', 'Executive chauffeur service'],
+    ['new-hampshire.webp', 'Mount Washington, New Hampshire'],
+    ['pimentel-waterfront-ad.webp', 'Reserve your next ride with Pimentel']
+  ]
 ];
-const slideSrc = slide => '/passenger-assets/' + slide.file;
-const idleShow = byId('idle-show');
-let idlePhoto = byId('idle-photo');
-const idleActions = byId('idle-actions');
-const mirroredActions = ['book','rate','tip','games'].map(id => [byId(id),byId('idle-'+id+'-button')]);
-for (const [original, mirror] of mirroredActions) {
-  mirror.onclick = () => { wakeScreen(); original.click(); };
-}
-function placeActions(visible) {
-  idleShow.classList.toggle('fixed-idle-actions', visible);
-  idleActions.hidden = !visible;
-  if (visible) for (const [original, mirror] of mirroredActions) mirror.hidden = original.hidden;
-}
-const dismissIdle = byId('idle-dismiss');
-let inactivityTimer;
-let slideTimer;
-let slideIndex = 0;
+const suburbanCampaign = () => vehicle === 'vehicle-1' && current.mode === 'pimentel';
+const homeDuration = 60_000;
+const suburbanSecondHomeDuration = 45_000;
+const suburbanSlideDuration = 5_000;
+const slideDuration = 8_500;
+const fleet = byId('fleet');
+const carouselHome = byId('carousel-home');
+const preview = location.pathname.endsWith('/preview');
+let photo = -1;
+let activeSlide;
+let campaignBlock = 0;
+let carouselTimer;
+let deadline;
+let remaining = homeDuration;
+let waitingForCover = false;
+let coverLoadSequence = 0;
 
-function renderSlide() {
-  const slides = current.mode === 'pimentel' ? persistentSlides : landscapeSlides;
-  const slide = slides[slideIndex];
-  idlePhoto.src = slideSrc(slide);
-  const promotion = typeof slide.title === 'string';
-  byId('idle-caption').textContent = promotion ? slide.title : text(...slide.title);
-  byId('idle-return').textContent = promotion ? 'Tap to return to the menu' : text('Tap to return to the menu', 'Toca para volver al menú');
-  byId('idle-booking-caption').textContent = promotion ? 'Scan to book' : text('Scan to book', 'Escanea para reservar');
-  const detail = byId('idle-promotion');
-  detail.hidden = !slide.detail;
-  detail.textContent = slide.detail ?? '';
-  byId('idle-credit').textContent = Array.isArray(slide.credit) ? text(...slide.credit) : slide.credit ?? '';
-  slideIndex = (slideIndex + 1) % slides.length;
-}
-
-function startSlides() {
-  clearInterval(slideTimer);
-  stopLocalCarousel();
-  slideIndex = 0;
-  byId('idle-booking').hidden = byId('idle-brand').hidden = current.mode !== 'pimentel';
-  idleShow.classList.toggle('suburban-fullscreen', suburbanCarousel());
-  placeActions(suburbanOne);
-  const image = document.createElement('img');
-  image.id = 'idle-photo';
-  image.alt = '';
-  idlePhoto.replaceWith(image);
-  idlePhoto = image;
-  if (suburbanCarousel()) {
-    byId('idle-caption').textContent = '';
-    byId('idle-credit').textContent = '';
-    byId('idle-promotion').hidden = true;
-    byId('idle-return').textContent = text('Tap to return to the menu', 'Toca para volver al menú');
-    byId('idle-booking-caption').textContent = text('Scan to book', 'Escanea para reservar');
-    startLocalCarousel();
-    return;
-  }
-  image.addEventListener('error', () => {
-    if (!idleShow.hidden && !suburbanCarousel() && idlePhoto === image) wakeScreen();
+function prepareBrandedCover() {
+  if (typeof Image !== 'function' || typeof Image.prototype.decode !== 'function') return;
+  waitingForCover = true;
+  const sequence = ++coverLoadSequence;
+  const artwork = new Image();
+  artwork.src = '/passenger-assets/pimentel-welcome-cover.jpg';
+  const settle = () => {
+    if (sequence !== coverLoadSequence) return;
+    waitingForCover = false;
+    resumeCarousel();
+  };
+  const fallback = setTimeout(settle, 5000);
+  artwork.decode().catch(() => {}).then(() => {
+    clearTimeout(fallback);
+    settle();
   });
-  renderSlide();
-  slideTimer = setInterval(renderSlide, 8000);
 }
 
-function countInactivity() {
-  clearTimeout(inactivityTimer);
-  if (dialog.open || !idleShow.hidden) return;
-  inactivityTimer = setTimeout(() => {
-    if (dialog.open) return;
-    idleShow.hidden = false;
-    byId('passenger-home').inert = true;
-    startSlides();
-    dismissIdle.focus({ preventScroll: true });
-  }, suburbanCarousel() ? 60000 : 45000);
+function pauseCarousel() {
+  if (carouselTimer === undefined) return;
+  clearTimeout(carouselTimer);
+  carouselTimer = undefined;
+  remaining = Math.max(0, deadline - Date.now());
 }
 
-function wakeScreen() {
-  clearInterval(slideTimer);
-  stopLocalCarousel();
-  idleShow.hidden = true;
-  placeActions(false);
-  byId('passenger-home').inert = false;
-  byId('language').focus({ preventScroll: true });
-  countInactivity();
+function resumeCarousel() {
+  if (activity || document.hidden || carouselTimer !== undefined ||
+      (current.mode === 'pimentel' && waitingForCover)) return;
+  deadline = Date.now() + remaining;
+  carouselTimer = setTimeout(() => {
+    carouselTimer = undefined;
+    advanceCarousel();
+  }, remaining);
 }
 
-dismissIdle.onclick = wakeScreen;
-document.addEventListener('pointerdown', countInactivity);
-document.addEventListener('keydown', event => {
-  if (!idleShow.hidden && event.key === 'Escape') wakeScreen();
-  else countInactivity();
+function resetCarousel(nextBlock = 0) {
+  pauseCarousel();
+  photo = -1;
+  activeSlide = undefined;
+  campaignBlock = nextBlock;
+  fleet.hidden = true;
+  carouselHome.hidden = true;
+  document.body.classList.remove('slideshow');
+  remaining = campaignBlock === 1 ? suburbanSecondHomeDuration : homeDuration;
+}
+
+function advanceCarousel() {
+  if (activity || document.hidden) return;
+  const withCampaign = suburbanCampaign();
+  const photos = withCampaign ? suburbanBrandBlocks[campaignBlock] :
+    current.mode === 'pimentel' ? brandedPhotos : tourismPhotos;
+  if (++photo >= photos.length) resetCarousel(withCampaign ? 1 - campaignBlock : 0);
+  else {
+    activeSlide = photos[photo];
+    renderSlideLanguage();
+    fleet.hidden = false;
+    carouselHome.hidden = false;
+    document.body.classList.add('slideshow');
+    remaining = withCampaign ? suburbanSlideDuration : slideDuration;
+  }
+  resumeCarousel();
+}
+function renderSlideLanguage() {
+  if (!activeSlide) return;
+  const [file, caption, fileEs, captionEs] = activeSlide;
+  const src = '/passenger-assets/' + (spanish && fileEs ? fileEs : file);
+  if (fleet.getAttribute('src') !== src) fleet.src = src;
+  fleet.alt = spanish && captionEs ? captionEs : caption;
+}
+function returnToWelcome() {
+  if (photo < 0 || activity) return;
+  resetCarousel();
+  resumeCarousel();
+}
+carouselHome.onclick = returnToWelcome;
+document.querySelector('main')?.addEventListener('click', event => {
+  if (!event.target.closest('button, a, #codes')) returnToWelcome();
 });
-
+fleet.addEventListener('error', () => {
+  if (fleet.hidden || activity || document.hidden) return;
+  pauseCarousel();
+  advanceCarousel();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pauseCarousel();
+  else resumeCarousel();
+});
 
 function add(tag, value, parent = content) {
   const element = document.createElement(tag);
@@ -167,26 +176,30 @@ function button(label, handler, parent) {
 }
 
 function show(name, title) {
-  if (!idleShow.hidden) wakeScreen();
   activity = name;
+  pauseCarousel();
+  dialog.dataset.activity = name;
+  delete dialog.dataset.game;
   byId('activity-title').textContent = title;
   content.replaceChildren();
   if (!dialog.open) dialog.showModal();
-  countInactivity();
 }
 
 function close() {
   activity = '';
+  delete dialog.dataset.activity;
+  delete dialog.dataset.game;
   clearTimeout(bookingTimer);
   dialog.close();
   content.replaceChildren();
-  countInactivity();
+  resumeCarousel();
 }
 
 function translate() {
   document.documentElement.lang = spanish ? 'es' : 'en';
   for (const [element, english] of originalStrings) element.textContent = text(english, element.dataset.es);
   byId('language').textContent = text('Español', 'English');
+  renderSlideLanguage();
   if (current.mode === 'pimentel') byId('identity').textContent = 'Pimentel Transportation LLC';
 }
 byId('language').onclick = () => { spanish = !spanish; translate(); };
@@ -195,50 +208,33 @@ dialog.addEventListener('cancel', event => { event.preventDefault(); close(); })
 
 function render(state) {
   const branded = state.mode === 'pimentel';
-  const modeChanged = current.mode !== state.mode;
   if ((activity === 'book' && !branded) || (activity === 'tip' && !state.tips)) close();
+  if (current.mode !== state.mode) {
+    resetCarousel();
+    if (branded) prepareBrandedCover();
+  }
   current = state;
   document.body.classList.toggle('branded', branded);
-  document.body.classList.toggle('suburban-one', suburbanOne);
-  for (const id of ['logo', 'book', 'booking-code', 'fleet']) byId(id).hidden = !branded;
-  if (branded && !byId('fleet').hasAttribute('src')) byId('fleet').src = '/passenger-assets/' + photos[photo];
+  for (const id of ['logo', 'book', 'booking-code', 'cover-mast', 'cover-vehicle', 'cover-footer', 'cover-book-now']) byId(id).hidden = !branded;
   byId('tip').hidden = !state.tips;
   translate();
-  if (!idleShow.hidden) placeActions(suburbanOne);
-  if (modeChanged && suburbanCarousel()) {
-    if (!idleShow.hidden) wakeScreen();
-    photo = 0;
-    byId('fleet').src = '/passenger-assets/suburban.webp';
-    countInactivity();
-  } else if (modeChanged) {
-    stopLocalCarousel();
-    if (!idleShow.hidden) startSlides();
-    else countInactivity();
-  }
-}
-
-async function fetchWithTimeout(url, options, timeoutMs) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+  resumeCarousel();
 }
 
 async function sync() {
   try {
-    const response = await fetchWithTimeout('state', { cache: 'no-store' }, 4000);
+    const response = await fetch('state', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
     if (!response.ok) throw Error('Screen state unavailable');
     render(await response.json());
   } catch {
-    // Retain the last successful state during transient network failures.
+    // A transient connection failure must not reset this screen's last saved mode.
+    resumeCarousel();
   } finally {
     setTimeout(sync, 4000);
   }
 }
 
+byId('cover-book-now').onclick = () => byId('book').click();
 byId('book').onclick = () => {
   if (current.mode !== 'pimentel') return;
   show('book', text('Book a Ride', 'Reserva un viaje'));
@@ -255,35 +251,47 @@ window.addEventListener('message', event => {
   bookingTimer = setTimeout(close, 15000);
 });
 
-function showTipOptions(focusedProvider) {
+byId('tip').onclick = () => {
   if (!current.tips) return;
   show('tip', text('Leave a Tip', 'Deja una propina'));
-  add('p', text('Choose a payment app. Tipping is optional.', 'Elige una app de pago. La propina es opcional.'));
-  const grid = add('div', '', content);
+  const prompt = add('p', '');
+  const grid = add('div', '');
   grid.className = 'payment-grid';
-  for (const [provider, file] of [['Venmo', 'venmo'], ['Zelle', 'zelle'], ['Cash App', 'cash-app']]) {
-    const card = button(provider, () => showTipCode(provider, file), grid);
-    card.classList.add('payment-option', file);
-    const image = add('img', '', card);
+  const cards = [];
+  let expanded;
+  const select = selected => {
+    const previous = expanded;
+    expanded = selected;
+    grid.classList.toggle('payment-grid-expanded', Boolean(selected));
+    prompt.textContent = selected
+      ? text('Scan this code with your phone. Tipping is optional.', 'Escanea este código con tu teléfono. La propina es opcional.')
+      : text('Tap a code to enlarge it. Tipping is optional.', 'Toca un código para ampliarlo. La propina es opcional.');
+    back.hidden = !selected;
+    for (const card of cards) {
+      card.hidden = Boolean(selected && card !== selected);
+      card.setAttribute('aria-expanded', String(card === selected));
+    }
+    if (selected) back.focus();
+    else previous?.focus();
+  };
+  for (const [provider, file] of [['Venmo','venmo'], ['Zelle','zelle'], ['Cash App','cash-app']]) {
+    const card = button('', () => select(expanded === card ? undefined : card), grid);
+    card.type = 'button';
+    card.className = 'payment-card';
+    card.dataset.provider = file;
+    const code = add('span', '', card);
+    code.className = 'payment-code';
+    const image = add('img', '', code);
     image.src = '/passenger-assets/' + file + '.png';
     image.alt = '';
-    if (provider === focusedProvider) card.focus();
+    add('span', provider, card).className = 'payment-label';
+    cards.push(card);
   }
-}
-
-function showTipCode(provider, file) {
-  show('tip', provider);
-  const detail = add('div', '', content);
-  detail.classList.add('payment-detail', file);
-  add('p', text('Scan this QR code with your phone.', 'Escanea este código QR con tu celular.'), detail);
-  const image = add('img', '', detail);
-  image.src = '/passenger-assets/' + file + '.png';
-  image.alt = 'QR · ' + provider;
-  button(text('Back to payment options', 'Volver a las opciones de propina'),
-    () => showTipOptions(provider), detail).focus({ preventScroll: true });
-}
-
-byId('tip').onclick = () => showTipOptions();
+  const back = button(text('Back to all codes', 'Volver a todos los códigos'), () => select());
+  back.type = 'button';
+  back.className = 'payment-back';
+  select();
+};
 
 byId('rate').onclick = () => {
   show('rate', text('Rate Your Driver', 'Valora a tu conductor'));
@@ -298,11 +306,15 @@ byId('rate').onclick = () => {
       selectedScore ??= score;
       for (const choice of choices.children) choice.disabled = true;
       try {
-        const response = await fetchWithTimeout('rating', {
-          method: 'POST',
+        if (preview) {
+          status.textContent = text('Preview only. No rating was sent.', 'Solo vista previa. No se envió una valoración.');
+          return;
+        }
+        const response = await fetch('rating', {
+          method: 'POST', signal: AbortSignal.timeout(7000),
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ score: selectedScore, submissionId })
-        }, 7000);
+        });
         if (!response.ok) throw Error('Unable to send');
         status.textContent = text('Thank you for your feedback.', 'Gracias por tu valoración.');
       } catch {
@@ -326,30 +338,63 @@ const general = [
   [['Which instrument typically has 88 keys?', '¿Qué instrumento suele tener 88 teclas?'], [['Trumpet','Trompeta'],['Piano','Piano'],['Violin','Violín']], 1]
 ];
 const localized = pair => text(...pair);
-const gamesTitle = () => text('Games', 'Juegos');
+const gamesTitle = () => text('Back to games', 'Volver a juegos');
+function gameScreen(stage, title) {
+  show('games', title);
+  dialog.dataset.game = stage;
+}
+
+function gameProgress(value) {
+  add('p', value).className = 'game-progress';
+}
+
+function gameResult(value, parent = content) {
+  const result = add('p', value, parent);
+  result.className = 'game-result';
+  result.setAttribute('role', 'status');
+  return result;
+}
+
+function gameActions() {
+  const actions = add('div', '');
+  actions.className = 'game-actions';
+  return actions;
+}
+
+function celebrate(result) {
+  result.classList.add('game-celebration');
+}
 function trivia(bank, title) {
   let points = 0;
   function question(index) {
-    show('games', title);
+    gameScreen('trivia', title);
     if (index === bank.length) {
-      add('p', text('Score: ', 'Puntuación: ') + points + ' / ' + bank.length);
-      button(text('Play again', 'Jugar de nuevo'), () => trivia(bank, title));
-      button(gamesTitle(), games);
+      const result = gameResult(text('Score: ', 'Puntuación: ') + points + ' / ' + bank.length);
+      if (points === bank.length) celebrate(result);
+      const actions = gameActions();
+      button(text('Play again', 'Jugar de nuevo'), () => trivia(bank, title), actions);
+      button(gamesTitle(), games, actions);
       return;
     }
     const [prompt, answers, correct] = bank[index];
-    add('p', localized(prompt));
+    gameProgress(text('Question ', 'Pregunta ') + (index + 1) + ' / ' + bank.length);
+    add('p', localized(prompt)).className = 'game-prompt';
     const options = add('div', '');
     options.className = 'answers';
-    const status = add('p', '');
-    status.setAttribute('role', 'status');
+    const status = gameResult('');
+    const actions = gameActions();
+    button(gamesTitle(), games, actions);
     for (const [answerId, answer] of answers.entries()) {
       button(localized(answer), () => {
         for (const option of options.children) option.disabled = true;
-        if (answerId === correct) points++;
+        options.children[correct].classList.add('game-right');
+        if (answerId === correct) {
+          points++;
+          celebrate(status);
+        } else options.children[answerId].classList.add('game-try');
         status.textContent = answerId === correct ? text('Correct!', '¡Correcto!') :
           text('Answer: ', 'Respuesta: ') + localized(answers[correct]);
-        button(text('Continue', 'Continuar'), () => question(index + 1)).focus();
+        button(text('Continue', 'Continuar'), () => question(index + 1), actions).focus();
       }, options);
     }
   }
@@ -357,7 +402,8 @@ function trivia(bank, title) {
 }
 
 function memory() {
-  show('games', text('Memory Match', 'Juego de memoria'));
+  gameScreen('memory', text('Memory Match', 'Juego de memoria'));
+  gameProgress(text('Find six matching pairs', 'Encuentra los seis pares'));
   const symbols = ['★', '▲', '●', '■', '♥', '☀'];
   const cards = [...symbols, ...symbols];
   for (let i = cards.length - 1; i > 0; i--) {
@@ -366,86 +412,158 @@ function memory() {
   }
   const grid = add('div', '');
   grid.className = 'cards';
-  const status = add('p', '');
-  status.setAttribute('role', 'status');
+  const status = gameResult(text('Pairs: ', 'Pares: ') + '0 / ' + symbols.length);
   let first, waiting = false, pairs = 0;
   for (const [index, symbol] of cards.entries()) {
     const card = button('?', () => {
       if (waiting || first === card) return;
       card.textContent = symbol;
+      card.classList.add('memory-open');
+      card.setAttribute('aria-label', text('Card ', 'Carta ') + (index + 1) + ' · ' + symbol);
       if (!first) { first = card; return; }
       const other = first;
       first = null;
       if (other.textContent === symbol) {
         card.disabled = other.disabled = true;
-        if (++pairs === symbols.length) status.textContent = text('All pairs matched!', '¡Encontraste todos los pares!');
+        card.classList.add('memory-matched');
+        other.classList.add('memory-matched');
+        pairs++;
+        status.textContent = pairs === symbols.length ? text('All pairs matched!', '¡Encontraste todos los pares!') :
+          text('Pairs: ', 'Pares: ') + pairs + ' / ' + symbols.length;
+        if (pairs === symbols.length) celebrate(status);
       } else {
         waiting = true;
         setTimeout(() => {
-          card.textContent = other.textContent = '?';
+          for (const turned of [card, other]) {
+            turned.textContent = '?';
+            turned.classList.remove('memory-open');
+            turned.setAttribute('aria-label', turned.dataset.closedLabel);
+          }
           waiting = false;
         }, 750);
       }
     }, grid);
-    card.setAttribute('aria-label', text('Card ', 'Carta ') + (index + 1));
+    card.dataset.closedLabel = text('Card ', 'Carta ') + (index + 1);
+    card.setAttribute('aria-label', card.dataset.closedLabel);
   }
-  button(text('Play again', 'Jugar de nuevo'), memory);
-  button(gamesTitle(), games);
+  const actions = gameActions();
+  button(text('Play again', 'Jugar de nuevo'), memory, actions);
+  button(gamesTitle(), games, actions);
+}
+
+function photoCredits() {
+  show('credits', text('Photo credits', 'Créditos de fotos'));
+  add('p', text('The tourism photos were resized and may be cropped to fit.',
+    'Las fotos turísticas se ajustaron de tamaño y pueden recortarse para adaptarse a la pantalla.'));
+  const list = add('ul', '');
+  list.className = 'photo-credits-list';
+  const rows = [
+    ['Back Bay', 'Ajay Suresh', "Boston_-_Back_Bay%27s_Commonwealth_Avenue_(48718573608).jpg", 'by/2.0'],
+    ['Boston Seaport', 'Beyond My Ken', '2017_Fan_Pier_and_Seaport_District_from_Central_Wharf.jpg', 'by-sa/4.0'],
+    ['Boston Logan · Terminal E', 'TCY', 'Terminal_E,_Boston_Logan_Airport.jpg', 'by-sa/4.0'],
+    ['Mount Washington', 'wwoods', 'Mt._Washington_from_Bretton_Woods.JPG', 'by-sa/2.5'],
+    ['Newport · Cliff Walk', 'Melissa McMasters', 'Cliff_Walk,_Newport,_RI.jpg', 'by/2.0']
+  ];
+  for (const [title, creator, file, license] of rows) {
+    const row = add('li', '', list);
+    const source = add('a', title, row);
+    source.href = 'https://commons.wikimedia.org/wiki/File:' + file;
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+    row.append(' · ' + creator + ' · ');
+    const terms = add('a', 'CC ' + license.replace('/', ' ').toUpperCase(), row);
+    terms.href = 'https://creativecommons.org/licenses/' + license + '/';
+    terms.target = '_blank';
+    terms.rel = 'noopener noreferrer';
+  }
+  if (suburbanCampaign()) {
+    const fullCredits = add('a', text('Full photo credits', 'Créditos completos de las fotos'));
+    fullCredits.href = '/passenger-photo-credits';
+    fullCredits.target = '_blank';
+    fullCredits.rel = 'noopener noreferrer';
+  }
+  button(text('Back to games', 'Volver a juegos'), games);
+}
+
+function starHunt() {
+  let round = 0;
+  let target = -1;
+  function next() {
+    gameScreen('star', text('Find the Star', 'Encuentra la estrella'));
+    if (round === 8) {
+      celebrate(gameResult(text('You found all 8 stars!', '¡Encontraste las 8 estrellas!')));
+      const actions = gameActions();
+      button(text('Play again', 'Jugar de nuevo'), starHunt, actions);
+      button(gamesTitle(), games, actions);
+      return;
+    }
+    gameProgress(text('Tap the gold star · ', 'Toca la estrella dorada · ') + (round + 1) + ' / 8');
+    const board = add('div', '');
+    board.className = 'star-board';
+    target = (target + 1 + Math.floor(Math.random() * 8)) % 9;
+    for (let index = 0; index < 9; index++) {
+      const isStar = index === target;
+      const tile = button(isStar ? '★' : '◆', () => {
+        if (!isStar) return;
+        round++;
+        next();
+        content.querySelector('button')?.focus();
+      }, board);
+      if (isStar) tile.className = 'star-target';
+      tile.setAttribute('aria-label', isStar ? text('Gold star', 'Estrella dorada') : text('Diamond ', 'Rombo ') + (index + 1));
+    }
+    button(gamesTitle(), games, gameActions());
+  }
+  next();
+}
+
+const gameIcons = {
+  boston: 'M2 21h20M4 21V11h4v10m0 0V7h4v14m0 0V3h4v18m0 0v-9h4v9',
+  trivia: 'M8 8a4 4 0 1 1 6.7 3c-1.6 1.2-2.7 1.7-2.7 4m0 4h.01',
+  memory: 'M9 7h9a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Zm-4 9V4a1 1 0 0 1 1-1h9m-4 11h5m-2.5-2.5v5',
+  star: 'm12 2.5 2.9 6 6.6.9-4.8 4.7 1.1 6.6-5.8-3.1-5.8 3.1 1.1-6.6L2.5 9.4l6.6-.9Z'
+};
+function gameCard(picker, theme, title, subtitle, play) {
+  const card = button('', play, picker);
+  card.className = 'game-card';
+  card.dataset.theme = theme;
+  const badge = add('span', '', card);
+  badge.className = 'game-icon';
+  badge.setAttribute('aria-hidden', 'true');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.7');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', gameIcons[theme]);
+  svg.append(path);
+  badge.append(svg);
+  const label = add('span', '', card);
+  label.className = 'game-card-copy';
+  add('strong', title, label);
+  add('small', subtitle, label);
+  const arrow = add('span', '›', card);
+  arrow.className = 'game-card-arrow';
+  arrow.setAttribute('aria-hidden', 'true');
 }
 
 function games() {
-  show('games', gamesTitle());
+  gameScreen('menu', text('Pick a game', 'Elige un juego'));
+  add('p', text('A little fun between stops.', 'Un poco de diversión durante el viaje.')).className = 'game-welcome';
   const bostonTitle = text('Boston Trivia', 'Trivia de Boston');
   const generalTitle = text('General Trivia', 'Trivia general');
-  button(bostonTitle, () => trivia(boston, bostonTitle));
-  button(generalTitle, () => trivia(general, generalTitle));
-  button(text('Memory Match', 'Juego de memoria'), memory);
+  const picker = add('div', '');
+  picker.className = 'game-picker';
+  gameCard(picker, 'boston', bostonTitle, text('How well do you know Boston?', '¿Qué tanto conoces Boston?'), () => trivia(boston, bostonTitle));
+  gameCard(picker, 'trivia', generalTitle, text('Four quick questions', 'Cuatro preguntas rápidas'), () => trivia(general, generalTitle));
+  gameCard(picker, 'memory', text('Memory Match', 'Juego de memoria'), text('Flip and match the cards', 'Voltea y encuentra los pares'), memory);
+  gameCard(picker, 'star', text('Find the Star', 'Encuentra la estrella'), text('Catch all eight stars', 'Encuentra las ocho estrellas'), starHunt);
+  button(text('Photo credits', 'Créditos de fotos'), photoCredits).className = 'photo-credits-control';
 }
 
 byId('games').onclick = games;
-setInterval(() => {
-  if (current.mode !== 'pimentel' || !idleShow.hidden || suburbanCarousel()) return;
-  photo = (photo + 1) % photos.length;
-  byId('fleet').src = '/passenger-assets/' + photos[photo];
-}, 8500);
-const localSlideDuration = 15000;
-let carouselTimer;
-let carouselGeneration = 0;
-function stopLocalCarousel() {
-  clearTimeout(carouselTimer);
-  carouselGeneration++;
-}
-function startLocalCarousel() {
-  stopLocalCarousel();
-  showLocalSlide(0, carouselGeneration);
-}
-function showLocalSlide(index, generation) {
-  if (generation !== carouselGeneration || !suburbanCarousel() || idleShow.hidden) return;
-  if (index === localCarousel.length) {
-    wakeScreen();
-    return;
-  }
-  const next = new Image();
-  let done = false;
-  const finish = ok => {
-    if (done) return;
-    done = true;
-    clearTimeout(timeout);
-    if (generation !== carouselGeneration || !suburbanCarousel() || idleShow.hidden) return;
-    if (!ok) {
-      showLocalSlide(index + 1, generation);
-      return;
-    }
-    idlePhoto.classList.toggle('uncropped-slide',
-      next.naturalHeight > next.naturalWidth || /(?:suburban-boston|fleet-ad|airport-ad)\.webp$/.test(next.src));
-    idlePhoto.src = next.src;
-    carouselTimer = setTimeout(() => showLocalSlide(index + 1, generation), localSlideDuration);
-  };
-  const timeout = setTimeout(() => finish(false), 2500);
-  next.onload = () => finish(true);
-  next.onerror = () => finish(false);
-  next.src = slideSrc(localCarousel[index]);
-}
-if (document.querySelector('link[rel=manifest]') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=20261208goldbuttons', { updateViaCache: 'none' }).catch(() => {});
-countInactivity();
+if (!preview && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 sync();

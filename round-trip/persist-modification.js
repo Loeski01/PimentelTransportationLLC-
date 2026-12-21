@@ -7,7 +7,7 @@
 const { buildModificationEvent } = require('./modification');
 const { consumeEditGrant } = require('./consume-edit-grant');
 
-async function persistBookingChange({ client, bookingId, expectedVersion, before, patch, previousFareCents, newFareCents, notificationEmail, editGrant, requiredStatus = null }) {
+async function persistBookingChange({ client, bookingId, expectedVersion, before, patch, previousFareCents, newFareCents, notificationEmail, editGrant, requiredStatus = null, seatLegs }) {
   if (!client || typeof client.query !== 'function') throw new TypeError('Database client required');
   if (!Number.isSafeInteger(bookingId) || bookingId <= 0 || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
     throw new RangeError('Invalid booking ID or version');
@@ -17,8 +17,10 @@ async function persistBookingChange({ client, bookingId, expectedVersion, before
   const { after } = event;
   // Require the database row to match the snapshot used for validation and pricing.
   // Prevent stale fare/schedule data from being overwritten even if a caller supplies an old version.
-  const snapshotOutbound = JSON.stringify({from:before.from,to:before.to,date:before.date,time:before.time});
-  const snapshotReturn = before.tripType === 'round_trip' ? JSON.stringify({date:before.returnDate,time:before.returnTime}) : null;
+  const outboundSeats=seatLegs?.outbound?{seatNotes:seatLegs.outbound}:{};
+  const inboundSeats=seatLegs?.inbound?{seatNotes:seatLegs.inbound}:{};
+  const snapshotOutbound = JSON.stringify({from:before.from,to:before.to,date:before.date,time:before.time,...outboundSeats});
+  const snapshotReturn = before.tripType === 'round_trip' ? JSON.stringify({date:before.returnDate,time:before.returnTime,...inboundSeats}) : null;
   await client.query('BEGIN');
   try {
     // An authorized production caller must pass an editGrant; consuming it inside
@@ -34,18 +36,20 @@ async function persistBookingChange({ client, bookingId, expectedVersion, before
     }
     const updated = await client.query(
       `UPDATE pt_customer_bookings
-       SET outbound=$1::jsonb, return_leg=$2::jsonb, fare_cents=$3, customer_phone=$10, customer_email=$11, passengers=$12, version=version+1, updated_at=now()
+       SET outbound=$1::jsonb || CASE WHEN outbound ? 'driverDetails' THEN jsonb_build_object('driverDetails',outbound->'driverDetails') ELSE '{}'::jsonb END || CASE WHEN outbound ? 'stops' THEN jsonb_build_object('stops',outbound->'stops') ELSE '{}'::jsonb END,
+           return_leg=$2::jsonb || CASE WHEN return_leg ? 'driverDetails' THEN jsonb_build_object('driverDetails',return_leg->'driverDetails') ELSE '{}'::jsonb END || CASE WHEN return_leg ? 'stops' THEN jsonb_build_object('stops',return_leg->'stops') ELSE '{}'::jsonb END,
+           fare_cents=$3, customer_phone=$10, arrival_sms_consent_phone=CASE WHEN customer_phone=$10 THEN arrival_sms_consent_phone ELSE NULL END, customer_email=$11, passengers=$12, version=version+1, updated_at=now()
        WHERE id=$4 AND version=$5 AND status IN ('pending','approved','confirmed')
        AND ($16::text IS NULL OR status=$16)
        AND reference=$6 AND fare_cents=$7
-       AND outbound=$8::jsonb AND return_leg IS NOT DISTINCT FROM $9::jsonb
+       AND (outbound-'driverDetails'-'stops')=$8::jsonb AND (return_leg-'driverDetails'-'stops') IS NOT DISTINCT FROM $9::jsonb
        AND customer_phone IS NOT DISTINCT FROM $13
        AND customer_email IS NOT DISTINCT FROM $14
        AND passengers IS NOT DISTINCT FROM $15
        RETURNING id,version,reference`,
       [
-        JSON.stringify({from:after.from,to:after.to,date:after.date,time:after.time}),
-        after.tripType === 'round_trip' ? JSON.stringify({date:after.returnDate,time:after.returnTime}) : null,
+        JSON.stringify({from:after.from,to:after.to,date:after.date,time:after.time,...outboundSeats}),
+        after.tripType === 'round_trip' ? JSON.stringify({date:after.returnDate,time:after.returnTime,...inboundSeats}) : null,
         newFareCents,bookingId,expectedVersion,before.reference,previousFareCents,snapshotOutbound,snapshotReturn,
         after.phone ?? null,after.email ?? null,after.passengers ?? null,
         before.phone ?? null,before.email ?? null,before.passengers ?? null,requiredStatus

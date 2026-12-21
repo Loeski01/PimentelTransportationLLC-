@@ -3,10 +3,14 @@
 // mail provider, or public dispatcher routes are used.
 const fs=require('node:fs'), os=require('node:os'), path=require('node:path');
 const {spawn}=require('node:child_process');
+const {createServer}=require('node:net');
+const {createRequire}=require('node:module');
+const {pathToFileURL}=require('node:url');
+const qaRequire=createRequire(path.join(__dirname,'../dispatch/package.json'));
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
 const {setTimeout:sleep}=require('node:timers/promises');
-const express=require('express');
-const {Pool}=require('pg');
+const express=qaRequire('express');
+const {Pool}=qaRequire('pg');
 const REF=/^PT-S-[A-F0-9]{24}$/;
 const QA_HOST='pimentel-dispatch-qa-isolated';
 const MODES=new Set(['transfer','round_trip','hourly']);
@@ -32,27 +36,40 @@ function api({token,email,db,receive,ready,checkInbox}){
      (SELECT count(*)::int FROM qa_confirmation_capture WHERE reference=$1) AS notices,
      (SELECT array_agg(role ORDER BY role) FROM qa_confirmation_capture WHERE reference=$1) AS roles,
      (SELECT CASE WHEN special_instructions LIKE $2 THEN 'hourly' ELSE 'transfer' END
-       FROM booking_requests WHERE reference=$1) AS service, 
+       FROM booking_requests WHERE reference=$1) AS service,
      COALESCE((SELECT fare_cents FROM booking_requests WHERE reference=$1),
-              (SELECT fare_cents FROM pt_customer_bookings WHERE reference=$1))::int AS fare
+              (SELECT fare_cents FROM pt_customer_bookings WHERE reference=$1))::int AS fare,
+     COALESCE((SELECT tip_cents FROM booking_requests WHERE reference=$1),
+              (SELECT tip_cents FROM pt_customer_bookings WHERE reference=$1))::int AS tip
      `,[ref,"PAYMENT RECEIVED THROUGH STRIPE / PAGO RECIBIDO POR STRIPE\nHourly chauffeur / Servicio por horas: %"])).rows[0];
  app.post('/qa/intake',async(req,res,next)=>{
   try{
    const {service,booking:b}=req.body??{};
    if(!MODES.has(service)||!REF.test(b?.reference||'')||b.email!==email||
       b.name!=='Pimentel Stripe QA Fixture'||b.phone!=='6175550100'||
-      b.tier!=='luxury'||b.passengers!=='2'||b.tipCents!==0||
+      b.tier!=='luxury'||b.passengers!=='2'||!Number.isSafeInteger(b.tipCents)||b.tipCents<0||b.tipCents>1000000||
       !Number.isSafeInteger(b.fareCents)||b.fareCents<1||b.fareCents>1000000||
       ![b.from,b.to,b.details].every(s=>typeof s==='string'&&s.length>0&&s.length<=1000))
     return res.sendStatus(400);
-   const same=r=>Number(r.fare)===b.fareCents&&(service==='round_trip'?r.round===1&&r.single===0:r.round===0&&r.single===1&&r.service===(service==='hourly'?'hourly':'transfer'));
-   let r=await select(b.reference);
-   if(r.single+r.round>0)return same(r)?res.json({stored:true,reference:b.reference}):res.sendStatus(409);
-   const result=await receive(service,b);
-   if(![200,201,409].includes(result))return res.sendStatus(502);
-   r=await select(b.reference);
-   if(!same(r))return res.sendStatus(409);
-   res.status(result===201?201:200).json({stored:true,reference:b.reference});
+   const same=r=>Number(r.fare)===b.fareCents&&r.tip===b.tipCents&&
+      (service==='round_trip'?r.round===1&&r.single===0:r.round===0&&r.single===1&&r.service===service);
+   // Protect a fixture reference across the two distinct tables. Let dispatch
+   // make its own full-payload idempotency determination on every retry.
+   const client=await db.connect();
+   try{
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[b.reference]);
+    const before=await select(b.reference);
+    if(before.single+before.round>0&&!same(before)){await client.query('ROLLBACK');return res.sendStatus(409);}
+    const result=await receive(service,b);
+    if([400,409,422].includes(result)){await client.query('ROLLBACK');return res.sendStatus(result);}
+    if(![200,201].includes(result)){await client.query('ROLLBACK');return res.sendStatus(502);}
+    const after=await select(b.reference);
+    await client.query('COMMIT');
+    if(!same(after))return res.sendStatus(409);
+    res.status(before.single+before.round>0?200:result).json({stored:true,reference:b.reference});
+   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}
+   finally{client.release();}
   }catch(e){next(e);}
  });
  app.post('/qa/confirmation',async(req,res,next)=>{
@@ -87,9 +104,14 @@ async function start({testOptions}={}){
  const options=testOptions??{token:process.env.STRIPE_QA_TOKEN,email:process.env.STRIPE_QA_EMAIL};
  if(!testOptions&&process.env.RENDER_SERVICE_NAME!==QA_HOST)throw Error('Dedicated Render service required');
  guard(options);
+ const freeLoopbackPort=()=>new Promise((resolve,reject)=>{
+  const probe=createServer();probe.once('error',reject);
+  probe.listen(0,'127.0.0.1',()=>{const port=probe.address().port;probe.close(error=>error?reject(error):resolve(port));});
+ });
+ const dbPort=await freeLoopbackPort();let dispatchPort;
+ do{dispatchPort=await freeLoopbackPort();}while(dispatchPort===dbPort);
+ const Embedded=(await import(pathToFileURL(qaRequire.resolve('embedded-postgres')).href)).default;
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pimentel-qa-')), password=hex(), serviceKey=hex(), admin=hex();
- const dbPort=35391,dispatchPort=35392;
- const Embedded=(await import('embedded-postgres')).default;
  const postgres=new Embedded({databaseDir:path.join(dir,'pg'),user:'qa',password,port:dbPort,persistent:false,
    autoRehydrateSymlinks:true,postgresFlags:['-h','127.0.0.1','-k','','-c','shared_buffers=16MB','-c','max_connections=24'],
    onLog:()=>{},onError:()=>{}});
@@ -110,8 +132,16 @@ async function start({testOptions}={}){
   child=spawn(process.execPath,['app.js'],{cwd:home,env:{PATH:process.env.PATH,
     NODE_ENV:'test',DISPATCH_BIND_HOST:'127.0.0.1',PORT:String(dispatchPort),BOOKING_INTAKE_STAGING_ENABLED:'true',BOOKING_SCHEMA_STAGING_ENABLED:'true',
     BOOKING_SERVICE_SECRET:serviceKey,DISPATCH_DATABASE_URL:databaseUrl,DISPATCH_SESSION_SECRET:hex(),DISPATCH_ADMIN_PASSWORD:admin},
-    stdio:['ignore','inherit','inherit']});
+    stdio:['ignore','pipe','inherit']});
   const origin='http://127.0.0.1:'+dispatchPort;
+  await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>fail(Error('Isolated dispatch startup timed out')),15000);
+   function cleanup(){clearTimeout(timer);child.off('exit',exit);child.off('error',fail);child.stdout.off('data',onData);}
+   function fail(error){cleanup();reject(error);}
+   function exit(){fail(Error('Isolated dispatch stopped before readiness'));}
+   function onData(data){if(String(data).includes('HTTP listener ready')){cleanup();child.stdout.resume();resolve();}}
+   child.once('exit',exit);child.once('error',fail);child.stdout.on('data',onData);
+  });
   const ready=async()=>{const r=await fetch(origin+'/ready',{signal:AbortSignal.timeout(1500)});return r.ok&&(await r.json()).ready===true;};
   for(let i=0;i<100&&!await ready().catch(()=>false);i++)await sleep(100);
   if(!await ready())throw Error('Isolated dispatch did not become ready');
@@ -142,7 +172,7 @@ async function start({testOptions}={}){
    let j=await p.json();return (round?j.bookings:j).filter(b=>b.reference===ref).length;
   };
   listener=await new Promise(resolve=>{
-    const srv=api({...options,db,receive,ready,checkInbox}).listen(Number(process.env.PORT)||10000,()=>resolve(srv));
+    const srv=api({...options,db,receive,ready,checkInbox}).listen(testOptions?0:(Number(process.env.PORT)||10000),testOptions?'127.0.0.1':'0.0.0.0',()=>resolve(srv));
   });
   console.log('Isolated dispatch QA ready; no external notifications');
   return {listener,close,admin,origin};
