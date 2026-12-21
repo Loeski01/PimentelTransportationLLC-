@@ -13,11 +13,32 @@ const normalize=x=>String(x??'').toLowerCase().replace(/\./g,'').replace(/\s+/g,
 const street=x=>normalize(x).replace(/\b(street|avenue|road|drive|square|place)$/,v=>short[v]);
 const publicAddressError=()=>Object.assign(new Error('No exact address or ZIP match. Check the street number, city and ZIP. / Verifica el número, la ciudad y el código postal.'),{status:422,code:'ADDRESS_NOT_FOUND'});
 function publicLandmark(input){
- const m=String(input??'').trim().match(/^(\d{1,5}) +([a-z. ]{1,60}), *([a-z ]{1,24}), *MA(?: +(\d{5}))?$/i);
- if(!m)return null;
- const housenumber=m[1], area=normalize(m[3]), way=street(m[2]), postal=landmarks.get(housenumber+' '+way+'|'+area);
- if(!postal)return null;
- return {street:way,housenumber,area,city:'Boston',state:'Massachusetts',postcode:m[4]||postal,correctPostcode:postal};
+ const raw=normalize(input);
+ const number=raw.match(/^(\d{1,5})\s+/)?.[1];
+ if(!number||/\b(?:apt|unit|suite|ste)\b|#/.test(raw))return null;
+ const found=[];
+ // Recognize each known public street before parsing the suffix. This avoids
+ // assuming that the last word of a street is the start of a city.
+ for(const [key,expected] of landmarks){
+  const [line,area]=key.split('|');
+  if(!line.startsWith(number+' '))continue;
+  const tails=[line];
+  for(const [long,abbr] of Object.entries(short))
+   if(line.endsWith(' '+abbr))tails.push(line.slice(0,-abbr.length)+long);
+  const prefix=tails.find(t=>raw===t||raw.startsWith(t+',')||raw.startsWith(t+' '));
+  if(!prefix)continue;
+  const suffix=raw.slice(prefix.length).trim().replace(/^,\s*/,'')
+    .replace(/,\s*/g,' ').replace(/\s+/g,' ');
+  const postal=suffix.match(/(?:^| )(\d{5})$/)?.[1];
+  const place=suffix.replace(/(?:^| )\d{5}$/,'').replace(/(?:^| )ma$/,'').trim();
+  const cityTyped=place===area||(area!=='boston'&&place===area+' boston');
+  if((place&&!cityTyped)||(!cityTyped&&!postal))continue;
+  found.push({street:line.slice(number.length+1),housenumber:number,area,
+   city:'Boston',state:'Massachusetts',postcode:postal||expected,correctPostcode:expected,
+   cityTyped,zipTyped:Boolean(postal)});
+ }
+ const matching=found.filter(x=>x.postcode===x.correctPostcode);
+ return matching.length===1?matching[0]:found.length===1?found[0]:null;
 }
 function exactPoint(data,input){
  const candidates=(Array.isArray(data?.results)?data.results:[]).filter(row=>{
