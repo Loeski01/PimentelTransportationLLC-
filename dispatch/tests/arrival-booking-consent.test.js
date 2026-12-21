@@ -19,6 +19,8 @@ test('web consent reaches only the matching passenger trip and never duplicates'
  await database.exec(`
    ALTER TABLE booking_requests ADD COLUMN source_vehicle TEXT;
    ALTER TABLE booking_requests ADD COLUMN arrival_sms_consent_phone TEXT;
+   ALTER TABLE booking_requests ADD COLUMN driver_operational_details JSONB;
+   ALTER TABLE booking_requests ADD COLUMN stops TEXT[] NOT NULL DEFAULT '{}'::text[];
    ALTER TABLE dispatch_trips ADD COLUMN booking_reference TEXT;
    CREATE UNIQUE INDEX dispatch_trips_booking_reference_unique ON dispatch_trips(booking_reference) WHERE booking_reference IS NOT NULL;
    CREATE TABLE dispatch_arrival_sms (trip_id BIGINT PRIMARY KEY,status TEXT,message_id TEXT,updated_at TIMESTAMPTZ DEFAULT NOW());
