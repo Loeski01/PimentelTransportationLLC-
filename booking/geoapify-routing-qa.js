@@ -58,7 +58,8 @@ function geoapifyQa({env=process.env,fetcher=fetch,now=Date.now,wait=delay}={}){
   }
   if(input.postcode!==input.correctPostcode)throw publicAddressError();
   const {housenumber,street,city,state,postcode}=input;
-  const params={housenumber,street,city,state,postcode,country:'United States',filter:'countrycode:us',format:'json',limit:'5'};
+  const params={housenumber,street,state,...(input.cityTyped?{city}:{}),...(input.zipTyped?{postcode}:{}),
+   country:'United States',filter:'countrycode:us',format:'json',limit:'5'};
   const cacheKey=JSON.stringify(params);
   const old=placeCache.get(cacheKey);
   if(old&&old.until>now())return old.point;
