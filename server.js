@@ -401,10 +401,9 @@ async function getRoute(from, to, stops = []) {
   return shareMapRequest(routeInFlight, key, async () => {
     const signal = AbortSignal.timeout(stops.length ? 30000 : 10000); // One deadline for the complete map operation.
     const sampleAddresses=[from,...stops,to];
-    const samplePoints=geoapify&&sampleAddresses.map(geoapify.pointFor);
-    if(samplePoints&&samplePoints.every(Boolean)){
+    if(geoapify&&sampleAddresses.every(geoapify.recognizes)){
       const route=await geoapify.drive(sampleAddresses,signal);
-      const places=samplePoints.map((point,index)=>({...point,display_name:sampleAddresses[index]}));
+      const places=route.qaPoints;
       const value={a:places[0],b:places.at(-1),route,intermediate:places.slice(1,-1)};
       if(routeCache.size>=500)routeCache.delete(routeCache.keys().next().value);
       routeCache.set(key,{value,expires:Date.now()+300000});
