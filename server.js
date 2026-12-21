@@ -18,13 +18,17 @@ app.use((req, res, next) => {
 
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripeSandbox = process.env.STRIPE_BOOKING_SANDBOX === 'true';
-const stripeQa = stripeSandbox ? require('./booking/qa-bridge').qaBridge() : null;
 if(stripeSandbox && (!stripeKey?.startsWith('sk_test_') || process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED === 'true' || process.env.ROUND_TRIP_PRODUCTION_ENABLED === 'true' || process.env.BREVO_API_KEY || process.env.SMTP_APP_PASSWORD)) throw Error('Unsafe sandbox configuration');
+// The dedicated QA host must never default to production or silently simulate a test receipt.
+const stripeQaHost=process.env.RENDER_SERVICE_NAME === 'pimentel-stripe-sandbox-preflight';
+if(stripeQaHost&&!stripeSandbox)throw Error('This service must run in Stripe test mode');
+const stripeQa=stripeQaHost?require('./booking/qa-bridge').qaBridge():null;
+if(stripeQaHost&&!stripeQa)throw Error('Missing dedicated QA fixture configuration');
 const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRetries: 0 }) : null;
 // The preflight host never accepts other routes that could create or send a commercial booking.
 if(stripeSandbox){
  const testApi=new Set(['/api/quote','/api/round-trip-quote','/api/stripe-booking-checkout',
-   '/api/stripe-booking-webhook','/api/stripe-booking-cancel','/api/stripe-booking-reconcile']);
+   '/api/stripe-booking-webhook','/api/stripe-booking-cancel','/api/stripe-booking-reconcile','/api/child-seat-booking']);
  app.use((req,res,next)=>{
   if(!['GET','HEAD'].includes(req.method)&&!(req.method==='POST'&&testApi.has(req.path)))return res.sendStatus(404);
   next();
@@ -50,6 +54,24 @@ const policyReceipt=value=>value===CANCELLATION_POLICY_VERSION
 const SITE = "https://loeski01.github.io";
 const BASE_PATH = "/PimentelTransportationLLC-";
 const CALCULATOR = SITE + BASE_PATH + "/calculadora-gps-pimentel.html";
+function bookingChildSeats(body,service,tier,passengers){
+ try{return require("./booking/child-seats").childSeatDetails(body.childSeats,{service,tier,passengers});}
+ catch(error){throw new QuoteError(400,"CHILD_SEATS_INVALID",error.message);}
+}
+function bookingDriverDetails(body,seats,round=false){
+ if(!seats.note&&!body.flightNumber&&!(round&&body.returnFlightNumber))return {};
+ const {operationalDetails,canonicalSeatLines}=require("./booking/driver-operational-details");
+ try{
+  const outbound=operationalDetails({flightNumber:body.flightNumber,childSeats:canonicalSeatLines(seats.outbound)});
+  if(!round)return outbound?{driverDetails:outbound}:{};
+  const inbound=operationalDetails({flightNumber:body.returnFlightNumber,childSeats:canonicalSeatLines(seats.inbound)});
+  return outbound||inbound?{driverLegs:{outbound,inbound}}:{};
+ }catch(error){throw new QuoteError(400,"FLIGHT_NUMBER_INVALID","Check the flight number, for example AA123. / Revisa el número de vuelo, por ejemplo AA123.");}
+}
+app.get("/api/child-seat-booking",(_req,res)=>{
+ res.setHeader("Cache-Control","no-store");
+ res.json({available:true});
+});
 const stripeBookingSecret=process.env.STRIPE_BOOKING_WEBHOOK_SECRET;
 const registerStripeBookingRoutes=stripe&&stripeBookingSecret
  ? require("./booking/stripe-booking").registerStripeBooking({
@@ -135,7 +157,11 @@ async function getJSON(url, signal, options = {}) {
 // Amtrak/MBTA's public street address for the Westwood station.
 const WESTWOOD_STATION = "50 University Ave, Westwood, MA 02090";
 const WESTWOOD_STATION_ALIAS = /^route 128(?: (?:train )?station)?(?: university (?:ave|avenue))? westwood (?:ma|massachusetts)(?: 02090)?(?: (?:usa|us|united states))?$/i;
+const {alternateBostonStreet, BOSTON_PLACES, knownBostonStreetZipConflict} = require("./assets/address-suggestions");
 async function locate(address, signal) {
+  if (knownBostonStreetZipConflict(address))
+    throw new QuoteError(422,"BOSTON_STREET_ZIP","El código postal de 8 Boston St en South Boston es 02127.");
+
   // Match only this station in Westwood, not arbitrary Route 128 addresses.
   const alias = address.trim().replace(/[,.]/g, " ").replace(/\s+/g, " ").trim();
   if (WESTWOOD_STATION_ALIAS.test(alias)) address = WESTWOOD_STATION;
@@ -143,7 +169,22 @@ async function locate(address, signal) {
   const cached = addressCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.place;
   if (signal.aborted) throw signal.reason;
-  return shareMapRequest(addressInFlight, key, () => locateUncached(address, signal, key));
+  return shareMapRequest(addressInFlight, key, async () => {
+    try {
+      return await locateUncached(address, signal, key);
+    } catch (error) {
+      const alternate = alternateBostonStreet(address);
+      if (signal.aborted || error.code !== "ADDRESS_NOT_FOUND" || !alternate) throw error;
+      // Keep the customer-entered address and use Boston only as a lookup fallback.
+      const place = await locate(alternate, signal);
+      const resolved = addressCache.get(alternate.toLowerCase().replace(/\s+/g, " "));
+      if (resolved?.place === place) {
+        if (addressCache.size >= 1000) addressCache.delete(addressCache.keys().next().value);
+        addressCache.set(key, resolved);
+      }
+      return place;
+    }
+  });
 }
 async function locateUncached(address, signal, key) {
   let place;
@@ -247,10 +288,10 @@ async function locateWithPhoton(address, signal) {
     if (zip && String(fields.postcode || "").slice(0,5)!==zip) continue;
     if (streetNumber) {
       const street = normalizedStreet(fields.street);
-      const placeName = normalizedStreet(fields.city || fields.town || fields.village || fields.locality);
+      const placeNames = String(fields.city || fields.town || fields.village || fields.locality || "").split(";").map(normalizedStreet).filter(Boolean);
       if (String(fields.housenumber || "").toLowerCase() !== streetNumber || !street || !input.includes(" "+street+" ")) continue;
-      if (/\bboston\b/i.test(address) && placeName &&
-          !["boston","east boston","south boston","jamaica plain","west roxbury","roxbury","dorchester","charlestown","hyde park","mattapan","roslindale","brighton","allston","south end"].includes(placeName)) continue;
+      if (/\bboston\b/i.test(address) && placeNames.length &&
+          !placeNames.every(name => BOSTON_PLACES.has(name))) continue;
     }
     if (needsLoganAirport && (fields.osm_value !== "aerodrome" || !/\blogan\b/i.test(fields.name || ""))) continue;
     if (!streetNumber && !["house","street","city","town","village","locality"].includes(fields.type) && fields.osm_value !== "aerodrome") continue;
@@ -263,6 +304,17 @@ async function locateWithPhoton(address, signal) {
 }
 function validAddresses(from, to) {
   return [from, to].every(v => typeof v === "string" && v.trim() && v.length <= 200);
+}
+function bookingStops(value) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 5 || value.some(address =>
+    typeof address !== "string" || !address.trim() || address.length > 200 || /[\x00-\x1f\x7f]/.test(address))) {
+    throw new QuoteError(400, "INVALID_STOPS", "Enter up to five complete stop addresses. / Escribe un máximo de cinco direcciones completas para las paradas.");
+  }
+  return value.map(address => address.trim());
+}
+function stopLines(stops = [], label = "Stop / Parada") {
+  return stops.map((address,index)=>label+" "+(index+1)+": "+address);
 }
 function sendError(res, error) {
   if (error.name === "TimeoutError" || error.name === "AbortError") {
@@ -336,39 +388,44 @@ const SERVICE_RATES = Object.freeze({
 });
 const serviceTierName = tier => ({comfort:'Comfort Private Ride',luxury:'Executive Black SUV',cadillac:'Cadillac Premium',sedan:'Luxury Sedan'})[tier];
 const validTier = tier => Object.prototype.hasOwnProperty.call(SERVICE_RATES, tier);
-async function getRoute(from, to) {
+async function getRoute(from, to, stops = []) {
   // Route distance and duration don't depend on the selected vehicle.
-  const key = JSON.stringify([from, to]);
+  const key = JSON.stringify([from, ...stops, to]);
   const cached = routeCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.value;
   return shareMapRequest(routeInFlight, key, async () => {
-    const signal = AbortSignal.timeout(10000); // One deadline for the complete map operation.
+    const signal = AbortSignal.timeout(stops.length ? 30000 : 10000); // One deadline for the complete map operation.
     const canParallelize = process.env.CENSUS_BACKUP_GEOCODING === "true" &&
       !LOGAN_QUOTE_ALIASES.test(from) && !LOGAN_QUOTE_ALIASES.test(to);
     // Each fallback may need a network round trip. Keep both within the shared deadline.
     const [a, b] = canParallelize ? await Promise.all([locate(from, signal),locate(to, signal)]) :
       [await locate(from, signal),await locate(to, signal)];
-    const coordinates = `${a.lon},${a.lat};${b.lon},${b.lat}`;
+    const intermediate = [];
+    // Keep the existing shared geocoding rate limit. The route provider makes one
+    // ordered driving request for the whole journey, not independent quotes.
+    for (const address of stops) intermediate.push(await locate(address, signal));
+    const coordinates = [a,...intermediate,b].map(point=>`${point.lon},${point.lat}`).join(";");
+
     const data = await getJSON(`https://router.project-osrm.org/route/v1/driving/${coordinates}?overview=false&steps=false`, signal);
     if (data.code === "NoRoute" || (data.code === "Ok" && !data.routes?.length)) {
       throw new QuoteError(422, "NO_ROUTE", "No se encontró una ruta en automóvil entre esas direcciones.");
     }
     const route = data.routes?.[0];
     if (data.code !== "Ok" || !route || !Number.isFinite(route.distance) || !Number.isFinite(route.duration) || route.distance < 0 || route.duration < 0) throw new Error("Invalid route response");
-    const value = {a, b, route};
+    const value = {a, b, route, intermediate};
     if (routeCache.size >= 500) routeCache.delete(routeCache.keys().next().value);
     routeCache.set(key, {value, expires:Date.now()+300000});
     return value;
   });
 }
 
-async function calculateFare(from, to, tier = 'luxury') {
+async function calculateFare(from, to, tier = 'luxury', stops = []) {
   if (!validTier(tier)) throw new QuoteError(400, 'INVALID_TIER', 'Selecciona una categoría de servicio válida.');
   const rates = SERVICE_RATES[tier];
-  const key = JSON.stringify([from, to, tier]);
+  const key = JSON.stringify([from, to, tier, stops]);
   const cached = quoteCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.value;
-  const {a,b,route} = await getRoute(from, to);
+  const {a,b,route,intermediate} = await getRoute(from, to, stops);
   const miles = route.distance / 1609.344;
   const minutes = route.duration / 60;
   const suv = tier !== 'comfort';
@@ -380,24 +437,31 @@ async function calculateFare(from, to, tier = 'luxury') {
   const radius = suv ? LOGAN_SUV_RADIUS_MILES : LOGAN_PROMOTION_RADIUS_MILES;
   const loganLocalTransfer = (loganPickup && insideLoganRadius(b, radius)) ||
     (loganDropoff && insideLoganRadius(a, radius));
-  const flatLogan = suv && loganLocalTransfer;
-  const minimum = cadillac && (loganPickup || loganDropoff) ? loganFlatFare : rates.minimum;
+  const flatLogan = suv && loganLocalTransfer && intermediate.every(point=>insideLoganRadius(point, radius));
+  const pricedMileage = distance => suv
+    ? Math.min(distance, SUV_FIRST_TIER_MILES) * rates.mile +
+      Math.max(0, Math.min(distance, SUV_MID_TIER_LIMIT_MILES) - SUV_FIRST_TIER_MILES) * (SUV_MID_TIER_MILE_RATE + (cadillac ? 0.50 : 0)) +
+      Math.max(0, distance - SUV_MID_TIER_LIMIT_MILES) * rates.mile
+    : distance * rates.mile;
+  const minimum = (cadillac && (loganPickup || loganDropoff)) || (suv && loganLocalTransfer && stops.length)
+    ? loganFlatFare : rates.minimum;
   const airportFee = loganPickup ? (suv ? 0 : 10) : (!pickupLodging && airportPickup(from, a) ? 10 : 0);
   const longSuvTrip = suv && !flatLogan && miles > SUV_MID_TIER_LIMIT_MILES + 1e-9;
-  const mileage = suv
-    ? Math.min(miles, SUV_FIRST_TIER_MILES) * rates.mile +
-      Math.max(0, Math.min(miles, SUV_MID_TIER_LIMIT_MILES) - SUV_FIRST_TIER_MILES) * (SUV_MID_TIER_MILE_RATE + (cadillac ? 0.50 : 0)) +
-      Math.max(0, miles - SUV_MID_TIER_LIMIT_MILES) * rates.mile
-    : miles * rates.mile;
-  const time = minutes * rates.minute;
-  const transportFare = rates.base + mileage + time;
+  const direct = flatLogan && stops.length ? (await getRoute(from,to)).route : null;
+  const mileage = flatLogan
+    ? (direct ? Math.max(0, pricedMileage(miles)-pricedMileage(direct.distance/1609.344)) : 0)
+    : pricedMileage(miles);
+  const time = flatLogan ? (direct ? Math.max(0,minutes-direct.duration/60)*rates.minute : 0) : minutes * rates.minute;
+  const transportFare = (flatLogan ? loganFlatFare : rates.base) + mileage + time;
   const quote = { tier, miles, minutes, base: flatLogan ? loganFlatFare : rates.base,
-    mileage: flatLogan ? 0 : mileage, time: flatLogan ? 0 : time, airportFee: flatLogan ? 0 : airportFee,
-    amount: Math.round((flatLogan ? loganFlatFare : Math.max(minimum, transportFare + airportFee)) * 100),
-    currency: "usd", ...(cadillac ? { minimumFareCents: minimum * 100 } : {}), ...(flatLogan ? {pricingRule: 'logan_suv_flat'} : {}),
+    mileage, time, airportFee: flatLogan ? 0 : airportFee,
+    amount: Math.round((flatLogan ? transportFare : Math.max(minimum, transportFare + airportFee)) * 100),
+    currency: "usd", ...((cadillac || (suv && loganLocalTransfer && stops.length)) ? { minimumFareCents: minimum * 100 } : {}),
+    ...(flatLogan ? {pricingRule: stops.length ? 'logan_suv_flat_with_detour' : 'logan_suv_flat'} : {}),
+    ...(stops.length ? {stops} : {}),
     ...(longSuvTrip ? {promotionExclusion: 'suv_over_100_miles'} : {}) };
   if (quoteCache.size >= 500) quoteCache.delete(quoteCache.keys().next().value);
-  const transportOnlyCents = Math.round((flatLogan ? loganFlatFare : Math.max(minimum, transportFare)) * 100);
+  const transportOnlyCents = Math.round((flatLogan ? transportFare : Math.max(minimum, transportFare)) * 100);
   Object.defineProperties(quote, {
     transportOnlyCents: {value: transportOnlyCents},
     loganLocalTransfer: {value: loganLocalTransfer}
@@ -428,8 +492,8 @@ function regularSavings(cents, enabled, tier, minimumFareCents = SERVICE_RATES[t
   return usesFinalMinimum(tier) ? Math.min(quoted, Math.max(0, cents - minimumFareCents)) : quoted;
 }
 
-async function calculateRegularFare(from, to, tier) {
-  const [fare, enabled] = await Promise.all([calculateFare(from, to, tier), regularDiscountEnabled()]);
+async function calculateRegularFare(from, to, tier, stops = []) {
+  const [fare, enabled] = await Promise.all([calculateFare(from, to, tier, stops), regularDiscountEnabled()]);
   const discountCents = regularSavings(fare.amount, enabled && !fare.loganLocalTransfer && !fare.promotionExclusion, tier, fare.minimumFareCents);
   return {...fare, originalFareCents:fare.amount, discountCents, amount:fare.amount - discountCents};
 }
@@ -437,19 +501,26 @@ async function calculateRegularFare(from, to, tier) {
 app.post("/api/quote", async (req, res) => {
   const { from, to, tier = 'luxury' } = req.body || {};
   if (!validAddresses(from, to)) return res.status(400).json({ code: "INVALID_ADDRESS", error: "Escribe las dos direcciones (máximo 200 caracteres cada una)." });
-  try { res.setHeader("Cache-Control", "no-store"); res.json(await calculateRegularFare(from.trim(), to.trim(), tier)); }
+  try { res.setHeader("Cache-Control", "no-store"); res.json(await calculateRegularFare(from.trim(), to.trim(), tier, bookingStops(req.body?.stops))); }
   catch (error) { sendError(res, error); }
 });
 
-async function calculateRoundTrip(body) {
+async function calculateRoundTrip(body, {allowReturnEndpoints = false} = {}) {
   const { roundTripTotals, validReturnSchedule } = require("./round-trip/pricing");
   const { from, to, date, time, returnDate, returnTime, tier = "luxury" } = body;
   if (!validAddresses(from, to) || !validTier(tier) ||
       !validReturnSchedule(date, time, returnDate, returnTime)) {
     throw new QuoteError(400, "INVALID_ROUND_TRIP", "Check pickup, destination, and return schedule.");
   }
-  const outbound = await calculateFare(from.trim(), to.trim(), tier);
-  const inbound = await calculateFare(to.trim(), from.trim(), tier);
+  const stops = bookingStops(body.stops);
+  const returnStops = body.returnStops === undefined ? [...stops].reverse() : bookingStops(body.returnStops);
+  const returnFrom = allowReturnEndpoints && body.returnFrom !== undefined ? body.returnFrom : to;
+  const returnTo = allowReturnEndpoints && body.returnTo !== undefined ? body.returnTo : from;
+  if (!validAddresses(returnFrom, returnTo)) {
+    throw new QuoteError(400, "INVALID_ADDRESS", "Enter valid return addresses. / Escribe direcciones válidas para el regreso.");
+  }
+  const outbound = await calculateFare(from.trim(), to.trim(), tier, stops);
+  const inbound = await calculateFare(returnFrom.trim(), returnTo.trim(), tier, returnStops);
   const airportExtrasCents = outbound.amount - outbound.transportOnlyCents + inbound.amount - inbound.transportOnlyCents;
   const promotionExclusion = outbound.promotionExclusion || inbound.promotionExclusion;
   const discountPercent = outbound.loganLocalTransfer || inbound.loganLocalTransfer || promotionExclusion ||
@@ -462,6 +533,7 @@ async function calculateRoundTrip(body) {
   }
   return { tripType: "round_trip", tier, from: from.trim(), to: to.trim(),
     date, time, returnDate, returnTime, outbound, inbound, ...totals,
+    ...(stops.length || returnStops.length ? {stops,returnStops} : {}),
     discountPercent, ...(promotionExclusion ? {promotionExclusion} : {}), currency: "usd" };
 }
 
@@ -469,7 +541,7 @@ async function calculateRoundTrip(body) {
 app.post("/api/round-trip-quote", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
-    const quote = await calculateRoundTrip(req.body || {});
+    const quote = await calculateRoundTrip(req.body || {}, {allowReturnEndpoints:true});
     let bookingAvailable=roundTripTest||(stripeSandbox&&Boolean(stripeBookingSecret)&&process.env.STRIPE_BOOKING_CHECKOUT_ENABLED==='true');
     if (roundTripForward) {
       bookingAvailable=await roundTripForward.verifyReady().then(()=>true,()=>false);
@@ -506,6 +578,7 @@ if (roundTripTest || roundTripProduction) {
     res.setHeader("Cache-Control", "no-store");
     const body = req.body || {};
     const { name, phone, email, passengers, expectedFareCents, sourceVehicle, payment = "coordinate" } = body;
+    const arrivalSmsConsentVersion = body.arrivalSmsConsentVersion === "arrival-sms-en-v1" ? body.arrivalSmsConsentVersion : undefined;
     if(!["later","coordinate"].includes(payment)) return res.status(400).json({error:"Invalid payment preference."});
     const {tipPercent=0,tipCents=0}=body;
     if(![0,10,15,20].includes(tipPercent)||!Number.isSafeInteger(tipCents)||tipCents<0||tipCents>100000||(tipPercent&&tipCents))return res.status(400).json({error:"Invalid gratuity."});
@@ -528,13 +601,15 @@ if (roundTripTest || roundTripProduction) {
         recentSubmissions.set(req.ip, now + 15000);
       }
       const quote = await calculateRoundTrip(body);
-      if (expectedFareCents !== quote.totalCents) {
-        return res.status(409).json({ code: "FARE_CHANGED", fareCents: quote.totalCents });
+      const seats=bookingChildSeats(body,"round_trip",quote.tier,passengers);
+      const totalFare=quote.totalCents+seats.feeCents;
+      if (expectedFareCents !== totalFare) {
+        return res.status(409).json({ code: "FARE_CHANGED", fareCents: totalFare });
       }
       const reference = "PT-" + require("node:crypto").randomBytes(8).toString("hex").toUpperCase();
       const { from, to, date, time, returnDate, returnTime, tier } = quote;
       const booking = { reference, name, phone, email, passengers, from, to, date, time,
-        returnDate, returnTime, tier, payment, fareCents: quote.totalCents, extrasCents: quote.extrasCents, tipCents: tipPercent ? Math.round(quote.totalCents*tipPercent/100) : tipCents, ...(sourceLabel ? {sourceVehicle} : {}) };
+        returnDate, returnTime, tier, payment, ...(quote.stops ? {stops:quote.stops,returnStops:quote.returnStops} : {}), fareCents: totalFare, extrasCents: quote.extrasCents, tipCents: tipPercent ? Math.round(totalFare*tipPercent/100) : tipCents, ...bookingDriverDetails(body,seats,true), ...(seats.note ? {seatLegs: {outbound:seats.outbound, inbound:seats.inbound}} : {}), ...(sourceLabel ? {sourceVehicle} : {}), ...(arrivalSmsConsentVersion ? {arrivalSmsConsentVersion} : {}) };
       let stored;
       if (roundTripForward) {
         stored = await roundTripForward(booking);
@@ -555,11 +630,13 @@ if (roundTripTest || roundTripProduction) {
       if (roundTripProduction && mailReady) {
         const summary=[reference, ...(sourceLabel ? ["Origen: "+sourceLabel] : []),
           "Passenger / Pasajero: "+name, "Outbound / Ida: "+from+" → "+to+" · "+date+" "+time,
+          ...stopLines(booking.stops,"Outbound stop / Parada de ida"),
           "Return / Regreso: "+to+" → "+from+" · "+returnDate+" "+returnTime,
+          ...stopLines(booking.returnStops,"Return stop / Parada de regreso"),
           "Fare / Tarifa: $"+(booking.fareCents/100).toFixed(2), "Tip / Propina: $"+(booking.tipCents/100).toFixed(2),
           "Total: $"+((booking.fareCents+booking.tipCents)/100).toFixed(2),
           payment==="later" ? "Pay after trip / Pagar al finalizar." : "Zelle or Venmo / Zelle o Venmo.",
-          ...policyReceipt(body.cancellationPolicyVersion),
+          ...policyReceipt(body.cancellationPolicyVersion),...(seats.note?[seats.note]:[]),
           "Request received; pending approval. No payment collected. / Solicitud recibida; pendiente de aprobación. Sin cobro."].join("\n");
         const notices=await Promise.allSettled([
           sendBookingEmail({to:email,replyTo:notificationEmail,subject:"Request received / Solicitud recibida - "+reference,text:summary,idempotencyKey:reference+"-receipt"}),
@@ -606,6 +683,7 @@ app.post("/api/create-checkout-session", async (req, res) => {
     return res.status(400).json({ error: "Propina o datos de pago inválidos." });
   }
   try {
+    if (bookingStops(req.body?.stops).length) throw new QuoteError(400,"INVALID_STOPS","Use the reservation form for a ride with stops.");
     const { amount } = await calculateRegularFare(from.trim(), to.trim(), tier);
     if (amount !== expectedFareCents) return res.status(409).json({ error: "La tarifa cambió. Vuelve a calcular y revisa el total antes de pagar." });
     const gratuity = tipPercent ? Math.round(amount * tipPercent / 100) : tipCents;
@@ -686,7 +764,7 @@ async function sendBookingEmail({to, subject, text, replyTo, idempotencyKey, pai
 }
 app.get("/api/vehicle-options",(_req,res)=>{
   res.setHeader("Cache-Control","no-store");
-  res.json({sedanTransfers:true,sedanHourly:true,hourlyPromotion:false});
+  res.json({sedanTransfers:true,sedanHourly:true,hourlyPromotion:false,orderedStops:true});
 });
 app.get("/api/website-promotion", async (req,res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -711,13 +789,16 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  const date=cleanHourly(b.date,10),time=cleanHourly(b.time,5),passengers=cleanHourly(b.passengers,20),details=cleanHourly(b.details,500);
  const tier=cleanHourly(b.tier||"luxury",20);
  const {calculateHourlyBooking}=require("./booking/hourly-pricing");
- let pricing;
+ let pricing,seats,driverOperational;
  try{
+  seats=bookingChildSeats(b,"hourly",tier,passengers);
+  driverOperational=bookingDriverDetails(b,seats);
   pricing=calculateHourlyBooking({hours:b.hours,tier,tipPercent:b.tipPercent,tipCents:b.tipCents});
-  const {fareCents}=pricing;
+  const originalFareCents=pricing.fareCents, fareCents=originalFareCents+seats.feeCents;
+  const tipCents=b.tipPercent?Math.round(fareCents*b.tipPercent/100):pricing.tipCents;
   if(b.expectedFareCents !== undefined && b.expectedFareCents !== fareCents)
    return res.status(409).json({code:"FARE_CHANGED",error:"The hourly fare changed. Review the new total before booking."});
-  pricing={...pricing,originalFareCents:fareCents,discountCents:0};
+  pricing={...pricing,fareCents,tipCents,totalCents:fareCents+tipCents,originalFareCents,discountCents:0};
  }
  catch(error){
   if(error instanceof QuoteError)return sendError(res,error);
@@ -735,13 +816,13 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
  const metadata=["SERVICE TYPE: HOURLY / SERVICIO POR HORAS","HOURS / HORAS: "+pricing.hours,
    "RATE / TARIFA POR HORA: $"+(pricing.originalFareCents/pricing.hours/100).toFixed(2),
    "ITINERARY / ITINERARIO: "+(itinerary||"To be confirmed"),"NOT A ONE-WAY TRANSFER",
-   "PAYMENT PREFERENCE: "+payment,...policyReceipt(b.cancellationPolicyVersion),"CUSTOMER DETAILS: "+details].join("\n");
+   "PAYMENT PREFERENCE: "+payment,...policyReceipt(b.cancellationPolicyVersion),...(seats.note?[seats.note]:[]),"CUSTOMER DETAILS: "+details].join("\n");
  try{
   const {createProductionDispatchSender}=require("./booking/production-dispatch-sender");
   const forward=createProductionDispatchSender({enabled:true,endpoint:process.env.BOOKING_DISPATCH_URL,
     promotedProductionHost:process.env.BOOKING_DISPATCH_PROMOTED_HOST,secret:process.env.BOOKING_SERVICE_SECRET});
   const ack=await forward({reference,name,phone,email,from,to:destination,date,time,passengers,
-    payment,tier,fareCents:pricing.fareCents,tipCents:pricing.tipCents,details:metadata,...(sourceLabel ? {sourceVehicle:b.sourceVehicle} : {})});
+    payment,tier,fareCents:pricing.fareCents,tipCents:pricing.tipCents,details:metadata,...driverOperational,...(sourceLabel ? {sourceVehicle:b.sourceVehicle} : {}),...(b.arrivalSmsConsentVersion==="arrival-sms-en-v1"?{arrivalSmsConsentVersion:b.arrivalSmsConsentVersion}:{})});
   if(!ack||ack.stored!==true||ack.reference!==reference)throw Error("Dispatch acknowledgement invalid");
  }catch(e){console.error("Hourly dispatch intake failed:",e.message);
    return res.status(503).json({error:"Hourly dispatch receipt not verified. Contact the company before retrying."});}
@@ -751,7 +832,7 @@ app.post("/api/hourly-booking-request", async (req,res)=>{
    "Fare: $"+(pricing.fareCents/100).toFixed(2),"Tip: $"+(pricing.tipCents/100).toFixed(2),
    "Total: $"+(pricing.totalCents/100).toFixed(2),"Details: "+details,
    payment==="later"?"Pay after trip / Pagar al finalizar.":"Zelle or Venmo / Zelle o Venmo.",
-   ...policyReceipt(b.cancellationPolicyVersion),
+   ...policyReceipt(b.cancellationPolicyVersion),...(seats.note?[seats.note]:[]),
    "PENDING APPROVAL / PENDIENTE DE APROBACIÓN — NO PAYMENT COLLECTED"].join("\n");
  let adminNoticeSent=false,customerNoticeSent=false;
  try{await sendBookingEmail({to:notificationEmail,replyTo:email,subject:(sourceLabel ? "["+sourceLabel+"] " : "")+"Hourly booking request "+reference,text:sourceLabel ? "Origen: "+sourceLabel+"\n"+summary : summary});adminNoticeSent=true;}
@@ -794,13 +875,21 @@ async function preparePaidBooking(body){
     ![0,10,15,20].includes(tipPercent)||!Number.isSafeInteger(tipCents)||tipCents<0||
     tipCents>100000||(tipPercent&&tipCents)||!Number.isSafeInteger(expectedFareCents))
   throw new QuoteError(400,"BOOKING_INVALID","Check the trip and payment details. / Revisa los datos del viaje y el pago.");
- await paidBookingForwarder(service).verifyReady();
- const booking={name,email,phone,from,to,date,time,passengers,tier,details,...(sourceVehicle?{sourceVehicle}:{})};
+ const stops=bookingStops(body.stops);
+ if(service==="hourly"&&(stops.length||body.returnStops!==undefined)) throw new QuoteError(400,"INVALID_STOPS","Use the itinerary for hourly service. / Usa el itinerario para servicios por horas.");
+ if(stripeQa){
+  if(!stripeQa.matches({tier,name,email,phone,passengers}))
+   throw new QuoteError(400,"QA_FIXTURE_REQUIRED","This sandbox only accepts the dedicated test fixture.");
+  await stripeQa.verifyReady();
+ }
+ const seats=bookingChildSeats(body,service,tier,passengers);
+ await paidBookingForwarder(service).verifyReady({orderedStops:Boolean(stops.length||bookingStops(body.returnStops).length)});
+ const booking={name,email,phone,from,to,date,time,passengers,tier,details,...(stops.length ? {stops} : {}),...bookingDriverDetails(body,seats,service==="round_trip"),...(sourceVehicle?{sourceVehicle}:{}),...(body.arrivalSmsConsentVersion==="arrival-sms-en-v1"?{arrivalSmsConsentVersion:body.arrivalSmsConsentVersion}:{})};
  let fareCents;
  if(service==="round_trip"){
   const fare=await calculateRoundTrip({...body,from,to,date,time,tier});
   fareCents=fare.totalCents;
-  Object.assign(booking,{returnDate:fare.returnDate,returnTime:fare.returnTime,extrasCents:fare.extrasCents});
+  Object.assign(booking,{returnDate:fare.returnDate,returnTime:fare.returnTime,extrasCents:fare.extrasCents,...(fare.stops ? {stops:fare.stops,returnStops:fare.returnStops} : {})});
  }else if(service==="hourly"){
   let fare;
   try{fare=require("./booking/hourly-pricing").calculateHourlyBooking({hours:body.hours,tier,tipPercent,tipCents});}
@@ -809,7 +898,12 @@ async function preparePaidBooking(body){
   booking.to=to||"Hourly chauffeur service — itinerary to be confirmed";
   booking.details="Hourly chauffeur / Servicio por horas: "+fare.hours+" h. "+details;
  }else{
-  fareCents=(await calculateRegularFare(from,to,tier)).amount;
+  fareCents=(await calculateRegularFare(from,to,tier,stops)).amount;
+ }
+ if(seats.note){
+  fareCents+=seats.feeCents;
+  booking.details=[seats.note,booking.details].filter(Boolean).join("\n");
+  if(service==="round_trip")booking.seatLegs={outbound:seats.outbound,inbound:seats.inbound};
  }
  if(fareCents!==expectedFareCents)
   throw new QuoteError(409,"FARE_CHANGED","The fare changed. Review the total before paying. / La tarifa cambió. Revisa el total antes de pagar.");
@@ -817,7 +911,7 @@ async function preparePaidBooking(body){
 }
 
 async function forwardPaidBooking(service,booking){
- if(stripeQa?.matches(booking))return stripeQa.forward(service,booking);
+ if(stripeQa)return stripeQa.forward(service,booking);
  const forward=paidBookingForwarder(service);
  if(service==="round_trip")return forward({...booking,stripePaid:true});
  return forward({...booking,payment:"coordinate",
@@ -825,15 +919,17 @@ async function forwardPaidBooking(service,booking){
 }
 
 async function notifyPaidBooking(reference,booking,total,checkpoints){
- if(stripeSandbox&&!stripeQa?.matches(booking))return; // Never send real email from sandbox.
+ if(stripeSandbox&&!stripeQa) return;
+ if(stripeQa&&!stripeQa.matches(booking))throw Error('Not a permitted QA fixture');
  const subject="Paid booking / Reserva pagada — "+reference;
  const text=["Payment received and your ride request is on file. / Recibimos el pago y registramos tu solicitud de viaje.",reference,
   booking.name,booking.from+" → "+booking.to,booking.date+" "+booking.time,
-  ...(booking.returnDate?["Return / Regreso: "+booking.returnDate+" "+booking.returnTime]:[]),
+  ...stopLines(booking.stops),
+  ...(booking.returnDate?["Return / Regreso: "+booking.returnDate+" "+booking.returnTime,...stopLines(booking.returnStops,"Return stop / Parada de regreso")]:[]),
   "Total paid / Total pagado: $"+(total/100).toFixed(2),booking.details].join("\n");
  await require('./booking/paid-email').sendPaidEmailRecipients({reference,checkpoints,send:(recipient,idempotencyKey)=>{
   const customer=recipient==='customer';
-  if(stripeSandbox)return stripeQa.capture(recipient,reference,customer?booking.email:'admin-qa@example.test',subject,text);
+  if(stripeQa)return stripeQa.capture(recipient,reference,customer?booking.email:'admin-qa@example.test',subject,text);
   return sendBookingEmail({to:customer?booking.email:notificationEmail,subject,text,
    replyTo:customer?notificationEmail:booking.email,idempotencyKey,paidRetry:true});
  }});
@@ -858,7 +954,8 @@ app.post("/api/booking-request", async (req, res) => {
   const name = clean(body.name, 100), phone = clean(body.phone, 40);
   const email = clean(body.email, 254), from = clean(body.from, 200), to = clean(body.to, 200);
   const date = clean(body.date, 10), time = clean(body.time, 5);
-  const passengers = clean(body.passengers, 20), details = clean([...policyReceipt(body.cancellationPolicyVersion),clean(body.details,500)].filter(Boolean).join("\n"),500);
+  const passengers = clean(body.passengers, 20);
+  let details = clean([...policyReceipt(body.cancellationPolicyVersion),clean(body.details,500)].filter(Boolean).join("\n"),500);
   const payment = clean(body.payment, 30);
   const tier = clean(body.tier || 'luxury', 20);
   const tipPercent = Number(body.tipPercent), tipCents = Number(body.tipCents);
@@ -873,7 +970,11 @@ app.post("/api/booking-request", async (req, res) => {
   }
   bookingThrottle.set(ip, Date.now());
   try {
-    const fare = quotePending ? {amount:null} : await calculateRegularFare(from, to, tier);
+    const seats=bookingChildSeats(body,"transfer",tier,passengers);
+    if(seats.note)details=[seats.note,details].filter(Boolean).join("\n");
+    const stops=bookingStops(body.stops);
+    const fare = quotePending ? {amount:null} : await calculateRegularFare(from, to, tier, stops);
+    if(!quotePending && seats.feeCents)fare.amount+=seats.feeCents;
     if (!quotePending && fare.amount !== body.expectedFareCents) return res.status(409).json({ error: "La tarifa cambió. Calcula nuevamente antes de reservar." });
     const tip = quotePending && tipPercent ? 0 : tipPercent ? Math.round(fare.amount * tipPercent / 100) : tipCents;
     const dollars = cents => "$" + (cents / 100).toFixed(2);
@@ -890,7 +991,7 @@ app.post("/api/booking-request", async (req, res) => {
       });
       const ack = await forward({
         reference, name, phone, email, from, to, date, time, passengers,
-        payment, tier, fareCents: fare.amount, tipCents: tip, quotePending, ...(sourceLabel ? {sourceVehicle:body.sourceVehicle} : {}), details: quotePending ? details + "\nTarifa pendiente de cotización. Preferencia de propina: " + tipPercent + "% / " + tipCents + " cents" : details
+        payment, tier, ...(stops.length ? {stops} : {}), fareCents: fare.amount, tipCents: tip, quotePending, ...bookingDriverDetails(body,seats), ...(sourceLabel ? {sourceVehicle:body.sourceVehicle} : {}), ...(body.arrivalSmsConsentVersion==="arrival-sms-en-v1"?{arrivalSmsConsentVersion:body.arrivalSmsConsentVersion}:{}), details: quotePending ? details + "\nTarifa pendiente de cotización. Preferencia de propina: " + tipPercent + "% / " + tipCents + " cents" : details
       });
       if (!ack || ack.stored !== true || ack.reference !== reference)
         throw new Error("Dispatch intake acknowledgement invalid");
@@ -899,7 +1000,7 @@ app.post("/api/booking-request", async (req, res) => {
       "Solicitud: " + reference, "Nombre: " + name, "Correo: " + email,
       "Teléfono: " + phone, "Fecha: " + date, "Hora: " + time,
       "Categoría: " + serviceTierName(tier),
-      "Recogida: " + from, "Destino: " + to, "Pasajeros: " + passengers,
+      "Recogida: " + from, ...stopLines(stops), "Destino: " + to, "Pasajeros: " + passengers,
       "Tarifa estimada: " + (quotePending ? "PENDIENTE DE COTIZACIÓN" : dollars(fare.amount)), "Propina opcional: " + dollars(tip),
       "Total estimado: " + (quotePending ? "PENDIENTE DE COTIZACIÓN" : dollars(fare.amount + tip)),
       "Pago: " + payment, "Detalles: " + details,
@@ -930,7 +1031,7 @@ app.post("/api/booking-request", async (req, res) => {
     } catch (error) {
       console.error("Customer email delivery error:", error.message);
     }
-    res.json({ reference, received: true, dispatchStored: true, customerNoticeSent, adminNoticeSent });
+    res.json({ reference, received: true, dispatchStored: true, customerNoticeSent, adminNoticeSent, ...(seats.note && !quotePending ? {totalCents:fare.amount+tip} : {}) });
   } catch (error) {
     console.error("Booking request failed:", error.message);
     if (error.status) return sendError(res, error);

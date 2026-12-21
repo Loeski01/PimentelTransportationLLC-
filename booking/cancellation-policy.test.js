@@ -11,11 +11,11 @@ function fixture(method){
  const e={
   cancellationPolicy:{open:false,querySelector(){return {focus(){focused++;}}}},
   acceptCancellationPolicy:{hidden:true},
-  bookingStatus:{textContent:''},submitBooking:{disabled:false},pago:{value:method},
+  bookingStatus:{textContent:''},submitBooking:{disabled:false},pago:{value:method},pasajeros:{value:"1"},
   unifiedForm:{requestSubmit(){if(!invalid)this.submit({preventDefault(){}});}}
  };
  for(const node of Object.values(e))node.addEventListener=function(type,cb){this[type]=cb;};
- vm.runInNewContext(code,{el:id=>e[id],siteText:(en)=>en,stripePreflight:false,advance(){continued++;}});
+ vm.runInNewContext(code,{el:id=>e[id],siteText:(en)=>en,stripePreflight:false,passengerLimit:()=>6,advance(){continued++;}});
  return {e,attempt:()=>e.unifiedForm.requestSubmit(),advance:()=>continued,focused:()=>focused,setInvalid:v=>{invalid=v;}};
 }
 for(const method of ['now','coordinate','later'])test('explicit acceptance before continuing for '+method,()=>{

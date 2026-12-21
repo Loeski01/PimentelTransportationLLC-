@@ -11,7 +11,17 @@ function qaBridge({env=process.env,fetcher=fetch}={}){
   if(!response.ok)throw Error('Isolated receiver unavailable: '+response.status);
   return response.json();
  }
- return {matches,async forward(service,booking){
+ const quantityOnly=b=>matches(b)&&Number.isSafeInteger(b.tipCents)&&b.tipCents>=0;
+ return {matches,
+  async verifyReady(){
+   const response=await fetcher(HOST+'/ready',{redirect:'error',signal:AbortSignal.timeout(12000)});
+   if(!response.ok)throw Error('Isolated receiver is not ready');
+   const result=await response.json();
+   if(result.ready!==true||result.mode!=='stripe_qa'||result.isolated!==true||result.externalNotices!==false)
+    throw Error('Receiver isolation was not verified');
+  },
+  async forward(service,booking){
+  if(!quantityOnly(booking))throw Error('Not a permitted QA fixture');
   const result=await request('/qa/intake',{service,booking});
   if(result.stored!==true||result.reference!==booking.reference)throw Error('Unverified isolated receipt');
  },async capture(role,reference,to,subject,text){

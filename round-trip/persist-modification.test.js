@@ -22,8 +22,8 @@ async function run(){
  assert.equal(db.calls.filter(c=>c.sql.includes('INSERT INTO pt_booking_notification_outbox')).length,1);
  const update=db.calls.find(c=>c.sql.includes('UPDATE pt_customer_bookings'));
  assert.match(update.sql,/reference=\$6 AND fare_cents=\$7/);
- assert.match(update.sql,/outbound=\$8::jsonb/);
- assert.match(update.sql,/return_leg IS NOT DISTINCT FROM \$9::jsonb/);
+ assert.match(update.sql,/\(outbound-'driverDetails'\)=\$8::jsonb/);
+ assert.match(update.sql,/\(return_leg-'driverDetails'\) IS NOT DISTINCT FROM \$9::jsonb/);
  assert.equal(update.args[5],'PT-TEST');
  assert.equal(update.args[6],20000);
  assert.deepEqual(JSON.parse(update.args[7]),{from:'Boston',to:'Cambridge',date:'2026-12-01',time:'10:00'});
