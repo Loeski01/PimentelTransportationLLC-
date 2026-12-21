@@ -3,13 +3,20 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 function backend(fetch, stripeCreate, env={}){
- const routes={}; const app={use(){},get(){},post(path,fn){routes[path]=fn;},listen(){}};
- const express=()=>app; express.json=()=>()=>{};
+ const routes={}; const app={use(){},get(){},post(path,...handlers){routes[path]=handlers.at(-1);},listen(){}};
+ const express=()=>app; express.json=()=>()=>{}; express.raw=()=>()=>{};
  const context=vm.createContext({require:n=>n==='express'?express:n==='stripe'?function(){return {checkout:{sessions:{create:stripeCreate}}};}:n==='node:timers/promises'?{setTimeout:async()=>{}}:require(n),fetch,AbortSignal,URL,console,process:{env:{...env,...(stripeCreate?{STRIPE_SECRET_KEY:'sk_test_mock'}:{})}}});
  vm.runInContext(fs.readFileSync('server.js','utf8'),context);
  return async(body,path='/api/quote')=>{let status=200,data;const res={setHeader(){},status(n){status=n;return this;},json(d){data=d;}}; await routes[path]({body},res);return {status,data};};
 }
 const place={lat:'42',lon:'-71',display_name:'Boston'};
+test('Stripe webhook configuration can register raw middleware without disrupting the quote server',async()=>{
+ const quote=backend(async()=>{throw Error('No network expected')},
+  async()=>{throw Error('No Stripe checkout expected')},
+  {STRIPE_BOOKING_WEBHOOK_SECRET:'isolated-webhook-fixture'});
+ assert.equal((await quote({from:'',to:''})).status,400);
+});
+
 test('quote computes cents, caches repeated requests and rejects invalid input',async()=>{
  let calls=0; const quote=backend(async()=>({ok:true,json:async()=>++calls<=2?[place]:{code:'Ok',routes:[{distance:16093.44,duration:1200}]}}));
  const first=await quote({from:'Boston',to:'Woburn'});
