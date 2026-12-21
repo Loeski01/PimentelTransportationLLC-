@@ -11,6 +11,23 @@ test('only known public addresses may be searched; normalizes suffix and optiona
  assert.equal(publicLandmark('700 Boylston Street, Boston, MA').postcode,'02116');
  for(const p of ['700 Boylston St Apt 4, Boston, MA 02116','101 Cambridge St, Boston, MA 02114','100 Cambridge Street, Cambridge, MA 02114','100 Cambridge St, Boston, TX 02114']) assert.equal(publicLandmark(p),null);
 });
+test('city and ZIP modes validate the same public address without silently adding fields',()=>{
+ for(const input of ['800 Boylston St 02199','800 Boylston Street, 02199','800 Boylston St, MA 02199']){
+  const result=publicLandmark(input);
+  assert.equal(result.cityTyped,false);
+  assert.equal(result.zipTyped,true);
+  assert.equal(result.postcode,'02199');
+ }
+ for(const input of ['800 Boylston Street, Boston, MA','800 Boylston St Boston','800 Boylston St, Boston']){
+  const result=publicLandmark(input);
+  assert.equal(result.cityTyped,true);
+  assert.equal(result.zipTyped,false);
+  assert.equal(result.postcode,'02199');
+ }
+ assert.equal(publicLandmark('02199'),null);
+ assert.equal(publicLandmark('Boston'),null);
+ assert.equal(publicLandmark('800 Boylston St, Cambridge, MA'),null);
+});
 test('rejects wrong ZIP, wrong number or street, wrong state, weak or ambiguous matches',()=>{
  const input=publicLandmark(a);
  assert.equal(exactPoint({results:[aa]},input).lat,aa.lat);
@@ -29,6 +46,14 @@ test('queries exact geocodes once, routes their actual coordinates, rejects bad 
   if(u.pathname==='/v1/geocode/search'){
    assert.equal(u.searchParams.get('filter'),'countrycode:us');
    assert.ok(!u.searchParams.has('text'));
+   if(paths.length===5){
+    assert.equal(u.searchParams.get('postcode'),'02114');
+    assert.ok(!u.searchParams.has('city'));
+   }
+   if(paths.length===6){
+    assert.ok(!u.searchParams.has('postcode'));
+    assert.equal(u.searchParams.get('city'),'Boston');
+   }
    const result=u.searchParams.get('housenumber')==='100'?aa:{...aa,street:'Boylston Street',housenumber:'700',postcode:'02116',lat:42.349,lon:-71.078};
    return {ok:true,json:async()=>({results:[result]})};
   }
@@ -42,4 +67,6 @@ test('queries exact geocodes once, routes their actual coordinates, rejects bad 
  assert.equal(value.qaPoints[0].lon,-71.062);
  await api.drive([b,a]);
  assert.deepEqual(paths,['/v1/geocode/search','/v1/geocode/search','/v1/routing','/v1/routing']);
+ await api.drive(['100 Cambridge St 02114','700 Boylston St Boston']);
+ assert.deepEqual(paths.slice(4),['/v1/geocode/search','/v1/geocode/search','/v1/routing']);
 });
