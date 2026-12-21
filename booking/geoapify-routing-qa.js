@@ -3,7 +3,7 @@
 // This adapter is deliberately unavailable outside the isolated Stripe QA host.
 const HOST='pimentel-stripe-sandbox-preflight';
 const ENDPOINT='https://api.geoapify.com/v1/routing';
-const {publicLandmark,exactPoint,publicAddressError}=require('./geoapify-geocoding-qa');
+const {publicLandmark,exactPoint,publicAddressError,needsZip}=require('./geoapify-geocoding-qa');
 const {setTimeout:delay}=require('node:timers/promises');
 const safeError=(code)=>Object.assign(new Error('QA routing is unavailable.'),{status:503,code});
 const testPoint=(lat,lon)=>Object.freeze({lat,lon});
@@ -56,7 +56,8 @@ function geoapifyQa({env=process.env,fetcher=fetch,now=Date.now,wait=delay}={}){
    if(!point)throw safeError('QA_MAP_BAD_POINTS');
    return {...point,display_name:address};
   }
-  if(input.postcode!==input.correctPostcode)throw publicAddressError();
+  if(!input.zipTyped&&input.possibleZips.length>1)throw needsZip(input.possibleZips);
+  if(!input.possibleZips.includes(input.postcode))throw publicAddressError();
   const {housenumber,street,city,state,postcode}=input;
   const params={housenumber,street,state,...(input.cityTyped?{city}:{}),...(input.zipTyped?{postcode}:{}),
    country:'United States',filter:'countrycode:us',format:'json',limit:'5'};
