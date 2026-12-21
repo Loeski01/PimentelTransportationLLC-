@@ -29,3 +29,13 @@ test('QA sender refuses to rely on an unhealthy or unverified receiver',async()=
   await assert.rejects(bridge.verifyReady(),/isolation was not verified/);
  }
 });
+
+test('synthetic routes exist only in the isolated test bridge and only for explicit fixtures',()=>{
+ const bridge=qaBridge({env});
+ const a='100 QA Origin, Boston, MA',b='200 QA Destination, Boston, MA',c='300 QA Stop, Boston, MA';
+ assert.equal(bridge.fixtureRoute(a,b,[c]).route.duration,2160);
+ assert.equal(bridge.fixtureRoute(b,a,[]).route.duration,1800);
+ assert.equal(bridge.fixtureRoute(a,'149 Dudley St, Roxbury, MA'),null);
+ assert.equal(bridge.fixtureRoute(a,b,[c,c]),null);
+ assert.equal(qaBridge({env:{...env,RENDER_SERVICE_NAME:'pimenteltransportationllc'}}),null);
+});

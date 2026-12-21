@@ -389,6 +389,9 @@ const SERVICE_RATES = Object.freeze({
 const serviceTierName = tier => ({comfort:'Comfort Private Ride',luxury:'Executive Black SUV',cadillac:'Cadillac Premium',sedan:'Luxury Sedan'})[tier];
 const validTier = tier => Object.prototype.hasOwnProperty.call(SERVICE_RATES, tier);
 async function getRoute(from, to, stops = []) {
+  const fixture = stripeQa?.fixtureRoute(from,to,stops);
+  if(fixture)return fixture; // Restricted to the verified isolated QA host.
+
   // Route distance and duration don't depend on the selected vehicle.
   const key = JSON.stringify([from, ...stops, to]);
   const cached = routeCache.get(key);
