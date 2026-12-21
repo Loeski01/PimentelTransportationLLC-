@@ -414,13 +414,47 @@ async function getRoute(from, to, stops = []) {
   });
 }
 
+function exactLoganForFlatFare(address) {
+  return LOGAN_QUOTE_ALIASES.test(address.trim()) ||
+    /^1\s+harborside\s+(?:dr\.?|drive)(?:\s*,\s*|\s+)boston(?:\s*,\s*|\s+)(?:ma|massachusetts)(?:\s+02128)?(?:\s*,\s*(?:usa|united states))?$/i.test(address.trim());
+}
+async function verifiedLoganFlatFare(from,to,tier,stops,error) {
+  // Road distance doesn't set the published flat fare. Never estimate it or a
+  // detour when routing is down, and never use an unverified address.
+  if(process.env.CENSUS_BACKUP_GEOCODING!=='true'||stops.length||!['luxury','cadillac','sedan'].includes(tier)||
+      (error instanceof QuoteError&&error.status<500&&error.code!=="ADDRESS_NOT_FOUND"))return null;
+  const fromLogan=exactLoganForFlatFare(from),toLogan=exactLoganForFlatFare(to);
+  if(fromLogan===toLogan)return null;
+  const other=fromLogan?to:from;
+  if(knownBostonStreetZipConflict(other)||/\b(?:airport|logan)\b/i.test(other))return null;
+  const {locateWithCensus}=require('./booking/census-geocoder');
+  let place;
+  try{
+    place=await locateWithCensus(other,AbortSignal.timeout(4500),getJSON);
+  }catch{return null;}
+  // Census interpolates positions. Keep a conservative buffer near the 10-mile boundary.
+  if(!place||insideLoganAirport(place)||!insideLoganRadius(place,LOGAN_SUV_RADIUS_MILES-0.5))return null;
+  const base=tier==='cadillac'?100:tier==='sedan'?85:LOGAN_SUV_FLAT_FARE;
+  const quote={tier,miles:null,minutes:null,base,mileage:0,time:0,airportFee:0,amount:base*100,
+    currency:'usd',minimumFareCents:base*100,pricingRule:'logan_suv_flat',routeDetailsUnavailable:true};
+  Object.defineProperties(quote,{transportOnlyCents:{value:quote.amount},loganLocalTransfer:{value:true}});
+  return quote;
+}
+
 async function calculateFare(from, to, tier = 'luxury', stops = []) {
   if (!validTier(tier)) throw new QuoteError(400, 'INVALID_TIER', 'Selecciona una categoría de servicio válida.');
   const rates = SERVICE_RATES[tier];
   const key = JSON.stringify([from, to, tier, stops]);
   const cached = quoteCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.value;
-  const {a,b,route,intermediate} = await getRoute(from, to, stops);
+  let mapped;
+  try{mapped=await getRoute(from,to,stops);}
+  catch(error){
+    const fixed=await verifiedLoganFlatFare(from,to,tier,stops,error);
+    if(!fixed)throw error;
+    return fixed;
+  }
+  const {a,b,route,intermediate}=mapped;
   const miles = route.distance / 1609.344;
   const minutes = route.duration / 60;
   const suv = tier !== 'comfort';
