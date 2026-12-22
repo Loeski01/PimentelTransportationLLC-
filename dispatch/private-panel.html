@@ -108,6 +108,7 @@
   padding: 0;
   cursor: pointer;
 }
+.arrival-sms-control{display:flex;align-items:flex-start;gap:12px;box-sizing:border-box;border:2px solid #edc652;border-radius:10px;padding:14px;background:#151515;cursor:pointer;min-height:52px}.arrival-sms-control input[type=checkbox]{flex:0 0 24px;width:24px!important;height:24px;margin:2px 0 0;accent-color:#edc652}.arrival-sms-control strong{display:block;color:#edc652;font-size:17px}.arrival-sms-control small{display:block;margin-top:4px;line-height:1.4}.arrival-sms-card{margin:10px 0;padding:10px;border:1px solid #777;border-radius:8px}.arrival-sms-card p{margin:0 0 4px}.arrival-sms-card button{min-height:44px}.arrival-sms-card[data-enabled=true] p{color:#92e4a9}
 </style></head><body><main><h1>Pimentel Transportation LLC</h1><p><small>Para instalar en iPhone: abre esta página en Safari, pulsa Compartir y selecciona Añadir a pantalla de inicio.</small></p><p>Panel de despacho — servidor privado. Reservas sujetas a aprobación y asignación manual por el administrador.</p><section id="login"><h2>Acceso</h2><label>Tipo de acceso<select id="role"><option value="admin">Administrador</option><option value="driver">Conductor</option></select></label><label id="driverField" hidden>Número de conductor<input id="driverId" type="number" min="1" autocomplete="off"></label><label id="passwordField">Contraseña de administrador<input id="password" type="password" autocomplete="current-password"></label><label id="pinField" hidden>PIN de cuatro dígitos<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></label><button id="loginBtn">Entrar</button></section><section id="admin" hidden><p><a href="/booking-admin" style="display:inline-block;background:#edc652;color:#171717;padding:14px 18px;border-radius:8px;font-weight:700;text-decoration:none">Ver reservas del website · Enviar a despacho</a></p><h2>Pantallas de pasajeros</h2>
 <div id="passengerScreens"></div>
 <p><a href="/admin/passenger-vip" style="color:#edc652">Administrar Pimentel VIP Entertainment</a></p>
@@ -131,7 +132,7 @@
   </select></label>
   <label>Nombre o apellido del pasajero<input id="surname" maxlength="250" required></label>
   <label>Teléfono del pasajero (internacional, ejemplo +16175550123)<input id="passengerPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="off"></label>
-  <label><input id="manualArrivalSmsOptIn" type="checkbox" style="width:auto"> El pasajero aceptó recibir por SMS el aviso de llegada a este número.</label>
+  <label class="arrival-sms-control"><input id="manualArrivalSmsOptIn" type="checkbox"><span><strong>Activar SMS de llegada al pasajero</strong><small>Marca solo si el pasajero aceptó recibir el SMS en este número. Se envía cuando el chofer pulsa «Llegué».</small></span></label>
   <label>Dirección de recogida<input id="pickup" maxlength="250" required></label>
   <div id="manualStops"></div>
   <small id="hourlyStopsNote" hidden>Las paradas quedan en el itinerario. La tarifa por horas depende de la duración.</small>
@@ -179,7 +180,7 @@
     <h2 id="tripEditorTitle">Editar viaje</h2>
     <label>Apellido del pasajero<input name="passengerSurname" maxlength="250" required></label>
     <label>Teléfono del pasajero<input name="passengerPhone" type="tel" maxlength="16" pattern="[+][1-9][0-9]{7,14}" placeholder="+16175550123"></label>
-    <label><input name="arrivalSmsOptIn" type="checkbox" style="width:auto"> El pasajero aceptó recibir por SMS el aviso de llegada a este número.</label>
+    <label class="arrival-sms-control"><input name="arrivalSmsOptIn" type="checkbox"><span><strong>Activar SMS de llegada al pasajero</strong><small>Marca solo si el pasajero aceptó recibir el SMS en este número. Guarda los cambios para activarlo.</small></span></label>
     <label>Dirección de recogida<input name="pickupAddress" maxlength="250" required></label>
     <div id="editTripStops"></div>
     <label>Destino<input name="destinationAddress" maxlength="250" required></label>
@@ -634,6 +635,14 @@ el('driverSmsReminderRevoke').onclick=()=>act(async()=>{
   el('driverSmsReminderSelf').hidden=true;
   msg('Recordatorios SMS desactivados.');
 });
+function appendArrivalSmsControl(box,trip){
+  if(!['pending','approved','assigned','accepted'].includes(trip.status)||trip.arrived_at)return;
+  const enabled=trip.arrival_sms_opt_in===true;
+  const panel=node('div','');panel.className='arrival-sms-card';panel.dataset.enabled=String(enabled);
+  panel.append(node('p',enabled?'SMS de llegada: Activado (permiso registrado)':'SMS de llegada: Desactivado'));
+  panel.append(button(enabled?'Cambiar permiso SMS':'Activar SMS de llegada',()=>openTripEditor(trip,true)));
+  box.append(panel);
+}
 async function loadAdmin(){void loadDriverReminderAdmin();loadPromotion();if(!el('passengerScreens').childElementCount)loadScreens();else loadPassengerRatings();const [trips,drivers]=await Promise.all([api('/dispatch/admin/trips'),api('/dispatch/admin/drivers')]);
 adminTripsSnapshot=trips;
 await refreshAdminInbox().catch(()=>{if(!el('adminNotifications').childElementCount)el('adminNotifications').append(node('p','Avisos temporalmente no disponibles.'));});
@@ -642,7 +651,7 @@ el('driversList').replaceChildren();for(const d of drivers){const row=node('p',d
 if(t.pickup_at)box.append(node('p','Recogida: '+new Date(t.pickup_at).toLocaleString('es-US',{timeZone:'America/New_York'})+' (Boston)'));
 if(['luxury','comfort','cadillac','sedan'].includes(t.requested_vehicle_tier))box.append(node('p','Vehículo solicitado: '+({luxury:'Suburban Ejecutiva',comfort:'Comfort',cadillac:'Cadillac Premium',sedan:'Sedán de lujo'})[t.requested_vehicle_tier]));
 if(t.admin_total_cents!=null&&Number.isSafeInteger(Number(t.admin_total_cents)))box.append(node('p',(t.manual_service_type==='round_outbound'?'Tarifa total de ida y vuelta: ':'Tarifa: ')+fareFormat.format(Number(t.admin_total_cents)/100)));
-if(['pending','approved','assigned','accepted'].includes(t.status)&&!t.arrived_at)box.append(button('Editar viaje',()=>openTripEditor(t)));box.append(node('p','Teléfono del pasajero: '+(t.passenger_phone||'No registrado')));const assigned=drivers.find(d=>String(d.id)===String(t.driver_id));box.append(node('p','Conductor asignado: '+(assigned?assigned.display_name+' (ID '+assigned.id+')':t.driver_id?'ID '+t.driver_id:'Sin asignar')));if(t.driver_id&&['assigned','accepted'].includes(t.status)&&!t.on_my_way_at&&!t.arrived_at)appendDriverChange(box,t,drivers);appendTripHistory(box,t,drivers);if(t.on_my_way_at)box.append(node('p','En camino desde: '+new Date(t.on_my_way_at).toLocaleString('es-US')));if(t.arrived_at)box.append(node('p','Llegada registrada: '+new Date(t.arrived_at).toLocaleString('es-US')));if(t.status==='pending')box.append(button('Aprobar',()=>act(async()=>{await api('/dispatch/admin/trips/'+t.id+'/approve','POST');await loadAdmin()})));if(t.status==='pending')box.append(button('Rechazar',()=>act(async()=>{if(!confirm('¿Rechazar este viaje pendiente?'))return;await api('/dispatch/admin/trips/'+t.id+'/reject','POST');await loadAdmin()})));if(t.can_return_decline_to_dispatch===true)box.append(button('Volver a despacho',()=>act(async()=>{await api('/dispatch/admin/trips/'+t.id+'/return-decline-to-dispatch','POST',{version:t.edit_version});await loadAdmin();msg('Viaje #'+t.id+' listo para asignar.');})));if(t.status==='approved'){const sel=document.createElement('select');for(const d of drivers.filter(d=>d.active)){const o=document.createElement('option');o.value=d.id;o.textContent=d.display_name;sel.append(o)}if(!sel.options.length){box.append(node('p','No hay conductores activos. Registra o activa un conductor antes de asignar este viaje.'))}else{box.append(sel,button('Asignar',()=>act(async()=>{await api('/dispatch/admin/trips/'+t.id+'/assign','POST',{driverId:Number(sel.value)});await loadAdmin()})))}}if(['pending','approved','assigned','accepted'].includes(t.status))box.append(button('Cancelar viaje',()=>act(async()=>{if(!confirm('¿Cancelar este viaje?'))return;await api('/dispatch/admin/trips/'+t.id+'/cancel','POST');await loadAdmin()})));if(t.status==='cancelled'||t.status==='no_show')box.append(button('Archivar viaje',()=>act(async()=>{const ids=getHiddenTrips();ids.add(String(t.id));saveHiddenTrips(ids);await loadAdmin();msg('Viaje #'+t.id+' archivado. Sigue disponible en el historial.')})));el('trips').append(box)}}const driverNoShowKey='pimentel-driver-hidden-no-show-v1';
+if(['pending','approved','assigned','accepted'].includes(t.status)&&!t.arrived_at)box.append(button('Editar viaje',()=>openTripEditor(t)));box.append(node('p','Teléfono del pasajero: '+(t.passenger_phone||'No registrado')));appendArrivalSmsControl(box,t);const assigned=drivers.find(d=>String(d.id)===String(t.driver_id));box.append(node('p','Conductor asignado: '+(assigned?assigned.display_name+' (ID '+assigned.id+')':t.driver_id?'ID '+t.driver_id:'Sin asignar')));if(t.driver_id&&['assigned','accepted'].includes(t.status)&&!t.on_my_way_at&&!t.arrived_at)appendDriverChange(box,t,drivers);appendTripHistory(box,t,drivers);if(t.on_my_way_at)box.append(node('p','En camino desde: '+new Date(t.on_my_way_at).toLocaleString('es-US')));if(t.arrived_at)box.append(node('p','Llegada registrada: '+new Date(t.arrived_at).toLocaleString('es-US')));if(t.status==='pending')box.append(button('Aprobar',()=>act(async()=>{await api('/dispatch/admin/trips/'+t.id+'/approve','POST');await loadAdmin()})));if(t.status==='pending')box.append(button('Rechazar',()=>act(async()=>{if(!confirm('¿Rechazar este viaje pendiente?'))return;await api('/dispatch/admin/trips/'+t.id+'/reject','POST');await loadAdmin()})));if(t.can_return_decline_to_dispatch===true)box.append(button('Volver a despacho',()=>act(async()=>{await api('/dispatch/admin/trips/'+t.id+'/return-decline-to-dispatch','POST',{version:t.edit_version});await loadAdmin();msg('Viaje #'+t.id+' listo para asignar.');})));if(t.status==='approved'){const sel=document.createElement('select');for(const d of drivers.filter(d=>d.active)){const o=document.createElement('option');o.value=d.id;o.textContent=d.display_name;sel.append(o)}if(!sel.options.length){box.append(node('p','No hay conductores activos. Registra o activa un conductor antes de asignar este viaje.'))}else{box.append(sel,button('Asignar',()=>act(async()=>{await api('/dispatch/admin/trips/'+t.id+'/assign','POST',{driverId:Number(sel.value)});await loadAdmin()})))}}if(['pending','approved','assigned','accepted'].includes(t.status))box.append(button('Cancelar viaje',()=>act(async()=>{if(!confirm('¿Cancelar este viaje?'))return;await api('/dispatch/admin/trips/'+t.id+'/cancel','POST');await loadAdmin()})));if(t.status==='cancelled'||t.status==='no_show')box.append(button('Archivar viaje',()=>act(async()=>{const ids=getHiddenTrips();ids.add(String(t.id));saveHiddenTrips(ids);await loadAdmin();msg('Viaje #'+t.id+' archivado. Sigue disponible en el historial.')})));el('trips').append(box)}}const driverNoShowKey='pimentel-driver-hidden-no-show-v1';
 function driverNoShowIds(){try{return new Set(JSON.parse(localStorage.getItem(driverNoShowKey)||'[]').map(String))}catch{return new Set()}}
 function setDriverNoShowHidden(id, hidden){const ids=driverNoShowIds();if(hidden)ids.add(String(id));else ids.delete(String(id));localStorage.setItem(driverNoShowKey,JSON.stringify([...ids]));}
 function showHiddenDriverTrip(trip,ids){return trip.status==='no_show'&&ids.has(String(trip.id))}
@@ -838,7 +847,7 @@ el('calculateEditFare').onclick=async()=>{
   }catch(error){if(sequence===editQuoteSequence)status.textContent=error.message;}
   finally{if(sequence===editQuoteSequence)calculate.disabled=false;}
 };
-function openTripEditor(trip) {
+function openTripEditor(trip,focusArrivalSms=false) {
   const time = new Date(trip.pickup_at);
   const parts = trip.pickup_at && Number.isFinite(time.getTime())
     ? Object.fromEntries(bostonWallClock.formatToParts(time).map(({type, value}) => [type, value]))
@@ -861,6 +870,7 @@ function openTripEditor(trip) {
   tripEditorError.textContent = '';
   saveTripEdit.disabled = false;
   tripEditor.showModal();
+  if(focusArrivalSms)tripEditForm.elements.namedItem('arrivalSmsOptIn').focus();
 }
 closeTripEditor.onclick = () => tripEditor.close();
 tripEditor.addEventListener('cancel', event => {
