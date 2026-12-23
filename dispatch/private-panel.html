@@ -132,7 +132,7 @@
   </select></label>
   <label>Nombre o apellido del pasajero<input id="surname" maxlength="250" required></label>
   <label>Teléfono del pasajero (internacional, ejemplo +16175550123)<input id="passengerPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="off"></label>
-  <label class="arrival-sms-control"><input id="manualArrivalSmsOptIn" type="checkbox"><span><strong>Activar SMS de llegada al pasajero</strong><small>Marca solo si el pasajero aceptó recibir el SMS en este número. Se envía cuando el chofer pulsa «Llegué».</small></span></label>
+  <label class="arrival-sms-control"><input id="manualArrivalSmsOptIn" type="checkbox"><span><strong>Activar SMS de llegada al pasajero</strong><small>Marca solo si el pasajero aceptó recibir un SMS de llegada en inglés por recogida en este número. Es opcional; pueden aplicar tarifas de mensajes y datos. Puede responder STOP para darse de baja o HELP para ayuda. Se envía cuando el chofer pulsa «Llegué».</small></span></label>
   <label>Dirección de recogida<input id="pickup" maxlength="250" required></label>
   <div id="manualStops"></div>
   <small id="hourlyStopsNote" hidden>Las paradas quedan en el itinerario. La tarifa por horas depende de la duración.</small>
@@ -180,7 +180,7 @@
     <h2 id="tripEditorTitle">Editar viaje</h2>
     <label>Apellido del pasajero<input name="passengerSurname" maxlength="250" required></label>
     <label>Teléfono del pasajero<input name="passengerPhone" type="tel" maxlength="16" pattern="[+][1-9][0-9]{7,14}" placeholder="+16175550123"></label>
-    <label class="arrival-sms-control"><input name="arrivalSmsOptIn" type="checkbox"><span><strong>Activar SMS de llegada al pasajero</strong><small>Marca solo si el pasajero aceptó recibir el SMS en este número. Guarda los cambios para activarlo.</small></span></label>
+    <label class="arrival-sms-control"><input name="arrivalSmsOptIn" type="checkbox"><span><strong>Activar SMS de llegada al pasajero</strong><small>Marca solo si el pasajero aceptó recibir un SMS de llegada en inglés por recogida en este número. Es opcional; pueden aplicar tarifas de mensajes y datos. Puede responder STOP para darse de baja o HELP para ayuda. Guarda los cambios para activarlo.</small></span></label>
     <label>Dirección de recogida<input name="pickupAddress" maxlength="250" required></label>
     <div id="editTripStops"></div>
     <label>Destino<input name="destinationAddress" maxlength="250" required></label>
