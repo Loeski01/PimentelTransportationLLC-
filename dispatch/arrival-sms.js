@@ -9,7 +9,7 @@ function normalizeUsPhone(value) {
 }
 const WEB_CONSENT_VERSION='arrival-sms-en-v1';
 const webArrivalConsent=(version,phone)=>version===WEB_CONSENT_VERSION?normalizeUsPhone(phone):null;
-const ARRIVAL_MESSAGE='Your Pimentel Transportation driver has arrived at your pickup location.';
+const ARRIVAL_MESSAGE='Pimentel Transportation LLC: Your driver has arrived at your pickup location. Reply STOP to opt out or HELP for help. Msg & data rates may apply.';
 function createArrivalSmsSender({apiKey, sender, fetchImpl=globalThis.fetch}={}) {
   return async function sendArrivalSms({phone, consentPhone}={}) {
     if(!apiKey)throw new Error('Brevo SMS API key not configured');
