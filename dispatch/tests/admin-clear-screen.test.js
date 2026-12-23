@@ -13,7 +13,7 @@ const notice=(id,event_type)=>({id,event_type,trip_id:12,created_at:date,driver_
 const trip=(id,status)=>({id,status,passenger_surname:'Synthetic',pickup_address:'Example A',destination_address:'Example B'});
 function createElement(){
   return {
-    textContent:'',children:[],style:{},
+    textContent:'',children:[],style:{},dataset:{},
     get childElementCount(){return this.children.length;},
     append(...children){this.children.push(...children);},
     replaceChildren(...children){this.children=children;},
