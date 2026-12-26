@@ -1,0 +1,20 @@
+name: PimentelDriverGPS
+options:
+  bundleIdPrefix: com.pimenteltransportation
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  PimentelDriverGPS:
+    type: application
+    platform: iOS
+    sources:
+      - path: DriverGPS
+        excludes: [Info.plist]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pimenteltransportation.drivergps
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: DriverGPS/Info.plist
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"

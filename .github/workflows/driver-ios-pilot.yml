@@ -1,0 +1,26 @@
+name: iPhone GPS pilot build (unsigned)
+on:
+  pull_request:
+    paths:
+      - 'ios-driver-pilot/**'
+      - '.github/workflows/driver-ios-pilot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulator-build:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ios-driver-pilot
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install project generator
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Build unsigned simulator app
+        run: xcodebuild -project PimentelDriverGPS.xcodeproj -scheme PimentelDriverGPS -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Verify production gate is disabled
+        run: test "$(/usr/libexec/PlistBuddy -c 'Print :GPSProductionEnabled' DriverGPS/Info.plist)" = false
