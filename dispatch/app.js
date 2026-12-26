@@ -88,7 +88,7 @@ if(process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'){
 app.use(require('./passenger/vip/router').createVipRouter({db,requireAdmin:role('admin')}));
 app.use(require('./passenger/router').createPassengerRouter({db,requireAdmin:role('admin')}));
 app.use('/dispatch',createDispatchRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),sendArrivalSms}));
-app.use('/dispatch',require('./live-gps').createLiveGpsRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),enabled:process.env.DRIVER_LIVE_GPS_ENABLED==='true',pilotDriverIds:process.env.DRIVER_LIVE_GPS_PILOT_IDS}));
+app.use('/dispatch',require('./live-gps').createLiveGpsRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),enabled:process.env.DRIVER_LIVE_GPS_ENABLED==='true',pilotDriverIds:process.env.DRIVER_LIVE_GPS_PILOT_IDS,traccarEnabled:process.env.DRIVER_LIVE_GPS_TRACCAR_ENABLED==='true'}));
 app.use((err,req,res,next)=>{console.error(err.code||err.name);res.status(500).json({error:'Server error'});});
 async function startDispatch(){
  const fs=require('node:fs');

@@ -3,8 +3,8 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const express=require('express');
 const {createLiveGpsRouter,validPosition,CONSENT}=require('../live-gps');
-async function fixture(run,{enabled=true,ids='7'}={}){
-  let current=Date.now(),active=true,driverId='7',trip='31';
+async function fixture(run,{enabled=true,ids='7',traccarEnabled=false}={}){
+  let current=Date.now(),active=true,driverId='7',trip='31',sessionValid=true;
   const db={query:async(sql,params)=>{
     assert.doesNotMatch(sql,/passenger_|fare|phone|payment/i);
     if(sql.includes('WHERE t.id=$1')){
@@ -18,7 +18,7 @@ async function fixture(run,{enabled=true,ids='7'}={}){
     if(req.get('x-role')!==expected)return res.sendStatus(403);
     req.driver={id:req.get('x-driver')||'7'};req.sessionID=req.get('x-session')||'session-a';next();
   };
-  const app=express();app.use(express.json());app.use(createLiveGpsRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),enabled,pilotDriverIds:ids,now:()=>current}));
+  const app=express();app.use(express.json());app.use(createLiveGpsRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),enabled,pilotDriverIds:ids,traccarEnabled,externalSessionIsActive:async()=>sessionValid,now:()=>current}));
   const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
   const request=async(path,body,role='driver',who='7',session='session-a')=>{
     const resp=await fetch('http://127.0.0.1:'+server.address().port+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','x-role':role,'x-driver':who,'x-session':session},body:body?JSON.stringify(body):undefined});
@@ -26,8 +26,11 @@ async function fixture(run,{enabled=true,ids='7'}={}){
     return {status:resp.status,data,cache:resp.headers.get('cache-control')};
   };
   const start=async()=>request('/driver/live-gps/start',{tripId:trip,consent:true,consentVersion:CONSENT});
+  const traccarStart=async()=>request('/driver/live-gps/traccar/start',{tripId:trip,consent:true,consentVersion:'driver-gps-traccar-v1'});
+  const packet=deviceId=>({device_id:deviceId,location:{coords:{latitude:42.36,longitude:-71.05,accuracy:9},timestamp:new Date(current).toISOString(),battery:{level:0.3}}});
+  const traccarForm=async(deviceId)=>fetch('http://127.0.0.1:'+server.address().port+'/live-gps/traccar',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({id:deviceId,lat:'42.36',lon:'-71.05',accuracy:'9',timestamp:String(current)})});
   const point=token=>({token,longitude:-71.05,latitude:42.36,accuracy:9,observedAt:current});
-  try{await run({request,start,point,tick:ms=>{current+=ms;},end:()=>{active=false;},reassign:()=>{driverId='8';}})}
+  try{await run({request,start,point,traccarStart,packet,traccarForm,expireSession:()=>{sessionValid=false;},tick:ms=>{current+=ms;},end:()=>{active=false;},reassign:()=>{driverId='8';}})}
   finally{await new Promise(r=>server.close(r));}
 }
 test('disabled by default or missing pilot allowlist',async()=>{
@@ -102,3 +105,62 @@ test('v2 paused point disappears immediately on explicit stop',()=>fixture(async
   const {data:{token}}=await start();await request('/driver/live-gps/position',point(token));await request('/driver/live-gps/pause',{token});
   await request('/driver/live-gps/stop',{token});const row=(await request('/admin/live-gps',null,'admin')).data.drivers[0];assert.equal(row.point,null);assert.equal(row.state,'not-sharing');
 }));
+
+test('Traccar independently disabled by default, also requires original pilot',()=>fixture(async({request,traccarStart,packet})=>{
+  assert.equal((await request('/driver/live-gps/config')).data.traccarEnabled,false);
+  assert.equal((await traccarStart()).status,403);
+  assert.equal((await request('/live-gps/traccar',packet('a'.repeat(48)),'none')).status,403);
+}));
+test('Traccar needs explicit separate consent, pilot and active trip',()=>fixture(async({request,traccarStart,start})=>{
+  for(const body of [{tripId:'31',consent:false,consentVersion:'driver-gps-traccar-v1'},{tripId:'31',consent:true,consentVersion:CONSENT}]){
+    assert.equal((await request('/driver/live-gps/traccar/start',body)).status,400);
+  }
+  assert.equal((await request('/driver/live-gps/traccar/start',{tripId:'32',consent:true,consentVersion:'driver-gps-traccar-v1'})).status,409);
+  assert.equal((await request('/driver/live-gps/traccar/start',{tripId:'31',consent:true,consentVersion:'driver-gps-traccar-v1'},'admin')).status,403);
+  assert.equal((await request('/driver/live-gps/traccar/start',{tripId:'31',consent:true,consentVersion:'driver-gps-traccar-v1'},'driver','8')).status,403);
+  assert.equal((await traccarStart()).status,200);
+  assert.equal((await traccarStart()).status,409);
+  assert.equal((await start()).status,409);
+},{traccarEnabled:true}));
+test('Traccar synthetic JSON and OsmAnd POST form lead to same admin map; never expose code or telemetry',()=>fixture(async({request,traccarStart,packet,traccarForm,tick})=>{
+  const result=await traccarStart();const key=result.data.deviceId;
+  assert.match(key,/^[a-f0-9]{48}$/);
+  assert.equal((await request('/live-gps/traccar',packet('a'.repeat(48)),'none')).status,403);
+  assert.equal((await request('/live-gps/traccar',packet(key),'none')).status,200);
+  const admin=(await request('/admin/live-gps',null,'admin')).data;
+  assert.equal(admin.drivers[0].source,'traccar'); assert.equal(admin.drivers[0].state,'live');
+  assert.deepEqual(Object.keys(admin.drivers[0].point).sort(),['accuracy','latitude','longitude','observedAt']);
+  assert.ok(!JSON.stringify(admin).includes(key));
+  assert.equal((await request('/admin/live-gps',null,'driver')).status,403);
+  assert.equal((await request('/live-gps/traccar',packet(key),'none')).status,429);
+  tick(20_000);assert.equal((await traccarForm(key)).status,200);
+  assert.equal((await request('/driver/live-gps/traccar/status')).data.active,true);
+  assert.equal((await request('/live-gps/traccar?id='+key,packet(key),'none')).status,400);
+},{traccarEnabled:true}));
+test('Traccar stop, expired login, trip end, and reassignment revoke credentials',async()=>{
+ for(const cause of ['stop','logout','end','reassign']){
+  await fixture(async({request,traccarStart,packet,tick,end,reassign,expireSession})=>{
+    const key=(await traccarStart()).data.deviceId;
+    assert.equal((await request('/live-gps/traccar',packet(key),'none')).status,200);
+    tick(20_000);
+    if(cause==='stop')assert.equal((await request('/driver/live-gps/traccar/stop',{tripId:'31'})).status,204);
+    else if(cause==='logout')expireSession();else if(cause==='end')end();else reassign();
+    assert.equal((await request('/live-gps/traccar',packet(key),'none')).status,403);
+    const listed=(await request('/admin/live-gps',null,'admin')).data.drivers;
+    assert.ok(!listed.some(row=>row.point));
+  },{traccarEnabled:true});
+ }
+});
+test('Traccar setup timeout, stale positions, idle expiry and no replay',()=>fixture(async({request,traccarStart,packet,tick})=>{
+  const old=(await traccarStart()).data.deviceId;tick(600_001);
+  assert.equal((await request('/live-gps/traccar',packet(old),'none')).status,403);
+  const key=(await traccarStart()).data.deviceId;
+  const earlier=packet(key);earlier.location.timestamp=new Date(Date.parse(earlier.location.timestamp)-1).toISOString();
+  assert.equal((await request('/live-gps/traccar',earlier,'none')).status,400);
+  const stale=packet(key);tick(41_000);
+  assert.equal((await request('/live-gps/traccar',stale,'none')).status,400);
+  assert.equal((await request('/live-gps/traccar',packet(key),'none')).status,200);
+  tick(120_001);
+  assert.equal((await request('/live-gps/traccar',packet(key),'none')).status,403);
+  assert.equal((await request('/admin/live-gps',null,'admin')).data.drivers[0].point,null);
+},{traccarEnabled:true}));
