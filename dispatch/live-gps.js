@@ -2,7 +2,8 @@
 const express = require('express');
 const crypto = require('node:crypto');
 
-const CONSENT = 'driver-gps-v1';
+const CONSENT = 'driver-gps-v2';
+const LEGACY_CONSENT = 'driver-gps-v1';
 const SESSION_TTL = 120_000;
 const FRESH_MS = 45_000;
 const MIN_UPDATE_MS = 10_000;
@@ -41,20 +42,20 @@ function createLiveGpsRouter({db, requireAdmin, requireDriver, enabled=false, pi
   router.post('/driver/live-gps/start',requireDriver,wrap(async(req,res)=>{
     if(!driverAllowed(req))return reject(res,403,'Pilot disabled');
     const driverId=String(req.driver.id), tripId=id(req.body?.tripId);
-    if(!tripId || req.body?.consentVersion!==CONSENT || req.body?.consent!==true || !req.sessionID)
+    if(!tripId || ![CONSENT,LEGACY_CONSENT].includes(req.body?.consentVersion) || req.body?.consent!==true || !req.sessionID)
       return reject(res,400,'Explicit consent and valid trip required');
     if(!await currentTrip(driverId,tripId))return reject(res,409,'Trip not eligible');
     purge();
     // Requiring new explicit consent on each new sharing session; not persisted on refresh.
     const token=crypto.randomBytes(24).toString('hex');
-    sharing.set(driverId,{driverId,tripId,token,sessionId:req.sessionID,lastReceived:now(),point:null});
+    sharing.set(driverId,{driverId,tripId,token,sessionId:req.sessionID,lastReceived:now(),point:null,paused:false,consentVersion:req.body.consentVersion});
     return res.json({token,expiresAfterMs:SESSION_TTL});
   }));
   router.post('/driver/live-gps/position',requireDriver,wrap(async(req,res)=>{
     const driverId=String(req.driver.id);
     if(!driverAllowed(req))return reject(res,403,'Pilot disabled');
     purge(); const record=sharing.get(driverId);
-    if(!record || record.sessionId!==req.sessionID || record.token!==req.body?.token)
+    if(!record || record.sessionId!==req.sessionID || record.token!==req.body?.token || record.paused)
       return reject(res,409,'Sharing inactive');
     if(!validPosition(req.body,now()))return reject(res,400,'Invalid or stale GPS reading');
     if(record.point && (now()-record.lastReceived < MIN_UPDATE_MS || req.body.observedAt <= record.point.observedAt))
@@ -64,13 +65,20 @@ function createLiveGpsRouter({db, requireAdmin, requireDriver, enabled=false, pi
       return reject(res,409,'Trip not eligible');
     }
     // A stop, replacement or expiry during the async trip check must never revive a share.
-    if(sharing.get(driverId)!==record || now()-record.lastReceived>=SESSION_TTL)
+    if(sharing.get(driverId)!==record || record.paused || now()-record.lastReceived>=SESSION_TTL)
       return reject(res,409,'Sharing inactive');
     const p=req.body;
     record.point={latitude:p.latitude,longitude:p.longitude,accuracy:Math.round(p.accuracy),observedAt:p.observedAt};
     record.lastReceived=now();
     return res.sendStatus(204);
   }));
+  // A background pause does not collect another point. The last point may remain
+  // as explicitly labelled, old information for at most the original TTL.
+  router.post('/driver/live-gps/pause',requireDriver,(req,res)=>{
+    const driverId=String(req.driver.id),record=sharing.get(driverId);
+    if(record && record.sessionId===req.sessionID && record.token===req.body?.token && record.consentVersion===CONSENT)record.paused=true;
+    return res.sendStatus(204);
+  });
   router.post('/driver/live-gps/stop',requireDriver,(req,res)=>{
     const driverId=String(req.driver.id),record=sharing.get(driverId);
     if(record && record.sessionId===req.sessionID && record.token===req.body?.token)sharing.delete(driverId);
@@ -91,7 +99,7 @@ function createLiveGpsRouter({db, requireAdmin, requireDriver, enabled=false, pi
       const age=match?.point ? now()-match.point.observedAt:null;
       const point=age!==null && age<SESSION_TTL ? match.point:null;
       return {driverId:row.driver_id,displayName:row.display_name,tripId:row.trip_id,
-        state:point?(age<=FRESH_MS?'live':'stale'):(match?'waiting':'not-sharing'),
+        state:match?.paused?'paused':point?(age<=FRESH_MS?'live':'stale'):(match?'waiting':'not-sharing'),
         point,receivedAt:point?match.lastReceived:null};
     });
     return res.json({enabled:true,drivers});
