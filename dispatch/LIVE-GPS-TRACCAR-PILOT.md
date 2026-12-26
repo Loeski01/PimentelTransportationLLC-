@@ -6,6 +6,25 @@ Traccar service, public demo, Apple Developer membership, or a new server.
 The app sends GPS to a dedicated endpoint on the existing dispatch server.
 Existing hosting/data costs remain; no guarantee of exact reporting cadence.
 
+Official upstream source was also inspected on December 26:
+- https://github.com/traccar/traccar-client/blob/main/lib/settings_screen.dart — string ID,
+  HTTPS endpoint and settings confirmation; advanced offline buffer and stop detection.
+- https://github.com/traccar/traccar-client/blob/main/lib/preferences.dart — defaults to
+  public demo URL, buffered uploads and lower cadence. Never enable Tracking with defaults.
+- https://github.com/traccar/traccar-client-sdk/blob/main/core/src/commonMain/kotlin/org/traccar/client/HttpUploader.kt
+  — `submitForm` POST includes id, lat, lon, timestamp in whole epoch seconds, accuracy and optional telemetry.
+  The form fixture now matches this real wire format.
+- https://github.com/traccar/traccar-client-sdk/blob/main/core/src/iosMain/kotlin/org/traccar/client/IosLocationSource.kt
+  — enables background location, may request Always permission; accepts When In Use
+  when already authorized; stop calls both CoreLocation stop methods.
+- https://github.com/traccar/traccar-client/blob/main/lib/push_service.dart — external client
+  may request push notifications and register a notification token. The dispatch endpoint
+  rejects notification-only bodies and does not implement notification registration,
+  remote tracking commands or token forwarding. Deny notification permission for our pilot.
+  Traccar is external software using Firebase for diagnostics and messaging; review its
+  own privacy disclosures. Our dispatch backend does not share GPS with another provider.
+  Do not claim all external-app telemetry is disabled.
+
 Official sources:
 - https://www.traccar.org/client/
 - https://www.traccar.org/client-configuration/
@@ -23,10 +42,14 @@ Official sources:
    enter Server URL and Device Identifier in Traccar. No phone number is used.
    Do not distribute, log, screenshot, or share the identifier with others.
 3. Use HTTPS on the dispatch host. Turn off Offline buffering (if unavailable,
-   do not proceed), select sufficiently frequent updates for the pilot and
-   test moving/stationary behavior; the operating system may pause transmission.
-   Ensure only POST body format, not URL parameters. Grant device permissions
-   personally as needed and explicitly start Traccar from its UI.
+   do not proceed). For a short controlled test: Accuracy Highest, Interval 20s,
+   Distance 0, Angle 0, Heartbeat 60s if available, Stop detection OFF. This uses
+   more battery. Restore less demanding settings after the test, if appropriate.
+   Test moving and stationary behavior; the OS may pause transmission.
+   Ensure only POST body format, not URL parameters. Decline notifications (not
+   required). Grant location permissions personally only if desired. iOS may
+   present an Always prompt; the driver can deny or change permission. Sharing
+   is voluntary. Explicitly start Tracking from Traccar's UI.
 4. Confirm a fresh signal, lock the screen, test a separate navigation app while
    parked and then verify on a safe controlled route; no phone handling while
    driving. Stop Traccar and revoke via dispatch when done. If radio/GPS
@@ -50,8 +73,8 @@ Official sources:
 - Ten-minute initial setup; 120-second timeout after first report, hard six-hour
   expiry. Stale label after 45 seconds; only latest point stored; restart clears
   code and positions. Revoke in dispatch at any time; driver may also stop app.
-- No extra device telemetry stored, no history, no database changes, no third
-  party GPS or map calls. Phone OS and the app itself have their own permissions.
+- No extra device telemetry stored by dispatch, no history, no database changes, no third
+  party GPS or map calls by dispatch. Phone OS and the app itself have their own permissions.
   The guide requires disabling offline buffering; real versions must be checked.
 - Actual iOS App Store app compatibility, permission flows, background cadence,
   battery/phone impact and consent are not confirmed by mocked HTTP requests.

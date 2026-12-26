@@ -28,7 +28,7 @@ async function fixture(run,{enabled=true,ids='7',traccarEnabled=false}={}){
   const start=async()=>request('/driver/live-gps/start',{tripId:trip,consent:true,consentVersion:CONSENT});
   const traccarStart=async()=>request('/driver/live-gps/traccar/start',{tripId:trip,consent:true,consentVersion:'driver-gps-traccar-v1'});
   const packet=deviceId=>({device_id:deviceId,location:{coords:{latitude:42.36,longitude:-71.05,accuracy:9},timestamp:new Date(current).toISOString(),battery:{level:0.3}}});
-  const traccarForm=async(deviceId)=>fetch('http://127.0.0.1:'+server.address().port+'/live-gps/traccar',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({id:deviceId,lat:'42.36',lon:'-71.05',accuracy:'9',timestamp:String(current)})});
+  const traccarForm=async(deviceId)=>fetch('http://127.0.0.1:'+server.address().port+'/live-gps/traccar',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({id:deviceId,lat:'42.36',lon:'-71.05',accuracy:'9.0',timestamp:String(Math.floor(current/1000)),altitude:'10.0',speed:'15.2',bearing:'30.0',batt:'85.0',charge:'false'})});
   const point=token=>({token,longitude:-71.05,latitude:42.36,accuracy:9,observedAt:current});
   try{await run({request,start,point,traccarStart,packet,traccarForm,expireSession:()=>{sessionValid=false;},tick:ms=>{current+=ms;},end:()=>{active=false;},reassign:()=>{driverId='8';}})}
   finally{await new Promise(r=>server.close(r));}
@@ -135,6 +135,11 @@ test('Traccar synthetic JSON and OsmAnd POST form lead to same admin map; never 
   assert.equal((await request('/live-gps/traccar',packet(key),'none')).status,429);
   tick(20_000);assert.equal((await traccarForm(key)).status,200);
   assert.equal((await request('/driver/live-gps/traccar/status')).data.active,true);
+  assert.equal((await request('/admin/live-gps',null,'admin')).data.drivers[0].point.observedAt%1000,0);
+  // Official client may register a notification token independently. No positions,
+  // credentials or notification registration/remote control are accepted in this packet.
+  assert.equal((await request('/live-gps/traccar',{id:key,notificationToken:'synthetic-notification-token'},'none')).status,400);
+  assert.doesNotMatch(JSON.stringify((await request('/admin/live-gps',null,'admin')).data),/synthetic-notification-token/);
   assert.equal((await request('/live-gps/traccar?id='+key,packet(key),'none')).status,400);
 },{traccarEnabled:true}));
 test('Traccar stop, expired login, trip end, and reassignment revoke credentials',async()=>{
