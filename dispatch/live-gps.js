@@ -109,7 +109,9 @@ function createLiveGpsRouter({db, requireAdmin, requireDriver, enabled=false, pi
       return reject(res,429,'Update too soon or repeated');
     record.inFlight=true;
     try {
-      if(!await externalSessionIsActive(req,record)||!await currentTrip(record.driverId,record.tripId)){
+      // Check the real login session after the awaited trip lookup, so a logout
+      // while the database query is pending cannot accept that packet.
+      if(!await currentTrip(record.driverId,record.tripId)||!await externalSessionIsActive(req,record)){
         if(sharing.get(record.driverId)===record)sharing.delete(record.driverId);
         return reject(res,403,'Sharing inactive');
       }

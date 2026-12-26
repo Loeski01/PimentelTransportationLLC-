@@ -85,3 +85,11 @@ Official sources:
 Run `npm run check` in dispatch, and `scripts/live-gps-ui-smoke.cjs` with an
 isolated Chromium and Playwright. Fixtures simulate a driver/role, active trip,
 private form and JSON packets, and hidden web page without any external GPS.
+
+`tests/traccar-session.test.js` additionally exercises signed express-session
+cookies with a real isolated MemoryStore, separate driver/admin accounts,
+logout and re-login, independent revocation, slow database queries with
+concurrent revocation/logout, trip reassignment/completion, in-flight duplicate
+rejection, and the six-hour hard cap. The external position packet never needs
+a browser cookie; the server verifies the original consenting session. This
+is not a live PostgreSQL or real iPhone test.
