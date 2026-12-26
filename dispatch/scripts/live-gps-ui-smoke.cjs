@@ -42,15 +42,19 @@ try{
  if(process.env.GPS_TEST_SCREENSHOT)await admin.locator('#gpsAdmin').screenshot({path:process.env.GPS_TEST_SCREENSHOT});
  await driver.locator('#gpsStop').click();await admin.locator('#gpsRefresh').click();await admin.locator('#gpsDriverRows').getByText('No comparte ubicación',{exact:false}).waitFor();
  assert.equal(await admin.locator('#gpsMap').getByText('Conductor de prueba',{exact:true}).count(),0);
+ await driver.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'visible'});document.dispatchEvent(new Event('visibilitychange'));});
+ assert.equal(await driver.locator('#gpsStart').isDisabled(),true);
  await driver.locator('#gpsConsent').check();await driver.locator('#gpsStart').click();await driver.locator('#gpsDriverStatus').getByText('Ubicación compartida',{exact:false}).waitFor();
  // Simulate browser visibility change; after hiding, the token must be revoked.
  await driver.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));});
- await driver.locator('#gpsDriverStatus').getByText('Seguimiento pausado',{exact:false}).waitFor({state:'attached'});
- await admin.locator('#gpsRefresh').click();await admin.locator('#gpsDriverRows').getByText('No comparte ubicación',{exact:false}).waitFor();
+ await driver.locator('#gpsDriverStatus').getByText('GPS pausado',{exact:false}).waitFor({state:'attached'});
+ await admin.locator('#gpsRefresh').click();await admin.locator('#gpsDriverRows').getByText('GPS en pausa',{exact:false}).waitFor();
  await driver.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'visible'});document.dispatchEvent(new Event('visibilitychange'));});
  await driver.locator('#gpsDriver').waitFor({state:'visible'});
  assert.equal(await driver.locator('#gpsStart').isDisabled(),true);
- await driver.locator('#gpsConsent').check();await driver.locator('#gpsStart').click();await driver.locator('#gpsDriverStatus').getByText('Ubicación compartida',{exact:false}).waitFor();
+ // No new button press or consent: fresh validated trip reload resumes explicitly opted-in sharing.
+ await driver.locator('#gpsDriverStatus').getByText('Ubicación compartida',{exact:false}).waitFor({timeout:15000});
+ await admin.locator('#gpsRefresh').click();await admin.locator('#gpsDriverRows').getByText('En vivo',{exact:false}).waitFor();
  // Trip finalized on server: do not wait for phone's next polling cycle.
  active=false;await admin.locator('#gpsRefresh').click();await admin.locator('#gpsDriverRows').getByText('No hay conductores piloto',{exact:false}).waitFor();
  assert.equal(await admin.locator('#gpsMap').getByText('Conductor de prueba',{exact:true}).count(),0);

@@ -15,11 +15,17 @@ operate a phone while driving. No tracking based on telephone number.
 - A fresh foreground position is requested approximately every 20 seconds
   (timeouts and network latency may increase this). Admin refreshes every
   15 seconds. No background/locked-screen guarantee in a web app.
-- Driver can stop immediately. GPS stops on hiding/leaving the app, logout,
-  completion when trip status refreshes, denied permission, and server rejection.
-  Restart requires a fresh opt-in. Unreachable device's last point is marked
-  stale after 45 seconds and is discarded after 120 seconds. The server never
-  presents a position for a finished, cancelled, reassigned or inactive trip.
+- Driver can stop immediately. In consent version 2 the browser stops collecting
+  when hidden. The last point remains explicitly marked paused, only until
+  its original TTL (max 120 seconds). Position writes using a paused token
+  are rejected, including a position still pending when pause arrives.
+  On return to the visible page, the same already-consented active trip
+  is revalidated using the fresh driver trip list; it may resume automatically
+  if the first location was successfully sent. Consent stays in the tab's
+  memory, never across a reload, new trip, logout, explicit stop, permission
+  denial or expired login. Legacy consent has no automatic resume.
+  If unreachable, stale after 45 seconds and discarded after 120 seconds.
+  No position for a finished, cancelled, reassigned or inactive trip.
 - Latest location only, in memory. No historical traces, database migration,
   coordinate logs, public sharing links, third-party routing or live positioning
   service. Restarts intentionally clear sessions. One server instance is required
@@ -38,7 +44,7 @@ operate a phone while driving. No tracking based on telephone number.
 
 1. In isolated QA enable only a fictitious pilot driver; simulate location.
 2. Test explicit refusal, active-trip opt-in, live position, 45-second stale label,
-   explicit stop, trip completion, reassignment, expiry, browser visibility,
+   explicit stop, trip completion, reassignment, expiry, browser visibility, automatic consented foreground resumption,
    logout, unauthorized roles, and that no other driver or customer sees positions.
 3. Test on a consenting driver's real iPhone/Android while stationary. Confirm the
    device controls, map and disconnect indication. Explain browser limitations.
