@@ -1,0 +1,86 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const express=require('express');
+const {createLiveGpsRouter,validPosition,CONSENT}=require('../live-gps');
+async function fixture(run,{enabled=true,ids='7'}={}){
+  let current=Date.now(),active=true,driverId='7',trip='31';
+  const db={query:async(sql,params)=>{
+    assert.doesNotMatch(sql,/passenger_|fare|phone|payment/i);
+    if(sql.includes('WHERE t.id=$1')){
+      assert.match(sql,/d\.active=TRUE/);assert.match(sql,/on_my_way_at IS NOT NULL/);
+      return {rows:active&&params[0]===trip&&params[1]===driverId?[{id:trip}]:[]};
+    }
+    assert.match(sql,/d\.id=ANY/);assert.match(sql,/d\.active=TRUE/);
+    return {rows:active&&params[0].includes(driverId)?[{driver_id:driverId,display_name:'Pilot',trip_id:trip}]:[]};
+  }};
+  const role=expected=>(req,res,next)=>{
+    if(req.get('x-role')!==expected)return res.sendStatus(403);
+    req.driver={id:req.get('x-driver')||'7'};req.sessionID=req.get('x-session')||'session-a';next();
+  };
+  const app=express();app.use(express.json());app.use(createLiveGpsRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),enabled,pilotDriverIds:ids,now:()=>current}));
+  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+  const request=async(path,body,role='driver',who='7',session='session-a')=>{
+    const resp=await fetch('http://127.0.0.1:'+server.address().port+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','x-role':role,'x-driver':who,'x-session':session},body:body?JSON.stringify(body):undefined});
+    const txt=await resp.text();let data;try{data=JSON.parse(txt);}catch{data=txt;}
+    return {status:resp.status,data,cache:resp.headers.get('cache-control')};
+  };
+  const start=async()=>request('/driver/live-gps/start',{tripId:trip,consent:true,consentVersion:CONSENT});
+  const point=token=>({token,longitude:-71.05,latitude:42.36,accuracy:9,observedAt:current});
+  try{await run({request,start,point,tick:ms=>{current+=ms;},end:()=>{active=false;},reassign:()=>{driverId='8';}})}
+  finally{await new Promise(r=>server.close(r));}
+}
+test('disabled by default or missing pilot allowlist',async()=>{
+  for(const opts of [{enabled:false},{ids:''}]){
+    await fixture(async({request,start})=>{
+      assert.equal((await request('/driver/live-gps/config')).data.enabled,false);
+      assert.equal((await start()).status,403);
+      assert.deepEqual((await request('/admin/live-gps',null,'admin')).data,{enabled:false,drivers:[]});
+    },opts);
+  }
+});
+test('explicit per-trip opt-in, role and session isolation, no phone data',()=>fixture(async({request,start,point})=>{
+  assert.equal((await request('/admin/live-gps')).status,403);
+  assert.equal((await request('/driver/live-gps/start',{tripId:'31',consent:false,consentVersion:CONSENT})).status,400);
+  assert.equal((await request('/driver/live-gps/start',{tripId:'32',consent:true,consentVersion:CONSENT})).status,409);
+  assert.equal((await request('/driver/live-gps/start',{tripId:'31',consent:true,consentVersion:CONSENT},'driver','8')).status,403);
+  const s=await start();assert.equal(s.status,200);const token=s.data.token;
+  assert.equal((await request('/driver/live-gps/position',point(token),'driver','7','session-b')).status,409);
+  assert.equal((await request('/driver/live-gps/position',point('bad'))).status,409);
+  assert.equal((await request('/driver/live-gps/position',point(token))).status,204);
+  const admin=await request('/admin/live-gps',null,'admin');assert.equal(admin.status,200);
+  assert.equal(admin.data.drivers[0].state,'live');assert.equal(admin.data.drivers[0].point.latitude,42.36);
+  assert.match(admin.cache,/no-store/);assert.doesNotMatch(JSON.stringify(admin.data),/session-a|token|phone/);
+  assert.equal((await request('/driver/live-gps/position',point(token))).status,429);
+}));
+test('stale points labeled, then discarded; old token cannot revive',()=>fixture(async({request,start,point,tick})=>{
+  let s=await start();const token=s.data.token;
+  assert.equal((await request('/driver/live-gps/position',point(token))).status,204);
+  tick(46_000);
+  assert.equal((await request('/admin/live-gps',null,'admin')).data.drivers[0].state,'stale');
+  tick(75_000);
+  const result=(await request('/admin/live-gps',null,'admin')).data.drivers[0];
+  assert.equal(result.state,'not-sharing');assert.equal(result.point,null);
+  assert.equal((await request('/driver/live-gps/position',point(token))).status,409);
+}));
+test('explicit stop and trip completion/reassignment remove points immediately from admin',()=>fixture(async({request,start,point,tick,end})=>{
+  const s=await start();const token=s.data.token;await request('/driver/live-gps/position',point(token));
+  assert.equal((await request('/driver/live-gps/stop',{token})).status,204);
+  assert.equal((await request('/admin/live-gps',null,'admin')).data.drivers[0].point,null);
+  assert.equal((await request('/driver/live-gps/position',point(token))).status,409);
+  const again=await start();await request('/driver/live-gps/position',point(again.data.token));
+  end();tick(20_000);
+  assert.deepEqual((await request('/admin/live-gps',null,'admin')).data.drivers,[]);
+  assert.equal((await request('/driver/live-gps/position',point(again.data.token))).status,409);
+}));
+test('reassignment never reveals previous driver',()=>fixture(async({request,start,point,reassign,tick})=>{
+  const s=await start();await request('/driver/live-gps/position',point(s.data.token));
+  reassign();tick(20_000);
+  assert.deepEqual((await request('/admin/live-gps',null,'admin')).data.drivers,[]);
+  assert.equal((await request('/driver/live-gps/position',point(s.data.token))).status,409);
+}));
+test('reject out-of-range or stale GPS readings',()=>{
+  const now=Date.now();const p={latitude:42,longitude:-71,accuracy:12,observedAt:now};
+  assert.equal(validPosition(p,now),true);
+  for(const patch of [{latitude:91},{longitude:-181},{longitude:'-71'},{accuracy:-1},{observedAt:now-60_000},{observedAt:now+10_000}])assert.equal(validPosition({...p,...patch},now),false);
+});

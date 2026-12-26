@@ -44,7 +44,9 @@ app.use((req,res,next)=>{
 require('./pickup-agenda').mountPickupAgenda(app,{db,encodedKey:process.env.DISPATCH_AGENDA_PUBLIC_KEY});
 // Private browser panel served only by the standalone dispatch service.
 app.get('/',(req,res)=>res.redirect('/panel'));
-app.get('/panel',(req,res)=>{res.set('Cache-Control','no-store');res.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'");res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','no-referrer');res.sendFile(require('node:path').join(__dirname,'private-panel.html'))});
+app.get('/panel',(req,res)=>{res.set('Cache-Control','no-store');res.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'");res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','no-referrer');res.set('Permissions-Policy','geolocation=(self)');res.sendFile(require('node:path').join(__dirname,'private-panel.html'))});
+app.get('/live-gps-client.js',(req,res)=>{res.set('Cache-Control','no-store');res.sendFile(require('node:path').join(__dirname,'live-gps-client.js'))});
+app.get('/live-gps-map.json',(req,res)=>{res.set('Cache-Control','public, max-age=86400');res.sendFile(require('node:path').join(__dirname,'live-gps-map.json'))});
 app.get('/manifest.webmanifest',(req,res)=>{res.type('application/manifest+json');res.set('Cache-Control','public, max-age=3600');res.sendFile(require('node:path').join(__dirname,'manifest.webmanifest'))});
 app.get('/apple-touch-icon.png',(_req,res)=>res.sendFile(require('node:path').join(__dirname,'apple-touch-icon.png')));
 app.get('/app-icon.svg',(req,res)=>{res.type('image/svg+xml');res.set('Cache-Control','public, max-age=86400');res.sendFile(require('node:path').join(__dirname,'app-icon.svg'))});
@@ -86,6 +88,7 @@ if(process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'){
 app.use(require('./passenger/vip/router').createVipRouter({db,requireAdmin:role('admin')}));
 app.use(require('./passenger/router').createPassengerRouter({db,requireAdmin:role('admin')}));
 app.use('/dispatch',createDispatchRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),sendArrivalSms}));
+app.use('/dispatch',require('./live-gps').createLiveGpsRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),enabled:process.env.DRIVER_LIVE_GPS_ENABLED==='true',pilotDriverIds:process.env.DRIVER_LIVE_GPS_PILOT_IDS}));
 app.use((err,req,res,next)=>{console.error(err.code||err.name);res.status(500).json({error:'Server error'});});
 async function startDispatch(){
  const fs=require('node:fs');
