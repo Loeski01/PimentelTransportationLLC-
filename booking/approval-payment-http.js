@@ -62,6 +62,7 @@ function registerApprovalPaymentHTTP({app,enabled=false,referenceSecret,serviceS
   const body=req.body||{};
   if(!attemptOK(body.attempt)||body.approvalChargeConsentVersion!==CONSENT_VERSION||body.approvalChargeConsentAccepted!==true||
    !Number.isSafeInteger(body.approvalChargeAmountCents)||body.approvalChargeAmountCents<1||body.cancellationPolicyVersion!==POLICY_VERSION)return res.status(400).json({error:'Payment and cancellation terms must be accepted'});
+  let stage='prepare';
   try{
    const canonical=await prepare(body); // recompute price from trusted server, never use client totals
    const {booking,service}=canonical;
@@ -69,10 +70,12 @@ function registerApprovalPaymentHTTP({app,enabled=false,referenceSecret,serviceS
    if(!Number.isSafeInteger(amount)||amount<1||amount>10000000)return res.status(422).json({error:'A verified fare is required'});
    if(amount!==body.approvalChargeAmountCents)return res.status(409).json({error:'Fare changed. Review and authorize the exact total again.'});
    const reference='PT-A-'+createHmac('sha256',referenceSecret).update(body.attempt).digest('hex').slice(0,24).toUpperCase();
+   stage='register';
    await registerRequest({reference,canonical,amountCents:amount,currency:'usd',consentVersion:CONSENT_VERSION,policyVersion:POLICY_VERSION});
+   stage='stripe_setup';
    const setup=await coordinator.beginCardSetup(reference);
    return res.status(201).json(setup);
-  }catch(e){if(e.status>=400&&e.status<500)return res.status(e.status).json({error:'Review the reservation details and fare.'});return generic(res);}
+  }catch(e){console.warn('QA_APPROVAL_SETUP_STAGE',stage,String(e.code||e.name||''),String(e.message||'').replace(/(?:sk|cs|pi|seti|cus|pm)_[A-Za-z0-9_]+/g,'[id]').slice(0,160));if(e.status>=400&&e.status<500)return res.status(e.status).json({error:'Review the reservation details and fare.'});return generic(res);}
  });
  // The checkout completion view never marks a trip paid or confirms it.
  app.post('/api/approval-payment/setup-status',rateLimit,async(req,res)=>{
