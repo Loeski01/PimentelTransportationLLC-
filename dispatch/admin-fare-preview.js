@@ -86,7 +86,7 @@ function createAdminFarePreview({request=globalThis.fetch}={}){
       const transport=money(x.outboundFareCents),total=money(x.outbound?.amount);
       if(total<transport||![0,10].includes(x.discountPercent))throw Error('Invalid fare breakdown');
       const noDiscount=tier!=='comfort'?
-       x.outbound.pricingRule==='logan_suv_flat'||x.outbound.promotionExclusion==='suv_over_100_miles':
+       ['logan_suv_flat','logan_suv_flat_with_detour','logan_road_mileage'].includes(x.outbound.pricingRule)||x.outbound.promotionExclusion==='suv_over_100_miles':
        x.discountPercent===0;
       const minimum = tier==='cadillac' && x.outbound.minimumFareCents===10000 ? 10000 : FINAL_MINIMUM_CENTS[tier];
       return {transport,total,noDiscount,minimum,discountEnabled:x.discountPercent===10};
