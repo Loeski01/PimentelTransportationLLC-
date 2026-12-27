@@ -38,7 +38,7 @@
     card.append(make('h3',b.reference),make('p',b.passenger_name+' · '+timeLabel(b.pickup_date,b.pickup_time)),
       make('p',b.pickup_address+' → '+b.destination_address),
       make('p','Servicio: '+b.booking_kind+' · '+b.tier+' · '+b.passengers+' pasajeros'),
-      make('p','Importe autorizado por el cliente: '+total),make('p',statusLabel(b.state)));
+      make('p','Importe autorizado por el cliente: '+total),make('p',b.state==='paid'&&b.fulfilled?'Pago verificado · Viaje confirmado en despacho':statusLabel(b.state)));
     if(b.return_date)card.append(make('p','Regreso: '+timeLabel(b.return_date,b.return_time)));
     if(b.state==='card_registered'||['approved_pending_payment','pending_verification'].includes(b.state)){
      const first=b.state==='card_registered';
@@ -58,6 +58,23 @@
       }catch(e){message.textContent=e.message;await load().catch(()=>{});}
      };
      card.append(button);
+    }
+    if(['card_registered','approved_pending_payment','pending_verification','customer_action_required','paid'].includes(b.state)){
+     const cancel=make('button','Cancelar reserva por la compañía');
+     cancel.onclick=async()=>{
+      if(!confirmImpl('¿Cancelar esta reserva por decisión de la compañía? Según nuestra política se devolverá el 100% de cualquier pago verificado.'))return;
+      cancel.disabled=true;
+      try{
+       const response=await fetchImpl('/approval-payment-admin/'+encodeURIComponent(b.reference)+'/cancel-company',{method:'POST',credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmCompanyCancellation:true})});
+       if(!response.ok)throw Error('Resultado de cancelación no verificado. Actualiza antes de reintentar.');
+       const result=await response.json();if(result.reference!==b.reference)throw Error('Respuesta no verificable.');
+       await load();
+       message.textContent=result.action==='manual_review'?'El servicio puede haber comenzado; requiere revisión manual.':
+        ['cancel_without_payment','cancel_and_refund','cancel_and_reconcile'].includes(result.action)?'Cancelación registrada. Cualquier reembolso se verifica por separado.':'Comprueba el estado de la reserva.';
+      }catch(e){message.textContent=e.message;await load().catch(()=>{});}
+     };
+     card.append(cancel);
     }
     container.append(card);
    }

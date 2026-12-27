@@ -30,7 +30,7 @@ function registerApprovalWebhook({app,express,stripe,webhookSecret,coordinator,s
     if(o.id!==r.sessionId)return res.sendStatus(400);
     const result=await coordinator.reconcileCardSetup(reference);
     if(result.state==='card_registered')await handleCardRegistered(result);
-   }else if(['payment_intent.succeeded','payment_intent.payment_failed','payment_intent.processing'].includes(event.type)){
+   }else if(['payment_intent.succeeded','payment_intent.payment_failed','payment_intent.processing','payment_intent.canceled'].includes(event.type)){
     if(o.id!==r.paymentIntentId)return res.sendStatus(400);
     const result=await coordinator.reconcilePayment(reference);
     if(handleOutcome)await handleOutcome(result);else if(result.state==='paid')await handlePaid(result);
@@ -49,7 +49,7 @@ function registerApprovalWebhook({app,express,stripe,webhookSecret,coordinator,s
  * requestCancellation: one-use token transaction and cancellation/refund outbox.
  */
 function registerApprovalPaymentHTTP({app,enabled=false,referenceSecret,serviceSecret,prepare,registerRequest,coordinator,store,
- handlePaid,handleCardRegistered,handleOutcome,previewCancellation,requestCancellation,rateLimit}){
+ handlePaid,handleCardRegistered,handleOutcome,previewCancellation,requestCancellation,requestCompanyCancellation,rateLimit}){
  if(!enabled)return;
  if(!constantSecret(referenceSecret,referenceSecret)||!constantSecret(serviceSecret,serviceSecret)||
   [prepare,registerRequest,handlePaid,handleCardRegistered,previewCancellation,requestCancellation,rateLimit].some(f=>typeof f!=='function'))
@@ -108,6 +108,11 @@ function registerApprovalPaymentHTTP({app,enabled=false,referenceSecret,serviceS
    if(handleOutcome)await handleOutcome(result);else if(result.state==='paid')await handlePaid(result);
    return res.json({reference:ref,state:result.state});
   }catch{return generic(res);}
+ });
+ if(requestCompanyCancellation)app.post('/api/internal/approval-payment/:reference/cancel-company',secured,async(req,res)=>{
+  headers(res);const ref=req.params.reference,adminId=req.body?.adminId;
+  if(!refOK(ref)||typeof adminId!=='string'||!adminId||adminId.length>100)return res.sendStatus(400);
+  try{const result=await requestCompanyCancellation(ref,adminId);return res.json({reference:ref,...result});}catch{return generic(res);}
  });
  // No cancellation side effect from a GET/link preview. The browser sends
  // the email capability from a URL fragment in a POST after explicit action.

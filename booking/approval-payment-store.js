@@ -12,7 +12,7 @@ function rowRecord(r){
   customerId:r.stripe_customer_id,sessionId:r.stripe_checkout_session_id,setupIntentId:r.stripe_setup_intent_id,
   paymentMethodId:r.stripe_payment_method_id,paymentIntentId:r.stripe_payment_intent_id,
   approvedAt:r.approval_requested_at,approvedBy:r.approved_by,intentCreationUncertain:Boolean(r.intent_creation_claimed_at&&!r.stripe_payment_intent_id),
-  confirmationClaimedAt:r.confirmation_claimed_at,amountReceivedCents:r.amount_received_cents,
+  confirmationClaimedAt:r.confirmation_claimed_at,recoveryAuthorizedAt:r.recovery_authorized_at,amountReceivedCents:r.amount_received_cents,
   cancellationRequestedAt:r.cancellation_requested_at,refundDueCents:r.refund_due_cents,refundId:r.stripe_refund_id,refundClaimedAt:r.refund_claimed_at};
 }
 function createApprovalPaymentStore({db,expectedLivemode}){
@@ -82,6 +82,13 @@ function createApprovalPaymentStore({db,expectedLivemode}){
     WHERE reference=$1 AND stripe_livemode=$2 AND stripe_payment_intent_id=$3 AND state='approved_pending_payment'
     AND approval_requested_at IS NOT NULL AND confirmation_claimed_at IS NULL AND cancellation_requested_at IS NULL`,[paymentIntentId]);
  }
+ async function claimRecovery(reference,paymentIntentId){
+  if(!idOK(paymentIntentId,'pi'))fail('Invalid recovery intent');
+  return update(reference,`UPDATE pt_booking_payment_authorizations SET recovery_authorized_at=COALESCE(recovery_authorized_at,NOW()),updated_at=NOW()
+   WHERE reference=$1 AND stripe_livemode=$2 AND stripe_payment_intent_id=$3 AND state='customer_action_required'
+   AND approval_requested_at IS NOT NULL AND confirmation_claimed_at IS NOT NULL AND cancellation_requested_at IS NULL
+   AND first_pickup_at>NOW() AND amount_received_cents=0`,[paymentIntentId]);
+ }
  async function recordVerifiedPayment(reference,{paymentIntentId,amountReceivedCents}){
   if(!idOK(paymentIntentId,'pi')||!Number.isSafeInteger(amountReceivedCents)||amountReceivedCents<=0)fail('Invalid verified payment');
   // Stripe evidence is independently checked by the gateway. A pending
@@ -115,36 +122,51 @@ function createApprovalPaymentStore({db,expectedLivemode}){
  // Caller supplies a LOCKED trip-status reader that reads all relevant legs
  // in the same transaction. No cancellation based on a cached UI card.
  async function claimCustomerCancellation(reference,token,readLockedTripState,applyLockedCancellation){
+  return claimCancellation(reference,{actor:'customer',token},readLockedTripState,applyLockedCancellation);
+ }
+ async function claimCompanyCancellation(reference,adminId,readLockedTripState,applyLockedCancellation){
+  if(typeof adminId!=='string'||!adminId||adminId.length>100)fail('Authenticated administrator required');
+  return claimCancellation(reference,{actor:'company',adminId},readLockedTripState,applyLockedCancellation);
+ }
+ async function claimCancellation(reference,{actor,token,adminId},readLockedTripState,applyLockedCancellation){
   if(typeof readLockedTripState!=='function')fail('Locked booking status reader required');
   const client=await db.connect();
   try{
    await client.query('BEGIN');
    const q=await client.query('SELECT *, NOW() AS cancellation_now FROM pt_booking_payment_authorizations WHERE reference=$1 AND stripe_livemode=$2 FOR UPDATE',args(reference));
    const r=q.rows[0];
-   if(!r||!verifyCancellationGrant({reference,token,hash:r.cancellation_grant_hash})||
-    r.cancellation_grant_consumed_at||r.cancellation_requested_at||!Number.isFinite(instant(r.cancellation_grant_expires_at))||instant(r.cancellation_grant_expires_at)<=instant(r.cancellation_now)){
+   if(!r){await client.query('ROLLBACK');return {action:'invalid_grant'};}
+   if(actor==='customer'&&(!verifyCancellationGrant({reference,token,hash:r.cancellation_grant_hash})||
+    r.cancellation_grant_consumed_at||!Number.isFinite(instant(r.cancellation_grant_expires_at))||instant(r.cancellation_grant_expires_at)<=instant(r.cancellation_now))){
     await client.query('ROLLBACK');return {action:'invalid_grant'};
    }
+   if(r.cancellation_requested_at){await client.query('ROLLBACK');return {action:'existing_cancellation'};}
    const trip=await readLockedTripState(client,reference,r.booking_kind);
    const state=r.state==='pending_card_setup'||r.state==='expired'?'unpaid':r.state;
    let plan=cancellationDecision({policyVersion:r.cancellation_policy_version,firstPickupAt:r.first_pickup_at,
      state:r.state,paymentState:state,amountReceivedCents:r.amount_received_cents,
      confirmed:trip.confirmed,tripState:trip.tripState,anyLegStarted:trip.anyLegStarted,anyLegCompleted:trip.anyLegCompleted},
-     {now:r.cancellation_now});
+     {now:r.cancellation_now,actor});
    if(plan.action==='cancel_without_payment'&&r.stripe_payment_intent_id)plan={action:'cancel_and_reconcile',reason:'payment_intent_requires_cancellation'};
    if(plan.action==='manual_review'||plan.action==='existing_cancellation'){
     await client.query('ROLLBACK');return plan;
    }
    // Cancel intent verification may still be running; don't promise a refund
    // amount until actual processor status is reconciled.
-   const refundPercent=!trip.confirmed||instant(r.first_pickup_at)-instant(r.cancellation_now)>=86400000?100:50;
-   await client.query(`UPDATE pt_booking_payment_authorizations SET cancellation_requested_at=NOW(),cancellation_actor='customer',
+   const refundPercent=actor==='company'||!trip.confirmed||instant(r.first_pickup_at)-instant(r.cancellation_now)>=86400000?100:50;
+   await client.query(`UPDATE pt_booking_payment_authorizations SET cancellation_requested_at=NOW(),cancellation_actor=$6,cancellation_admin_id=$7,
     cancellation_grant_consumed_at=NOW(),state='cancellation_pending',refund_due_cents=$3,
     cancellation_confirmed_at_request=$4,cancellation_refund_percent=$5,updated_at=NOW()
-    WHERE reference=$1 AND stripe_livemode=$2`,[...args(reference),plan.refundCents??null,trip.confirmed===true,refundPercent]);
-   if(applyLockedCancellation)await applyLockedCancellation(client,reference,trip,plan);
+    WHERE reference=$1 AND stripe_livemode=$2`,[...args(reference),plan.refundCents??null,trip.confirmed===true,refundPercent,actor,adminId??null]);
+   if(applyLockedCancellation)await applyLockedCancellation(client,reference,trip,plan,{actor,adminId});
    await client.query('COMMIT');return plan;
   }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
+ }
+ async function recordVerifiedCancellation(reference,paymentIntentId){
+  if(!idOK(paymentIntentId,'pi'))fail('Invalid cancelled intent');
+  return update(reference,`UPDATE pt_booking_payment_authorizations SET state='cancelled',refund_due_cents=0,updated_at=NOW()
+   WHERE reference=$1 AND stripe_livemode=$2 AND stripe_payment_intent_id=$3 AND state='cancellation_pending'
+   AND cancellation_requested_at IS NOT NULL AND amount_received_cents=0`,[paymentIntentId]);
  }
  async function claimRefund(reference){
   return update(reference,`UPDATE pt_booking_payment_authorizations SET refund_claimed_at=NOW(),state='refund_pending',updated_at=NOW()
@@ -168,6 +190,6 @@ function createApprovalPaymentStore({db,expectedLivemode}){
    ) SELECT * FROM updated`,[...args(reference),refundId,amountRefundedCents,status]);
   return rowRecord(q.rows[0]);
  }
- return {load,register,bindSetup,expireSetup,registerCard,approve,claimIntentCreation,storeIntent,claimConfirmation,recordVerifiedPayment,recordNonPaid,storeCancellationGrant,claimCustomerCancellation,claimRefund,recordVerifiedRefund};
+ return {load,register,bindSetup,expireSetup,registerCard,approve,claimIntentCreation,storeIntent,claimConfirmation,claimRecovery,recordVerifiedPayment,recordNonPaid,storeCancellationGrant,claimCustomerCancellation,claimCompanyCancellation,recordVerifiedCancellation,claimRefund,recordVerifiedRefund};
 }
 module.exports={createApprovalPaymentStore,rowRecord};

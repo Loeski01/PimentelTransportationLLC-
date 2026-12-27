@@ -6,9 +6,9 @@ const HOSTS={true:'pimentel-dispatch-production.onrender.com',false:'pimentel-di
 const OP_FIELDS={
  load:[],registerRequest:['canonical','amountCents','currency','consentVersion','policyVersion'],
  bindSetup:['customerId','sessionId'],expireSetup:['sessionId'],registerCard:['customerId','sessionId','setupIntentId','paymentMethodId'],
- approve:['adminId'],claimIntentCreation:[],storeIntent:['paymentIntentId'],claimConfirmation:['paymentIntentId'],
+ approve:['adminId'],claimIntentCreation:[],storeIntent:['paymentIntentId'],claimConfirmation:['paymentIntentId'],claimRecovery:['paymentIntentId'],
  recordVerifiedPayment:['paymentIntentId','amountReceivedCents'],recordNonPaid:['paymentIntentId','state'],
- storeCancellationGrant:['hash','expiresAt'],claimRefund:[],recordVerifiedRefund:['refundId','amountRefundedCents','status']
+ storeCancellationGrant:['hash','expiresAt'],recordVerifiedCancellation:['paymentIntentId'],claimRefund:[],recordVerifiedRefund:['refundId','amountRefundedCents','status']
 };
 const refValid=v=>typeof v==='string'&&/^PT-[A-Z0-9-]{8,64}$/.test(v);
 function secretMatches(a,b){
@@ -47,9 +47,11 @@ function createRemoteApprovalStore({expectedLivemode,base,secret,fetchImpl=fetch
   claimIntentCreation:reference=>call('claimIntentCreation',reference),
   storeIntent:(reference,paymentIntentId)=>call('storeIntent',reference,{paymentIntentId}),
   claimConfirmation:(reference,paymentIntentId)=>call('claimConfirmation',reference,{paymentIntentId}),
+  claimRecovery:(reference,paymentIntentId)=>call('claimRecovery',reference,{paymentIntentId}),
   recordVerifiedPayment:(reference,data)=>call('recordVerifiedPayment',reference,data),
   recordNonPaid:(reference,data)=>call('recordNonPaid',reference,data),
   storeCancellationGrant:(reference,data)=>call('storeCancellationGrant',reference,data),
+  recordVerifiedCancellation:(reference,paymentIntentId)=>call('recordVerifiedCancellation',reference,{paymentIntentId}),
   claimRefund:reference=>call('claimRefund',reference),
   recordVerifiedRefund:(reference,data)=>call('recordVerifiedRefund',reference,data)
  };
@@ -71,7 +73,7 @@ function registerApprovalStoreService({app,expectedLivemode,secret,store,registe
    if(operation==='registerRequest')out=await registerCanonicalRequest({reference,...data});
    else if(operation==='approve')out=await store.approve(reference,data.adminId);
    else if(operation==='expireSetup')out=await store.expireSetup(reference,data.sessionId);
-   else if(operation==='storeIntent'||operation==='claimConfirmation')out=await store[operation](reference,data.paymentIntentId);
+   else if(operation==='storeIntent'||operation==='claimConfirmation'||operation==='claimRecovery'||operation==='recordVerifiedCancellation')out=await store[operation](reference,data.paymentIntentId);
    else out=await store[operation](reference,data);
    if(out&&(out.reference!==reference||out.expectedLivemode!==expectedLivemode))throw Error('Payment record mismatch');
    return res.json({reference,expectedLivemode,record:out??null});

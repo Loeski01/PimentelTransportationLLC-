@@ -1,6 +1,7 @@
 'use strict';
 const {deriveCancellationGrant}=require('./approval-cancellation');
 const {cancellationEmailText}=require('./approval-cancellation-link');
+const {recoveryLink}=require('./approval-payment-recovery');
 function emailText(claim,expectedLivemode,cancellationSecret){
  const b=claim.booking;
  const dollars=c=>'$'+(c/100).toFixed(2);
@@ -27,7 +28,8 @@ function emailText(claim,expectedLivemode,cancellationSecret){
  }else if(claim.notice==='payment_action_required'){
   title='Payment incomplete / Pago pendiente';
   lines=['Your payment was not completed. Your ride is not confirmed. Please contact us to resolve payment securely.',
-   'Tu pago no se completó. El viaje no está confirmado. Contáctanos para resolver el pago de forma segura.'];
+   'Tu pago no se completó. El viaje no está confirmado. Resuelve el pago de forma segura.'];
+  if(claim.recipient==='customer')lines.push('Complete your approved payment / Completa el pago aprobado:',recoveryLink({reference:claim.reference,secret:cancellationSecret,expectedLivemode}));
  }else throw Error('Unknown notice');
  if(claim.recipient==='customer'&&['request_registered','payment_confirmed'].includes(claim.notice)){
   const grant=deriveCancellationGrant(claim.reference,cancellationSecret);
@@ -65,25 +67,30 @@ function createApprovalNoticeHandler({remote,coordinator,expectedLivemode,cancel
   if(fulfilled?.fulfilled)await deliver(reference,'payment_confirmed');
   return fulfilled;
  }
- async function requestCancellation(reference,token){
-  const plan=await remote.requestCancellation(reference,token);
+ async function finishCancellation(reference,plan){
   if(!plan||!['cancel_without_payment','cancel_and_refund','cancel_and_reconcile'].includes(plan.action))return plan;
   // A committed cancellation must never be presented as failed merely because
   // a notice or subsequent processor reconciliation is temporarily unavailable.
   try{await deliver(reference,'cancellation_confirmed');}catch{}
-  if(plan.action==='cancel_and_refund'){
-   try{const refund=await coordinator.processRefund(reference);if(['refunded','partially_refunded'].includes(refund.state))await deliver(reference,'refund_confirmed');}catch{}
+  if(['cancel_and_refund','cancel_and_reconcile'].includes(plan.action)){
+   try{const refund=await coordinator.reconcileCancellation(reference);if(['refunded','partially_refunded'].includes(refund.state))await deliver(reference,'refund_confirmed');}catch{}
   }
   return {...plan,status:'request_received'};
+ }
+ async function requestCancellation(reference,token){
+  return finishCancellation(reference,await remote.requestCancellation(reference,token));
+ }
+ async function requestCompanyCancellation(reference,adminId){
+  return finishCancellation(reference,await remote.requestCompanyCancellation(reference,adminId));
  }
  async function handleOutcome(result){
   if(result.state==='paid')return handlePaid(result);
   if(result.state==='customer_action_required')return deliver(result.reference,'payment_action_required');
-  if(result.state==='cancellation_pending'&&result.refundDueCents>0||result.state==='refund_pending'){
-   const refund=await coordinator.processRefund(result.reference);
+  if(['cancellation_pending','refund_pending'].includes(result.state)){
+   const refund=await coordinator.reconcileCancellation(result.reference);
    if(['refunded','partially_refunded'].includes(refund.state))await deliver(result.reference,'refund_confirmed');
   }
  }
- return {handleCardRegistered,handlePaid,handleOutcome,requestCancellation,previewCancellation:remote.previewCancellation,deliver};
+ return {handleCardRegistered,handlePaid,handleOutcome,requestCancellation,requestCompanyCancellation,previewCancellation:remote.previewCancellation,deliver};
 }
 module.exports={createApprovalNoticeHandler,emailText};

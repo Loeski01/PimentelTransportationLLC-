@@ -101,3 +101,34 @@ payment): launch `node booking/qa/approval-ui-fixture.cjs` then run
 It validates the actual reserve form/quote, exact $88 total including tip,
 explicit cancellation and card consent, mock hosted Stripe redirect, and
 pending approval receipt with the form cleared. This is not a live Stripe test.
+
+### Payment-managed trip guard, company cancellation, recovery and reconciliation (draft)
+Database trigger protects the reserved payment reference on INSERT and rejects
+legacy mutation of paid booking terms, unsupported direct cancellation and
+destructive deletion. The completed-trip cleanup excludes linked payment
+records only when the new feature is enabled. Normal driver assignment and
+trip progression are allowed for paid, uncancelled rides. Company cancellation
+is a distinct same-origin administrator action, audited with the authenticated
+administrator ID, and applies the published full-refund policy when service has
+not begun. Cancellation reconciles the exact existing PaymentIntent, cancelling
+unpaid actionable intents in Stripe rather than leaving a usable client secret;
+if payment settled, it processes the verified refund. After trip commencement,
+manual review still applies.
+
+Payment failures can send a customer-only, HMAC-bound recovery link with a
+separate purpose from the cancellation capability. This page requires exact
+amount consent again, then receives only the *existing* PaymentIntent's client
+secret and a mode-matched public Stripe key. Stripe.js handles bank authentication
+or a replacement card with a card Element; no card data goes through our server.
+A durable recovery claim is required before exposing an existing intent secret,
+and replacement card evidence is accepted only for that same customer, intent,
+currency, amount and an actual card payment method. Cancelled/expired requests
+cannot recover. The browser verifies the result server-side.
+
+A bounded background worker claims references via PostgreSQL and reconciles
+existing processor state; uncertain creation/refund claims search only exact
+reference-bound Stripe objects, never issue a replacement payment or refund
+just because a prior result was lost. Notification outbox claims stay
+per-recipient; unknown transmissions remain for manual reconciliation.
+All of these components are still behind activation flags; real Stripe QA and
+the secure manual-price workflow must be completed before enabling production.

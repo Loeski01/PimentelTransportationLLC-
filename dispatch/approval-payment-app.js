@@ -22,7 +22,7 @@ function createApprovalDispatch({app,db,requireAdmin,env=process.env}){
  const charge=createApprovalChargeClient({expectedLivemode,base:expectedLivemode?'https://pimenteltransportationllc.onrender.com/':'https://pimentel-stripe-sandbox-preflight.onrender.com/',secret});
  registerApprovalStoreService({app,store,expectedLivemode,secret,registerCanonicalRequest:holding.registerRequest,enabled:true});
  registerApprovalFulfillmentService({app,expectedLivemode,secret,fulfillment,outbox,enabled:true});
- registerApprovalAdminRoutes({app,db,requireAdmin,expectedLivemode,charge,enabled:true});
+ registerApprovalAdminRoutes({app,db,requireAdmin,expectedLivemode,charge,cancelCompany:(reference,adminId)=>charge(reference,adminId,'cancel-company'),enabled:true});
  app.get('/approval-payment-admin-ui.js',requireAdmin,(_req,res)=>res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'approval-payment-admin-ui.js')));
  return {async migrate(client){
    await client.query(fs.readFileSync(path.join(__dirname,'../booking/approval-payment-schema-draft.sql'),'utf8'));

@@ -95,10 +95,20 @@ function createApprovalPaymentGateway({stripe,expectedLivemode,successUrl,cancel
   const t=approvedTerms(record);
   modeCheck(pi);sameMeta(pi.metadata,t);
   if(pi.amount!==t.amountCents||pi.currency!==t.currency||
-   objId(pi.customer)!==record.customerId||objId(pi.payment_method)!==record.paymentMethodId||
+   objId(pi.customer)!==record.customerId||(!record.recoveryAuthorizedAt&&objId(pi.payment_method)!==record.paymentMethodId&&!(pi.payment_method==null&&['requires_payment_method','canceled'].includes(pi.status)&&pi.amount_received===0))||
    (record.paymentIntentId&&record.paymentIntentId!==pi.id))fail('Payment integrity mismatch');
   if(!stripeId(pi.id,'pi'))fail('Invalid payment intent');
   return pi;
+ }
+ async function findClaimedIntent(record){
+  const t=approvedTerms(record);
+  if(!record.intentCreationUncertain||record.paymentIntentId)fail('No uncertain intent claim');
+  const page=await stripe.paymentIntents.list({customer:record.customerId,limit:100});
+  if(page.has_more)fail('Intent search requires manual review');
+  const matches=page.data.filter(pi=>pi.metadata?.flow===FLOW&&pi.metadata?.reference===t.reference);
+  if(matches.length>1)fail('Multiple matching PaymentIntents require review');
+  if(!matches.length)return null;
+  return {paymentIntentId:checkIntent(matches[0],record).id};
  }
  async function createApprovedIntent(record){
   const t=approvedTerms(record,{creating:true});
@@ -113,9 +123,24 @@ function createApprovalPaymentGateway({stripe,expectedLivemode,successUrl,cancel
   if(si.status!=='succeeded'||si.usage!=='off_session'||objId(si.customer)!==record.customerId||objId(si.payment_method)!==record.paymentMethodId)fail('Setup authorization no longer valid');
   const pi=checkIntent(await stripe.paymentIntents.create({
    amount:t.amountCents,currency:t.currency,customer:record.customerId,payment_method:record.paymentMethodId,
-   metadata:metadataFor(t),capture_method:'automatic'
+   metadata:metadataFor(t),capture_method:'automatic',payment_method_types:['card']
   },{idempotencyKey:idempotency(t,'intent')}),record);
   return {paymentIntentId:pi.id};
+ }
+ async function verifyRecoveredMethod(pi,record){
+  if(pi.status==='succeeded'&&objId(pi.payment_method)!==record.paymentMethodId){
+   if(!record.recoveryAuthorizedAt||!stripeId(objId(pi.payment_method),'pm'))fail('Replacement card was not authorized');
+   const pm=modeCheck(await stripe.paymentMethods.retrieve(objId(pi.payment_method)));
+   if(pm.id!==objId(pi.payment_method)||pm.type!=='card'||(pm.customer&&objId(pm.customer)!==record.customerId))fail('Invalid recovered card');
+  }
+ }
+ async function recoverExistingIntent(record){
+  approvedTerms(record);
+  if(record.state!=='customer_action_required'||!record.recoveryAuthorizedAt||record.cancellationRequestedAt||!stripeId(record.paymentIntentId,'pi'))fail('Recovery not authorized');
+  const pi=checkIntent(await stripe.paymentIntents.retrieve(record.paymentIntentId),record);
+  if(!['requires_action','requires_payment_method'].includes(pi.status))return {state:classify(pi,record).state};
+  if(typeof pi.client_secret!=='string'||!pi.client_secret.startsWith(pi.id+'_secret_')||pi.amount_received!==0)fail('Unverified recovery capability');
+  return {state:pi.status,clientSecret:pi.client_secret};
  }
  function classify(pi,record){
   checkIntent(pi,record);
@@ -147,7 +172,34 @@ function createApprovalPaymentGateway({stripe,expectedLivemode,successUrl,cancel
  async function verifyPayment(record){
   approvedTerms(record);
   if(!stripeId(record.paymentIntentId,'pi'))fail('Missing persisted payment intent');
-  return classify(await stripe.paymentIntents.retrieve(record.paymentIntentId),record);
+  const pi=checkIntent(await stripe.paymentIntents.retrieve(record.paymentIntentId),record);
+  await verifyRecoveredMethod(pi,record);return classify(pi,record);
+ }
+ async function cancelUnpaidIntent(record){
+  const t=approvedTerms(record);
+  if(record.state!=='cancellation_pending'||!record.cancellationRequestedAt||!stripeId(record.paymentIntentId,'pi'))fail('Cancellation not durably requested');
+  let pi=checkIntent(await stripe.paymentIntents.retrieve(record.paymentIntentId),record);
+  if(['requires_payment_method','requires_confirmation','requires_action'].includes(pi.status)&&pi.amount_received===0){
+   try{pi=checkIntent(await stripe.paymentIntents.cancel(pi.id,{}, {idempotencyKey:idempotency(t,'cancel')}),record);}
+   catch{pi=checkIntent(await stripe.paymentIntents.retrieve(pi.id),record);}
+  }
+  if(pi.status==='canceled'&&pi.amount_received!==0)fail('Cancellation amount uncertain');
+  await verifyRecoveredMethod(pi,record);
+  return classify(pi,record);
+ }
+ async function findClaimedRefund(record){
+  const t=approvedTerms(record);
+  if(record.state!=='refund_pending'||!record.refundClaimedAt||record.refundId)fail('No uncertain refund claim');
+  const pi=checkIntent(await stripe.paymentIntents.retrieve(record.paymentIntentId),record);
+  if(pi.status!=='succeeded'||pi.amount_received!==t.amountCents)fail('Payment not verified');
+  const page=await stripe.refunds.list({payment_intent:pi.id,limit:100});
+  if(page.has_more)fail('Refund search requires manual review');
+  const matches=page.data.filter(refund=>refund.metadata?.flow===FLOW&&refund.metadata?.reference===t.reference);
+  if(matches.length>1)fail('Multiple matching refunds require review');
+  if(!matches.length)return null;
+  const refund=matches[0];sameMeta(refund.metadata,t);
+  if(objId(refund.payment_intent)!==pi.id||refund.amount!==record.refundDueCents||!stripeId(refund.id,'re'))fail('Refund integrity mismatch');
+  return ['succeeded','pending'].includes(refund.status)?{refundId:refund.id,amountRefundedCents:refund.amount,status:refund.status}:null;
  }
  async function requestOrVerifyRefund(record){
   const t=approvedTerms(record);
@@ -166,6 +218,6 @@ function createApprovalPaymentGateway({stripe,expectedLivemode,successUrl,cancel
   if(!['succeeded','pending'].includes(refund.status))return {state:'refund_needs_review',refundId:refund.id};
   return {refundId:refund.id,amountRefundedCents:refund.amount,status:refund.status};
  }
- return {createSetupCheckout,verifySetupCheckout,abandonSetupCheckout,createApprovedIntent,confirmApprovedIntent,verifyPayment,requestOrVerifyRefund};
+ return {createSetupCheckout,verifySetupCheckout,abandonSetupCheckout,findClaimedIntent,createApprovedIntent,confirmApprovedIntent,verifyPayment,recoverExistingIntent,cancelUnpaidIntent,findClaimedRefund,requestOrVerifyRefund};
 }
 module.exports={createApprovalPaymentGateway,CONSENT_VERSION,FLOW};

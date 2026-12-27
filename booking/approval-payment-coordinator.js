@@ -33,6 +33,10 @@ function createApprovalPaymentCoordinator({store,gateway}){
  async function applyVerifiedOutcome(reference,outcome){
   if(outcome.state==='paid'){
    await store.recordVerifiedPayment(reference,{paymentIntentId:outcome.paymentIntentId,amountReceivedCents:outcome.amountReceived});
+  }else if(outcome.state==='cancelled'){
+   const current=await get(reference);
+   if(current.cancellationRequestedAt)await store.recordVerifiedCancellation(reference,outcome.paymentIntentId);
+   else await store.recordNonPaid(reference,{paymentIntentId:outcome.paymentIntentId,state:'customer_action_required'});
   }else if(['pending_verification','customer_action_required'].includes(outcome.state)){
    await store.recordNonPaid(reference,outcome);
   }
@@ -52,16 +56,32 @@ function createApprovalPaymentCoordinator({store,gateway}){
   }
   if(!r.paymentIntentId){
    const claim=await store.claimIntentCreation(reference);
-   if(!claim)return get(reference); // another worker, or an uncertain result
+   if(!claim){
+    const current=await get(reference);
+    if(!current.intentCreationUncertain)return current;
+    const discovered=await gateway.findClaimedIntent(current);
+    if(!discovered)return current;
+    r=await store.storeIntent(reference,discovered.paymentIntentId)||await get(reference);
+   }else{
    // A crash or exception after claiming leaves a durable claim. Never clear it
    // automatically; the payment service must reconcile before retrying.
    const draft=await gateway.createApprovedIntent(claim);
    r=await store.storeIntent(reference,draft.paymentIntentId)||await get(reference);
+   }
   }
   if(!r.paymentIntentId||r.cancellationRequestedAt)return r;
   const confirmation=await store.claimConfirmation(reference,r.paymentIntentId);
   if(!confirmation)return get(reference); // race with cancellation or second approval
   return applyVerifiedOutcome(reference,await gateway.confirmApprovedIntent(confirmation));
+ }
+ async function reconcileCancellation(reference){
+  let r=await get(reference);
+  if(r.state==='cancellation_pending'&&r.paymentIntentId){
+   if(r.amountReceivedCents===r.amountCents)return processRefund(reference);
+   r=await applyVerifiedOutcome(reference,await gateway.cancelUnpaidIntent(r));
+   if(r.state==='cancellation_pending'&&r.refundDueCents>0&&r.amountReceivedCents===r.amountCents)return processRefund(reference);
+  }else if(r.state==='refund_pending')return processRefund(reference);
+  return r;
  }
  async function processRefund(reference){
   let r=await get(reference);
@@ -71,12 +91,22 @@ function createApprovalPaymentCoordinator({store,gateway}){
    // A failure after claiming requires reconciliation, never another refund.
    const result=await gateway.requestOrVerifyRefund(claim);
    if(result.state!=='refund_needs_review')await store.recordVerifiedRefund(reference,result);
-  }else if(r.state==='refund_pending'&&r.refundId){
-   const result=await gateway.requestOrVerifyRefund(r); // read same refund
-   if(result.state!=='refund_needs_review')await store.recordVerifiedRefund(reference,result);
+  }else if(r.state==='refund_pending'){
+   const result=r.refundId?await gateway.requestOrVerifyRefund(r):await gateway.findClaimedRefund(r);
+   if(result&&result.state!=='refund_needs_review')await store.recordVerifiedRefund(reference,result);
   }
   return get(reference);
  }
- return {beginCardSetup,reconcileCardSetup,abandonCardSetup,approveAndCharge,reconcilePayment,processRefund};
+ async function reconcileKnown(reference){
+  const r=await get(reference);
+  if(r.state==='pending_card_setup'&&r.sessionId)return reconcileCardSetup(reference);
+  if(r.state==='approved_pending_payment'&&r.approvedBy)return approveAndCharge(reference,r.approvedBy);
+  if(['cancellation_pending','refund_pending'].includes(r.state))return reconcileCancellation(reference);
+  if(r.state==='pending_verification'&&r.confirmationClaimedAt&&!r.recoveryAuthorizedAt&&!r.cancellationRequestedAt)
+   return applyVerifiedOutcome(reference,await gateway.confirmApprovedIntent(r));
+  if(['pending_verification','customer_action_required'].includes(r.state))return reconcilePayment(reference);
+  return r;
+ }
+ return {reconcileKnown,beginCardSetup,reconcileCardSetup,abandonCardSetup,approveAndCharge,reconcilePayment,reconcileCancellation,processRefund};
 }
 module.exports={createApprovalPaymentCoordinator};

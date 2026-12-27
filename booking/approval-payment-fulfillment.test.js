@@ -44,6 +44,8 @@ test('isolated PostgreSQL dispatch fulfillment locks actual trips and creates no
  const count=async()=>Number((await pg.query('SELECT count(*) FROM dispatch_trips')).rows[0].count);
  const a=await register(1,'transfer'),b=await register(2,'round_trip'),c=await register(3,'hourly');
  assert.equal((await f.fulfillPaid(a.reference)).fulfilled,false);assert.equal(await count(),0);
+ await assert.rejects(pg.query("INSERT INTO dispatch_trips(booking_reference,passenger_surname,pickup_address,destination_address,pickup_at,status) VALUES($1,'Fixture','A','B',NOW(),'approved')",[a.reference]),/Payment must be verified/);
+ 
  const stable=deriveCancellationGrant(a.reference,'test-only-cancellation-secret-123456789');
  assert.deepEqual(stable,deriveCancellationGrant(a.reference,'test-only-cancellation-secret-123456789'));
  await f.registerCardNotice(a.reference,stable.hash);
@@ -55,6 +57,13 @@ test('isolated PostgreSQL dispatch fulfillment locks actual trips and creates no
  await pay(a,1);await pay(b,2);await pay(c,3);
  for(const x of [a,b,c]){const first=await f.fulfillPaid(x.reference),again=await f.fulfillPaid(x.reference);assert.equal(first.fulfilled,true);assert.deepEqual(again.tripIds,first.tripIds);}
  assert.equal(await count(),4);
+ await assert.rejects(pg.query("UPDATE dispatch_trips SET fare_cents=1 WHERE booking_reference=$1",[a.reference]),/require reconciliation/);
+ await assert.rejects(pg.query("UPDATE dispatch_trips SET status='cancelled' WHERE booking_reference=$1",[a.reference]),/Cancel through/);
+ await assert.rejects(pg.query("DELETE FROM dispatch_trips WHERE booking_reference=$1",[a.reference]),/audit history/);
+ // Legacy manual trips remain unaffected.
+ const legacy=(await pg.query("INSERT INTO dispatch_trips(passenger_surname,pickup_address,destination_address,pickup_at,status) VALUES('Legacy','A','B',NOW(),'pending') RETURNING id")).rows[0];
+ await pg.query("UPDATE dispatch_trips SET status='cancelled',fare_cents=1 WHERE id=$1",[legacy.id]);
+ await pg.query("DELETE FROM dispatch_trips WHERE id=$1",[legacy.id]);
  const trips=(await pg.query('SELECT * FROM dispatch_trips ORDER BY booking_reference')).rows;
  assert(trips.every(r=>r.driver_id===null&&r.status==='approved'&&r.requested_vehicle_tier==='luxury'&&r.arrival_sms_consent_phone==='+16175550100'));
  assert.equal(trips[0].driver_operational_details.childSeats[0].type,'Booster');
@@ -81,4 +90,17 @@ test('isolated PostgreSQL dispatch fulfillment locks actual trips and creates no
  assert.equal((await f.requestCancellation(e.reference,await grant(e.reference))).action,'cancel_and_reconcile');
  await store.recordVerifiedPayment(e.reference,{paymentIntentId:'pi_fixture5',amountReceivedCents:e.amount});
  assert.equal((await f.fulfillPaid(e.reference)).fulfilled,false);assert.equal(await count(),4);
+ // Company cancellation uses its own authenticated actor and full refund even
+ // when the pickup falls within the customer's 24-hour partial-refund window.
+ const company=await register(6,'transfer');await pay(company,6);await f.fulfillPaid(company.reference);
+ await pg.query("UPDATE pt_booking_payment_authorizations SET first_pickup_at=NOW()+INTERVAL '12 hours' WHERE reference=$1",[company.reference]);
+ const plan=await f.requestCompanyCancellation(company.reference,'admin1');
+ assert.equal(plan.action,'cancel_and_refund');assert.equal(plan.refundCents,company.amount);assert.equal(plan.refundPercent,100);
+ assert.equal((await f.requestCompanyCancellation(company.reference,'admin1')).action,'existing_cancellation');
+ const audit=(await pg.query("SELECT cancellation_actor,cancellation_admin_id FROM pt_booking_payment_authorizations WHERE reference=$1",[company.reference])).rows[0];
+ assert.deepEqual(audit,{cancellation_actor:'company',cancellation_admin_id:'admin1'});
+ assert.equal((await pg.query("SELECT status FROM dispatch_trips WHERE booking_reference=$1",[company.reference])).rows[0].status,'cancelled');
+ const batch=await outbox.claimReconcileBatch();assert(batch.includes(company.reference));assert(batch.length<=12);
+ assert.deepEqual(await outbox.claimReconcileBatch(),[]);
+ 
 });

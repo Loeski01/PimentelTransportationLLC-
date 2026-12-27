@@ -25,14 +25,17 @@ const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRet
 if(stripeSandbox){
  const testApi=new Set(['/api/quote','/api/round-trip-quote','/api/stripe-booking-checkout',
    '/api/stripe-booking-webhook','/api/stripe-booking-cancel','/api/stripe-booking-reconcile','/api/child-seat-booking']);
- if(approvalPaymentEnabled)for(const route of ['/api/approval-payment/setup','/api/approval-payment/setup-status','/api/approval-payment/setup-abandon','/api/approval-payment-webhook','/api/approval-payment/cancel-preview','/api/approval-payment/cancel'])testApi.add(route);
+ if(approvalPaymentEnabled)for(const route of ['/api/approval-payment/setup','/api/approval-payment/setup-status','/api/approval-payment/setup-abandon','/api/approval-payment/recovery-status','/api/approval-payment/recover','/api/approval-payment-webhook','/api/approval-payment/cancel-preview','/api/approval-payment/cancel'])testApi.add(route);
  app.use((req,res,next)=>{
-  if(!['GET','HEAD'].includes(req.method)&&!(req.method==='POST'&&(testApi.has(req.path)||(approvalPaymentEnabled&&/^\/api\/internal\/approval-payment\/PT-A-[A-F0-9]{24}\/approve$/.test(req.path)))))return res.sendStatus(404);
+  if(!['GET','HEAD'].includes(req.method)&&!(req.method==='POST'&&(testApi.has(req.path)||(approvalPaymentEnabled&&/^\/api\/internal\/approval-payment\/PT-A-[A-F0-9]{24}\/(approve|cancel-company)$/.test(req.path)))))return res.sendStatus(404);
   next();
  });
  const path=require('node:path');
  app.use('/assets',express.static(path.join(__dirname,'assets'),{index:false,redirect:false}));
- if(approvalPaymentEnabled)app.get('/cancelar-reserva.html',(_req,res)=>res.sendFile(path.join(__dirname,'cancelar-reserva.html')));
+ if(approvalPaymentEnabled){
+  app.get('/cancelar-reserva.html',(_req,res)=>res.sendFile(path.join(__dirname,'cancelar-reserva.html')));
+  app.get('/recuperar-pago.html',(_req,res)=>res.sendFile(path.join(__dirname,'recuperar-pago.html')));
+ }
  app.get('/booking/hourly-form-integration.js',(_req,res)=>res.sendFile(path.join(__dirname,'booking/hourly-form-integration.js')));
  app.get('/',(_req,res)=>{
   const source=require('node:fs').readFileSync(path.join(__dirname,'index.html'),'utf8');
@@ -90,7 +93,9 @@ const approvalComponents=approvalPaymentEnabled?(()=>{
  const handler=require('./booking/approval-payment-notices').createApprovalNoticeHandler({remote,coordinator,expectedLivemode,cancellationSecret,
   notificationEmail:stripeSandbox?'owner@example.invalid':(process.env.BOOKING_NOTIFY_EMAIL||'Cesarloeski17@gmail.com'),
   sendEmail:stripeSandbox?async()=>{}:sendBookingEmail});
- return {store,coordinator,handler,serviceSecret,referenceSecret,webhookSecret};
+ const publishableKey=process.env.APPROVAL_PAYMENT_PUBLISHABLE_KEY;
+ if(!publishableKey?.startsWith(expectedLivemode?'pk_live_':'pk_test_'))throw Error('Matching Stripe publishable key required for recovery');
+ return {store,remote,gateway,coordinator,handler,serviceSecret,referenceSecret,webhookSecret,cancellationSecret,publishableKey,expectedLivemode};
 })():null;
 if(approvalComponents){
  const c=approvalComponents;
@@ -122,6 +127,12 @@ if(approvalComponents){
    if(canonical.service==='hourly')canonical.booking.durationMinutes=Math.round(body.hours*60);
    return canonical;
   },registerRequest:c.store.registerRequest,coordinator:c.coordinator,store:c.store,...c.handler,rateLimit});
+ require('./booking/approval-payment-recovery').registerPaymentRecovery({app,store:c.store,gateway:c.gateway,coordinator:c.coordinator,handleOutcome:c.handler.handleOutcome,secret:c.cancellationSecret,publishableKey:c.publishableKey,expectedLivemode:c.expectedLivemode,rateLimit});
+ const worker=require('./booking/approval-payment-worker').createApprovalWorker({remote:c.remote,coordinator:c.coordinator,handler:c.handler,
+  logger:r=>{if(r.failures)console.warn('APPROVAL_RECONCILIATION',r);}});
+ const timer=setInterval(()=>worker.run().catch(()=>console.warn('APPROVAL_RECONCILIATION_BATCH_UNAVAILABLE')),60000);
+ timer.unref();
+
 }
 app.get('/api/approval-payment-availability',(_req,res)=>{res.setHeader('Cache-Control','no-store');res.json({available:!!approvalComponents});});
 if(registerStripeBookingRoutes)registerStripeBookingRoutes();

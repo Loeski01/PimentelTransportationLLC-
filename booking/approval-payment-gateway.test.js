@@ -21,6 +21,7 @@ function h(){
   paymentIntents:{
    create:async(p,o)=>{calls.push(['createIntent',p,o]);return pi},
    retrieve:async()=>{calls.push(['retrieveIntent']);return pi},
+   cancel:async()=>{calls.push(['cancelIntent']);pi.status='canceled';pi.amount_received=0;return pi},
    confirm:async(id,p,o)=>{
     calls.push(['confirmIntent',id,p,o]);
     if(state.failConfirm){pi.status='requires_payment_method';throw Error('Synthetic decline')}
@@ -113,4 +114,25 @@ test('abandoning unused setup expires only the exact session and never creates a
  assert.deepEqual(await v.api.abandonSetupCheckout(v.bound),{state:'expired'});assert.equal(v.calls.filter(x=>x[0]==='expire').length,1);
  const completed=h();completed.session.status='complete';assert.equal((await completed.api.abandonSetupCheckout(completed.bound)).state,'card_registered');assert.equal(completed.calls.some(x=>x[0]==='expire'),false);
  assert.equal(v.calls.some(x=>x[0].includes('Intent')),false);
+});
+
+test('cancel an unpaid intent only after locked cancellation and never create a second intent',async()=>{
+ const v=h();const row={...v.approved,paymentIntentId:v.pi.id,state:'cancellation_pending',cancellationRequestedAt:new Date().toISOString()};
+ await assert.rejects(v.api.cancelUnpaidIntent({...row,cancellationRequestedAt:null}),/durably/);
+ v.pi.status='requires_payment_method';v.pi.payment_method=null;
+ assert.deepEqual(await v.api.cancelUnpaidIntent(row),{state:'cancelled',paymentIntentId:v.pi.id});
+ assert.deepEqual(await v.api.cancelUnpaidIntent(row),{state:'cancelled',paymentIntentId:v.pi.id});
+ assert.equal(v.calls.filter(x=>x[0]==='cancelIntent').length,1);assert.equal(v.calls.some(x=>x[0]==='createIntent'),false);
+});
+test('recovery exposes only the same approved intent after durable claim and validates replacement card',async()=>{
+ const v=h();const row={...v.approved,paymentIntentId:v.pi.id,state:'customer_action_required',recoveryAuthorizedAt:new Date().toISOString()};
+ v.pi.status='requires_action';v.pi.client_secret=v.pi.id+'_secret_fixture';
+ await assert.rejects(v.api.recoverExistingIntent({...row,recoveryAuthorizedAt:null}),/not authorized/);
+ assert.deepEqual(await v.api.recoverExistingIntent(row),{state:'requires_action',clientSecret:v.pi.client_secret});
+ v.pi.status='requires_payment_method';v.pi.payment_method=null;assert.equal((await v.api.recoverExistingIntent(row)).state,'requires_payment_method');
+ v.pi.status='succeeded';v.pi.amount_received=8000;v.pi.payment_method='pm_new123';v.pm.id='pm_new123';
+ await assert.rejects(v.api.verifyPayment({...row,recoveryAuthorizedAt:null}),/mismatch/);
+ assert.equal((await v.api.verifyPayment(row)).state,'paid');
+ v.pm.type='us_bank_account';await assert.rejects(v.api.verifyPayment(row),/Invalid recovered card/);
+ assert.equal(v.calls.some(x=>x[0]==='createIntent'),false);
 });

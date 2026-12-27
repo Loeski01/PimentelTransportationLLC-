@@ -104,26 +104,32 @@ function createApprovalFulfillment({db,expectedLivemode,paymentStore}){
     await client.query("INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,'admin',$2,'created_after_verified_payment')",[id,a.approved_by]);
     tripIds.push(String(id));
    }
+   await client.query("UPDATE pt_booking_payment_outbox SET delivery_state='suppressed' WHERE reference=$1 AND notice_type IN ('request_registered','payment_action_required') AND delivery_state='pending'",[reference]);
    await enqueueNotice(client,reference,'payment_confirmed');
    return {reference,state:'paid',fulfilled:true,tripIds};
   });
  }
- async function requestCancellation(reference,token){
-  return paymentStore.claimCustomerCancellation(reference,token,lockedTrips,async(client,ref,trip,plan)=>{
+ async function applyLockedCancellation(client,ref,trip,plan,{actor,adminId}){
+
    for(const row of trip.trips){
     const result=await client.query("UPDATE dispatch_trips SET status='cancelled',updated_at=NOW() WHERE id=$1 AND status=$2 RETURNING id",[row.id,row.status]);
     if(!result.rows.length)throw Error('Trip changed during cancellation');
-    await client.query("INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,'customer',$2,'cancelled_from_booking_link')",[row.id,ref]);
+    await client.query("INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,$2,$3,$4)",[row.id,actor==='company'?'admin':'customer',actor==='company'?adminId:ref,actor==='company'?'cancelled_by_company_payment_flow':'cancelled_from_booking_link']);
    }
    // The cancellation wins before any email can be claimed for a confirmation.
-   await client.query("UPDATE pt_booking_payment_outbox SET delivery_state='suppressed' WHERE reference=$1 AND notice_type='payment_confirmed' AND delivery_state IN ('pending','failed')",[ref]);
+   await client.query("UPDATE pt_booking_payment_outbox SET delivery_state='suppressed' WHERE reference=$1 AND notice_type IN ('payment_confirmed','request_registered','payment_action_required') AND delivery_state IN ('pending','failed')",[ref]);
    // No-charge cancellation is final only when no PaymentIntent can still settle.
    if(plan.action==='cancel_without_payment'){
     await client.query(`UPDATE pt_booking_payment_authorizations SET state='cancelled',updated_at=NOW()
      WHERE reference=$1 AND stripe_livemode=$2 AND amount_received_cents=0 AND stripe_payment_intent_id IS NULL`,[ref,expectedLivemode]);
    }
    await enqueueNotice(client,ref,'cancellation_confirmed');
-  });
+ }
+ async function requestCancellation(reference,token){
+  return paymentStore.claimCustomerCancellation(reference,token,lockedTrips,applyLockedCancellation);
+ }
+ async function requestCompanyCancellation(reference,adminId){
+  return paymentStore.claimCompanyCancellation(reference,adminId,lockedTrips,applyLockedCancellation);
  }
  async function previewCancellation(reference){
   return transaction(async client=>{
@@ -135,6 +141,6 @@ function createApprovalFulfillment({db,expectedLivemode,paymentStore}){
     amountReceivedCents:r.amount_received_cents,confirmed:trip.confirmed,tripState:trip.tripState,anyLegStarted:trip.anyLegStarted,anyLegCompleted:trip.anyLegCompleted};
   });
  }
- return {fulfillPaid,requestCancellation,previewCancellation,registerCardNotice};
+ return {fulfillPaid,requestCancellation,requestCompanyCancellation,previewCancellation,registerCardNotice};
 }
 module.exports={createApprovalFulfillment,legsFor,enqueueNotice};

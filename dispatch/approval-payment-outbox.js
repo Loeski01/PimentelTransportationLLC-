@@ -43,6 +43,21 @@ function createApprovalOutbox({db,expectedLivemode}){
     [reference,notice,recipient,outcome,expectedLivemode]);
   return !!r.rows.length;
  }
- return {claim,complete};
+ async function claimReconcileBatch(){
+  const q=await db.query(`WITH selected AS (
+    SELECT a.reference FROM pt_booking_payment_authorizations a
+    WHERE a.stripe_livemode=$1 AND (a.last_reconcile_at IS NULL OR a.last_reconcile_at<NOW()-INTERVAL '3 minutes')
+    AND ((a.state='pending_card_setup' AND a.stripe_checkout_session_id IS NOT NULL)
+      OR (a.state='card_registered' AND a.cancellation_grant_hash IS NULL)
+      OR a.state IN ('approved_pending_payment','pending_verification','customer_action_required','cancellation_pending','refund_pending')
+      OR (a.state='paid' AND NOT EXISTS(SELECT 1 FROM pt_booking_payment_fulfillments f WHERE f.reference=a.reference))
+      OR EXISTS(SELECT 1 FROM pt_booking_payment_outbox o WHERE o.reference=a.reference AND o.delivery_state='pending'))
+    ORDER BY a.last_reconcile_at NULLS FIRST,a.updated_at LIMIT 12 FOR UPDATE SKIP LOCKED
+   ), updated AS (UPDATE pt_booking_payment_authorizations a SET last_reconcile_at=NOW()
+    FROM selected WHERE a.reference=selected.reference RETURNING a.reference)
+   SELECT reference FROM updated`,[expectedLivemode]);
+  return q.rows.map(r=>r.reference);
+ }
+ return {claim,complete,claimReconcileBatch};
 }
 module.exports={createApprovalOutbox};
