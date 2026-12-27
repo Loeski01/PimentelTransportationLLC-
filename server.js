@@ -26,6 +26,11 @@ const stripeQa=stripeQaHost?require('./booking/qa-bridge').qaBridge():null;
 if(stripeQaHost&&!stripeQa)throw Error('Missing dedicated QA fixture configuration');
 const geoapify= stripeQa ? require('./booking/geoapify-routing-qa').geoapifyQa() : null;
 const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRetries: 0 }) : null;
+// One bounded diagnostic run, only on the dedicated Stripe sandbox host.
+if(stripeQaHost&&stripeSandbox&&stripeKey?.startsWith('sk_test_')&&Date.now()<Date.parse('2026-12-27T16:00:00Z')){
+ require('./booking/approval-payment-qa-check').runApprovalPaymentCheck(stripe).catch(error=>console.error('APPROVAL_PAYMENT_QA failed',error.name));
+}
+
 // The preflight host never accepts other routes that could create or send a commercial booking.
 if(stripeSandbox){
  const testApi=new Set(['/api/quote','/api/round-trip-quote','/api/stripe-booking-checkout',
