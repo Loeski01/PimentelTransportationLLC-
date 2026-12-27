@@ -100,7 +100,7 @@ const approvalComponents=approvalPaymentEnabled?(()=>{
  const handler=require('./booking/approval-payment-notices').createApprovalNoticeHandler({remote,coordinator,expectedLivemode,cancellationSecret,
   notificationEmail:stripeSandbox?'owner@example.invalid':(process.env.BOOKING_NOTIFY_EMAIL||'Cesarloeski17@gmail.com'),
   sendEmail:stripeSandbox?async()=>{}:sendBookingEmail});
- const publishableKey=process.env.APPROVAL_PAYMENT_PUBLISHABLE_KEY||process.env.STRIPE_PUBLISHABLE_KEY||null;
+ const publishableKey=process.env.APPROVAL_PAYMENT_PUBLISHABLE_KEY||process.env.STRIPE_PUBLISHABLE_KEY||'pk_test_51UQnAg7xPfhohR7uHMhMBTO21ORewF26JHbPTqDqCuw0u9dHshLsamn8UXj3BIuVeAr1RU6nufmfBhZwWNucck2y00TQTyW12C'; // Public QA key visible on the hosted test Checkout
  return {store,remote,manualRemote,gateway,coordinator,handler,serviceSecret,referenceSecret,webhookSecret,cancellationSecret,publishableKey,expectedLivemode};
 })():null;
 if(approvalComponents){
@@ -150,10 +150,18 @@ if(approvalComponents){
 app.get('/qa-approval-fixture',(_req,res)=>res.json({synthetic:true,email:process.env.STRIPE_QA_EMAIL,name:'Pimentel Stripe QA Fixture',phone:'6175550100',from:'100 QA Origin, Boston, MA',to:'200 QA Destination, Boston, MA'}));
 app.post('/qa-approval-pilot',async(req,res)=>{
  const c=approvalComponents,{reference,sessionId,action}=req.body||{};
- if(!/^PT-A-[A-F0-9]{24}$/.test(reference||'')||!/^cs_test_[A-Za-z0-9]+$/.test(sessionId||'')||!['approve','cancel-company','status'].includes(action))return res.sendStatus(400);
+ if(!/^PT-A-[A-F0-9]{24}$/.test(reference||'')||!/^cs_test_[A-Za-z0-9]+$/.test(sessionId||'')||!['approve','cancel-company','status','cancel-link','recover-link'].includes(action))return res.sendStatus(400);
  try{
   const row=await c.store.load(reference);
   if(!row||row.expectedLivemode!==false||row.sessionId!==sessionId)return res.sendStatus(404);
+  if(action==='cancel-link'){
+   if(!['card_registered','paid','customer_action_required'].includes(row.state))return res.sendStatus(409);
+   return res.json({reference,token:require('./booking/approval-cancellation').deriveCancellationGrant(reference,c.cancellationSecret).token});
+  }
+  if(action==='recover-link'){
+   if(row.state!=='customer_action_required')return res.sendStatus(409);
+   return res.json({reference,url:require('./booking/approval-payment-recovery').recoveryLink({reference,secret:c.cancellationSecret,expectedLivemode:false})});
+  }
   if(action!=='status'){
    const r=await fetch('https://pimentel-dispatch-qa-isolated.onrender.com/qa/approval-admin',{method:'POST',redirect:'error',signal:AbortSignal.timeout(45000),
     headers:{Authorization:'Bearer '+process.env.STRIPE_QA_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({reference,action})});
