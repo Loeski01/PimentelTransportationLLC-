@@ -24,6 +24,7 @@ const db=new Pool({connectionString:process.env.DISPATCH_DATABASE_URL,connection
 // Idle PostgreSQL clients can disconnect during maintenance; the pool replaces them.
 db.on('error',err=>console.error('Dispatch idle database connection lost:',err.code||err.name));
 const app=express();
+let approvalDispatch=null;
 const roundTripProduction=process.env.ROUND_TRIP_PRODUCTION_ENABLED==='true';
 if(roundTripProduction && process.env.BOOKING_INTAKE_PRODUCTION_ENABLED!=='true')throw Error('Production booking intake required');
 app.set('trust proxy',1);
@@ -52,7 +53,7 @@ app.get('/apple-touch-icon.png',(_req,res)=>res.sendFile(require('node:path').jo
 app.get('/app-icon.svg',(req,res)=>{res.type('image/svg+xml');res.set('Cache-Control','public, max-age=86400');res.sendFile(require('node:path').join(__dirname,'app-icon.svg'))});
 app.get('/welcome-logo.png',(req,res)=>{res.sendFile(require('node:path').join(__dirname,'..','assets','pimentel-approved-logo.png'))});
 app.get('/health',(req,res)=>{res.set('Cache-Control','no-store').status(200).json({service:'pimentel-dispatch',status:'ok'})});
-app.get('/ready',async(req,res)=>{try{if(process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'||process.env.BOOKING_INTAKE_STAGING_ENABLED==='true'){await db.query('SELECT reference,status,dispatch_trip_id,acceptance_notice_status FROM booking_requests LIMIT 0');await db.query('SELECT booking_reference FROM dispatch_trips LIMIT 0')}await db.query('SELECT on_my_way_at,arrived_at,passenger_phone FROM dispatch_trips LIMIT 0');await db.query('SELECT 1 FROM dispatch_drivers LIMIT 0');await db.query('SELECT 1 FROM dispatch_trip_audit LIMIT 0');await db.query('SELECT trip_id,driver_id,event_type,created_at,read_at FROM dispatch_admin_notifications LIMIT 0');res.set('Cache-Control','no-store').status(200).json({service:'pimentel-dispatch',ready:true})}catch(e){res.set('Cache-Control','no-store').status(503).json({service:'pimentel-dispatch',ready:false})}});
+app.get('/ready',async(req,res)=>{try{if(approvalDispatch)await approvalDispatch.check();if(process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'||process.env.BOOKING_INTAKE_STAGING_ENABLED==='true'){await db.query('SELECT reference,status,dispatch_trip_id,acceptance_notice_status FROM booking_requests LIMIT 0');await db.query('SELECT booking_reference FROM dispatch_trips LIMIT 0')}await db.query('SELECT on_my_way_at,arrived_at,passenger_phone FROM dispatch_trips LIMIT 0');await db.query('SELECT 1 FROM dispatch_drivers LIMIT 0');await db.query('SELECT 1 FROM dispatch_trip_audit LIMIT 0');await db.query('SELECT trip_id,driver_id,event_type,created_at,read_at FROM dispatch_admin_notifications LIMIT 0');res.set('Cache-Control','no-store').status(200).json({service:'pimentel-dispatch',ready:true})}catch(e){res.set('Cache-Control','no-store').status(503).json({service:'pimentel-dispatch',ready:false})}});
 app.use(session({store:new PgStore({pool:db,createTableIfMissing:true}),secret:process.env.DISPATCH_SESSION_SECRET,resave:false,saveUninitialized:false,name:'dispatch_sid',cookie:{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',maxAge:28800000}}));
 function checkAdminPassword(password){
  if(typeof password!=='string'||password.length>1024) return false;
@@ -65,6 +66,8 @@ const loginLimiter=rateLimit({windowMs:900000,limit:5,standardHeaders:'draft-7',
 app.use('/auth/login',loginLimiter);
 app.use('/auth',createLoginRouter({db,checkAdminPassword,rotateSession}));
 const role=expected=>async(req,res,next)=>{try{if(!req.session?.userId||req.session.role!==expected)return res.sendStatus(403);if(expected==='driver'){const q=await db.query('SELECT id FROM dispatch_drivers WHERE id=$1 AND active=TRUE',[req.session.userId]);if(!q.rowCount)return res.sendStatus(403);req.driver={id:req.session.userId}}next()}catch(e){next(e)}};
+const {createApprovalDispatch,renderBookingAdmin}=require('./approval-payment-app');
+approvalDispatch=createApprovalDispatch({app,db,requireAdmin:role('admin')});
 const driverReminders=require('./driver-reminders');
 const driverReminderConfig=driverReminders.config(process.env);
 if(driverReminderConfig)driverReminders.mount(app,{db,requireAdmin:role('admin'),requireDriver:role('driver')});
@@ -72,7 +75,7 @@ if(process.env.BOOKING_INTAKE_STAGING_ENABLED==='true'){
  if(process.env.BOOKING_SCHEMA_STAGING_ENABLED!=='true')throw Error('Booking schema must be enabled');
  const {router}=require('./booking-staging-router');
  app.use('/booking-staging',router({db,secret:process.env.BOOKING_SERVICE_SECRET,requireAdmin:role('admin'),sendAcceptance,publicOrigin:process.env.RENDER_EXTERNAL_URL,stagingEditSecret:process.env.ROUND_TRIP_STAGING_EDIT_SECRET,stagingEditNotificationEmail:process.env.ROUND_TRIP_STAGING_EDIT_NOTIFY_EMAIL}));
- app.get('/booking-admin',(req,res,next)=>{if(!req.session?.userId||req.session.role!=='admin')return res.redirect('/panel?open=bookings');next()},role('admin'),(req,res)=>{res.set('Cache-Control','no-store');const base=process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'?'/booking':'/booking-staging';res.type('html').send(require('node:fs').readFileSync(require('node:path').join(__dirname,'booking-admin.html'),'utf8').replace('__BOOKING_API_BASE__',JSON.stringify(base)))});
+ app.get('/booking-admin',(req,res,next)=>{if(!req.session?.userId||req.session.role!=='admin')return res.redirect('/panel?open=bookings');next()},role('admin'),(req,res)=>{res.set('Cache-Control','no-store');const base=process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'?'/booking':'/booking-staging';res.type('html').send(renderBookingAdmin(require('node:fs').readFileSync(require('node:path').join(__dirname,'booking-admin.html'),'utf8'),base,approvalDispatch))});
 }
 // Dedicated production intake; never permit staging intake and production intake together.
 if(process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'){
@@ -82,7 +85,7 @@ if(process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'){
  if(process.env.BOOKING_SCHEMA_PRODUCTION_ENABLED!=='true')throw Error('Production booking schema must be enabled');
  const {router}=require('./booking-staging-router');
  app.use('/booking',router({db,secret:process.env.BOOKING_SERVICE_SECRET,requireAdmin:role('admin'),sendAcceptance,publicOrigin:process.env.RENDER_EXTERNAL_URL,production:true,roundTripProduction,stagingEditSecret:process.env.ROUND_TRIP_EDIT_SECRET,stagingEditNotificationEmail:process.env.BOOKING_NOTIFY_EMAIL,productionDatabaseName:process.env.DISPATCH_PRODUCTION_DATABASE_NAME}));
- app.get('/booking-admin',(req,res,next)=>{if(!req.session?.userId||req.session.role!=='admin')return res.redirect('/panel?open=bookings');next()},role('admin'),(req,res)=>{res.set('Cache-Control','no-store');const base=process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'?'/booking':'/booking-staging';res.type('html').send(require('node:fs').readFileSync(require('node:path').join(__dirname,'booking-admin.html'),'utf8').replace('__BOOKING_API_BASE__',JSON.stringify(base)))});
+ app.get('/booking-admin',(req,res,next)=>{if(!req.session?.userId||req.session.role!=='admin')return res.redirect('/panel?open=bookings');next()},role('admin'),(req,res)=>{res.set('Cache-Control','no-store');const base=process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'?'/booking':'/booking-staging';res.type('html').send(renderBookingAdmin(require('node:fs').readFileSync(require('node:path').join(__dirname,'booking-admin.html'),'utf8'),base,approvalDispatch))});
 }
 // Match the VIP entry point before the legacy single-file allowlist catches /vip/.
 app.use(require('./passenger/vip/router').createVipRouter({db,requireAdmin:role('admin')}));
@@ -209,6 +212,7 @@ async function startDispatch(){
    await client.query('ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS acceptance_notice_sent_at TIMESTAMPTZ');
    await client.query('ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS acceptance_message_id TEXT');
   }
+  if(approvalDispatch)await approvalDispatch.migrate(client);
   await client.query('COMMIT');
   console.info('Dispatch startup: schema initialization complete');
  }catch(err){try{await client.query('ROLLBACK')}catch(rollbackError){console.error('Dispatch rollback unavailable:',rollbackError.code||rollbackError.name)}throw err}
