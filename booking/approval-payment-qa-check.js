@@ -46,7 +46,8 @@ async function runApprovalPaymentCheck(stripe,env=process.env){
   console.info('APPROVAL_PAYMENT_QA approved_payment=succeeded amount_cents='+AMOUNT+' count=1');
   // Always close the synthetic payment with a sandbox refund. No real money.
   let refunds=await stripe.refunds.list({payment_intent:charge.id,limit:10});
-  const refund=refunds.data.find(x=>x.metadata?.qa_run===RUN)||testMode(await stripe.refunds.create({payment_intent:charge.id,amount:AMOUNT,metadata},opts('refund')));
+  const refund=refunds.data.find(x=>x.metadata?.qa_run===RUN)||await stripe.refunds.create({payment_intent:charge.id,amount:AMOUNT,metadata},opts('refund'));
+  assert.equal(refund.payment_intent,charge.id);
   assert.equal(refund.amount,AMOUNT);assert.equal(refund.status,'succeeded');
   console.info('APPROVAL_PAYMENT_QA sandbox_refund=succeeded');
   // Independent second scenario: registered card rejected before approval.
@@ -59,6 +60,24 @@ async function runApprovalPaymentCheck(stripe,env=process.env){
   const noCharge=await stripe.paymentIntents.list({customer:cancelledCustomer.id,limit:10});
   assert.equal(noCharge.data.length,0);
   console.info('APPROVAL_PAYMENT_QA cancelled_before_approval=no_payment');
+  // A successful payment-method setup is not proof that a later charge succeeds.
+  const failedCustomer=testMode(await stripe.customers.create({description:'Synthetic later-decline QA',metadata:{...metadata,case:'declined'}},opts('failed-customer')));
+  const failedSetup=testMode(await stripe.setupIntents.create({
+   customer:failedCustomer.id,usage:'off_session',payment_method:'pm_card_chargeCustomerFail',confirm:true,
+   automatic_payment_methods:{enabled:true,allow_redirects:'never'},metadata:{...metadata,case:'declined'}
+  },opts('failed-setup')));
+  assert.equal(failedSetup.status,'succeeded');
+  const badIntent=testMode(await stripe.paymentIntents.create({
+   customer:failedCustomer.id,payment_method:failedSetup.payment_method,amount:AMOUNT,currency:'usd',metadata:{...metadata,case:'declined'}
+  },opts('failed-intent')));
+  try{
+   await stripe.paymentIntents.confirm(badIntent.id,{off_session:true},opts('failed-confirm'));
+   throw Error('Expected decline was not returned');
+  }catch(e){assert.equal(e.type,'StripeCardError');}
+  const badResult=testMode(await stripe.paymentIntents.retrieve(badIntent.id));
+  assert.notEqual(badResult.status,'succeeded');
+  assert.equal(badResult.amount_received,0);
+  console.info('APPROVAL_PAYMENT_QA later_charge_declined no_funds_received=true');
   return true;
  }catch(error){
   // If an unexpected error happened after the test charge, try to refund it.
