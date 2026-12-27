@@ -70,7 +70,8 @@ function registerApprovalStoreService({app,expectedLivemode,secret,store,registe
   try{validateInput(reference,operation,data);}catch{return res.sendStatus(400);}
   try{
    let out;
-   if(operation==='registerRequest')out=await registerCanonicalRequest({reference,...data});
+   if(operation==='load')out=await store.load(reference);
+   else if(operation==='registerRequest')out=await registerCanonicalRequest({reference,...data});
    else if(operation==='approve')out=await store.approve(reference,data.adminId);
    else if(operation==='expireSetup')out=await store.expireSetup(reference,data.sessionId);
    else if(operation==='storeIntent'||operation==='claimConfirmation'||operation==='claimRecovery'||operation==='recordVerifiedCancellation')out=await store[operation](reference,data.paymentIntentId);
