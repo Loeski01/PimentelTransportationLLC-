@@ -7,7 +7,7 @@ const {createServer}=require('node:net');
 const {createRequire}=require('node:module');
 const {pathToFileURL}=require('node:url');
 const qaRequire=createRequire(path.join(__dirname,'../dispatch/package.json'));
-const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
+const {randomBytes,createHash,createHmac,timingSafeEqual}=require('node:crypto');
 const {setTimeout:sleep}=require('node:timers/promises');
 const express=qaRequire('express');
 const {Pool}=qaRequire('pg');
@@ -19,7 +19,7 @@ function guard({token,email}){
  if(!/^[a-f0-9]{64}$/.test(token||'')||!/^qa-[a-f0-9]{24}@example\.test$/.test(email||''))
    throw Error('Dedicated QA credentials required');
 }
-function api({token,email,db,receive,ready,checkInbox}){
+function api({token,email,db,receive,ready,checkInbox,approvalProxy,checkApprovalInbox,runApprovalAdmin}){
  guard({token,email});
  const app=express(); app.disable('x-powered-by');
  app.use((_req,res,next)=>{res.set('Cache-Control','no-store');next()});
@@ -31,6 +31,31 @@ function api({token,email,db,receive,ready,checkInbox}){
   next();
  };
  app.use('/qa',auth,express.json({limit:'12kb'}));
+ if(approvalProxy){
+  // The outer isolated receiver exposes only the three authenticated bridge
+  // paths; all actual work runs in the embedded child dispatch app.
+  app.post(/^\/approval-(payment|fulfillment|manual)-internal\/[a-zA-Z-]+$/,express.json({limit:'48kb'}),async(req,res)=>{
+   try{const outcome=await approvalProxy(req.path,req.get('X-Booking-Service-Key'),req.body);return res.status(outcome.status).type('json').send(outcome.body);}catch{return res.sendStatus(503);}
+  });
+  app.post('/qa/approval-admin',async(req,res)=>{
+   const {reference,action}=req.body||{};
+   if(!/^PT-A-[A-F0-9]{24}$/.test(reference||'')||!['approve','cancel-company'].includes(action))return res.sendStatus(400);
+   try{const result=await runApprovalAdmin(reference,action);return res.status(result.status).type('json').send(result.body);}catch{return res.sendStatus(503);}
+  });
+  app.get('/qa/approval-status/:ref',async(req,res)=>{
+   const reference=req.params.ref;if(!/^PT-A-[A-F0-9]{24}$/.test(reference))return res.sendStatus(400);
+   try{
+    const row=(await db.query(`SELECT a.state,a.amount_cents,a.amount_received_cents,a.amount_refunded_cents,
+      (SELECT count(*)::int FROM pt_booking_payment_dispatch_legs l WHERE l.reference=a.reference) AS legs,
+      (SELECT count(*)::int FROM pt_booking_payment_dispatch_legs l JOIN dispatch_trips t ON t.id=l.trip_id WHERE l.reference=a.reference AND t.status='cancelled') AS cancelled_legs,
+      (SELECT count(*)::int FROM pt_booking_payment_outbox o WHERE o.reference=a.reference AND o.delivery_state='sent') AS sent_notices
+      FROM pt_booking_payment_authorizations a WHERE a.reference=$1 AND a.stripe_livemode=false`,[reference])).rows[0];
+    if(!row)return res.sendStatus(404);
+    return res.json({reference,...row,panelMatches:await checkApprovalInbox(reference)});
+   }catch{return res.sendStatus(503);}
+  });
+ }
+
  const select=async(ref)=> (await db.query(`SELECT (SELECT count(*)::int FROM booking_requests WHERE reference=$1) AS single,
      (SELECT count(*)::int FROM pt_customer_bookings WHERE reference=$1) AS round,
      (SELECT count(*)::int FROM qa_confirmation_capture WHERE reference=$1) AS notices,
@@ -112,6 +137,8 @@ async function start({testOptions}={}){
  do{dispatchPort=await freeLoopbackPort();}while(dispatchPort===dbPort);
  const Embedded=(await import(pathToFileURL(qaRequire.resolve('embedded-postgres')).href)).default;
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pimentel-qa-')), password=hex(), serviceKey=hex(), admin=hex();
+ const approvalEnabled=!testOptions&&process.env.RENDER_SERVICE_NAME===QA_HOST;
+ const approvalSecret=approvalEnabled?createHmac('sha256',options.token).update('pt-approval-qa-bridge-v1').digest('hex'):null;
  const postgres=new Embedded({databaseDir:path.join(dir,'pg'),user:'qa',password,port:dbPort,persistent:false,
    autoRehydrateSymlinks:true,postgresFlags:['-h','127.0.0.1','-k','','-c','shared_buffers=16MB','-c','max_connections=24'],
    onLog:()=>{},onError:()=>{}});
@@ -131,7 +158,8 @@ async function start({testOptions}={}){
   const home=path.join(__dirname,'../dispatch');
   child=spawn(process.execPath,['app.js'],{cwd:home,env:{PATH:process.env.PATH,
     NODE_ENV:'test',DISPATCH_BIND_HOST:'127.0.0.1',PORT:String(dispatchPort),BOOKING_INTAKE_STAGING_ENABLED:'true',BOOKING_SCHEMA_STAGING_ENABLED:'true',
-    BOOKING_SERVICE_SECRET:serviceKey,DISPATCH_DATABASE_URL:databaseUrl,DISPATCH_SESSION_SECRET:hex(),DISPATCH_ADMIN_PASSWORD:admin},
+    BOOKING_SERVICE_SECRET:serviceKey,DISPATCH_DATABASE_URL:databaseUrl,DISPATCH_SESSION_SECRET:hex(),DISPATCH_ADMIN_PASSWORD:admin,
+    ...(approvalEnabled?{APPROVAL_PAYMENT_ENABLED:'true',APPROVAL_PAYMENT_SERVICE_SECRET:approvalSecret,RENDER_EXTERNAL_URL:'https://pimentel-dispatch-qa-isolated.onrender.com'}:{})},
     stdio:['ignore','pipe','inherit']});
   const origin='http://127.0.0.1:'+dispatchPort;
   await new Promise((resolve,reject)=>{
@@ -171,8 +199,27 @@ async function start({testOptions}={}){
    if(!p.ok){cookie=null;throw Error('Isolated admin inbox unavailable');}
    let j=await p.json();return (round?j.bookings:j).filter(b=>b.reference===ref).length;
   };
+  const approvalProxy=approvalEnabled?async(route,key,body)=>{
+   const hash=x=>createHash('sha256').update(x).digest();
+   if(!timingSafeEqual(hash(key||''),hash(approvalSecret)))return {status:403,body:'{}'};
+   const r=await fetch(origin+route,{method:'POST',signal:AbortSignal.timeout(15000),
+    headers:{'Content-Type':'application/json','X-Booking-Service-Key':approvalSecret},body:JSON.stringify(body)});
+   return {status:r.status,body:await r.text()};
+  }:null;
+  const checkApprovalInbox=async ref=>{
+   if(!cookie)await checkInbox(ref,false);
+   const r=await fetch(origin+'/approval-payment-admin/inbox',{headers:{cookie},signal:AbortSignal.timeout(3000)});
+   if(!r.ok)throw Error('Isolated approval admin inbox not ready');
+   return (await r.json()).bookings.filter(b=>b.reference===ref).length;
+  };
+  const runApprovalAdmin=async(ref,action)=>{
+   await checkApprovalInbox(ref);
+   const r=await fetch(origin+'/approval-payment-admin/'+ref+'/'+action,{method:'POST',headers:{cookie,Origin:origin,'Content-Type':'application/json'},
+     body:JSON.stringify(action==='approve'?{confirmCharge:true}:{confirmCompanyCancellation:true}),signal:AbortSignal.timeout(40000)});
+   return {status:r.status,body:await r.text()};
+  };
   listener=await new Promise(resolve=>{
-    const srv=api({...options,db,receive,ready,checkInbox}).listen(testOptions?0:(Number(process.env.PORT)||10000),testOptions?'127.0.0.1':'0.0.0.0',()=>resolve(srv));
+    const srv=api({...options,db,receive,ready,checkInbox,approvalProxy,checkApprovalInbox,runApprovalAdmin}).listen(testOptions?0:(Number(process.env.PORT)||10000),testOptions?'127.0.0.1':'0.0.0.0',()=>resolve(srv));
   });
   console.log('Isolated dispatch QA ready; no external notifications');
   return {listener,close,admin,origin};
