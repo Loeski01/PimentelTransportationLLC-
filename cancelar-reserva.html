@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://pimenteltransportationllc.onrender.com https://pimentel-stripe-sandbox-preflight.onrender.com; base-uri 'none'; form-action 'none'">
+<title>Cancel reservation | Pimentel Transportation LLC</title>
+<style>body{background:#111;color:#f8f4e8;font:16px system-ui;margin:auto;max-width:550px;padding:24px}h1{color:#d8b45c}section{border:1px solid #8c753b;border-radius:12px;padding:18px}button{background:#d8b45c;border:0;border-radius:8px;color:#111;padding:12px 16px;font-size:1rem;font-weight:700;margin:8px 4px 8px 0}button:disabled{opacity:.5}#confirm{display:block;background:#a92424;color:white}p{line-height:1.5;overflow-wrap:anywhere}a{color:#efd38a} [hidden]{display:none!important}</style></head>
+<body><h1>Pimentel Transportation LLC</h1><button id="language" type="button">Español</button>
+<section aria-labelledby="title"><h2 id="title">Cancel your reservation</h2><p id="reference"></p><p id="status" role="status" aria-live="polite">Checking your secure cancellation link…</p>
+<p id="preview"></p><button id="confirm" type="button" hidden>Confirm cancellation</button>
+<p><a href="tel:+16175188281">617-518-8281</a></p></section>
+<script>
+(function(){
+ 'use strict';
+ const el=id=>document.getElementById(id);
+ const api=location.hostname==='pimentel-stripe-sandbox-preflight.onrender.com'?'https://pimentel-stripe-sandbox-preflight.onrender.com':'https://pimenteltransportationllc.onrender.com';
+ const params=new URLSearchParams(location.hash.slice(1));
+ const reference=params.get('reference'),token=params.get('token');
+ // Keep the secret in this invocation only; never query string, logs or storage.
+ history.replaceState(null,'',location.pathname);
+ let es=false,preview=null,statusKey='checking',busy=false,completed=false;
+ const valid=/^PT-[A-Z0-9-]{8,64}$/.test(reference||'')&&/^[A-Za-z0-9_-]{43}$/.test(token||'');
+ const copy={
+  checking:['Checking your secure cancellation link…','Verificando tu enlace seguro de cancelación…'],
+  invalid:['This cancellation link is invalid or expired. Please contact us.','Este enlace no es válido o ha vencido. Comunícate con nosotros.'],
+  unavailable:['Cancellation could not be verified. Please contact us before submitting again.','No se pudo verificar la cancelación. Comunícate con nosotros antes de repetirla.'],
+  ready:['Review the estimate and confirm only if you wish to cancel.','Revisa el estimado y confirma solamente si deseas cancelar.'],
+  review:['This reservation needs individual review. Please contact our office.','Esta reserva necesita revisión individual. Comunícate con nuestra oficina.'],
+  received:['Your cancellation request has been received. We will confirm the outcome by email.','Recibimos tu solicitud de cancelación. Te confirmaremos el resultado por correo.']
+ };
+ const tr=(en,sp)=>es?sp:en;
+ function render(){
+  document.documentElement.lang=es?'es':'en';el('language').textContent=es?'English':'Español';
+  el('title').textContent=tr('Cancel your reservation','Cancelar tu reserva');
+  el('reference').textContent=valid?tr('Reference: ','Referencia: ')+reference:'';
+  el('status').textContent=copy[statusKey][es?1:0];
+  let amount='';
+  if(preview&&Number.isSafeInteger(preview.refundCents)&&preview.refundCents>=0)
+   amount=tr('Estimated refund: ','Reembolso estimado: ')+new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(preview.refundCents/100);
+  else if(preview?.action==='cancel_and_reconcile')amount=tr('Payment is being verified; your refund will be confirmed later.','Estamos verificando el pago; confirmaremos tu reembolso después.');
+  el('preview').textContent=completed?'':amount;
+  const eligible=preview&&['cancel_and_refund','cancel_without_payment','cancel_and_reconcile'].includes(preview.action);
+  el('confirm').textContent=tr('Confirm cancellation','Confirmar cancelación');el('confirm').hidden=!eligible||completed||statusKey!=='ready';el('confirm').disabled=busy||completed;
+ }
+ async function post(path,body){
+  const r=await fetch(api+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
+  if(!r.ok){const e=Error('Request unavailable');e.status=r.status;throw e;}return r.json();
+ }
+ async function load(){
+  if(!valid){statusKey='invalid';render();return;}
+  try{const result=await post('/api/approval-payment/cancel-preview',{reference,token});
+   if(result.reference!==reference)throw Error('Wrong reservation');
+   preview=result;statusKey=['cancel_and_refund','cancel_without_payment','cancel_and_reconcile'].includes(result.action)?'ready':'review';
+  }catch(error){statusKey=error.status===404?'invalid':'unavailable';}
+  render();
+ }
+ el('language').onclick=()=>{es=!es;render();};
+ el('confirm').onclick=async()=>{
+  if(busy||completed||statusKey!=='ready')return;
+  busy=true;render();
+  try{const result=await post('/api/approval-payment/cancel',{reference,token,confirmCancellation:true});
+   if(result.reference!==reference)throw Error('Wrong reservation');
+   completed=true;statusKey='received';
+  }catch{statusKey='unavailable';completed=true;} // uncertain: never resubmit blindly
+  finally{busy=false;render();}
+ };
+ render();load();
+})();
+</script></body></html>

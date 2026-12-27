@@ -1,0 +1,72 @@
+'use strict';
+// Coordinates the Stripe gateway with durable CAS-style claims. These methods
+// are only invoked by authenticated internal adapters or verified webhooks.
+// They do not themselves create reservations, assign drivers or send messages.
+function createApprovalPaymentCoordinator({store,gateway}){
+ if(!store||!gateway)throw Error('Durable store and gateway required');
+ const get=async ref=>{const r=await store.load(ref);if(!r)throw Error('Payment reservation not found');return r;};
+ async function beginCardSetup(reference){
+  const r=await get(reference);
+  if(r.state!=='pending_card_setup'||r.cancellationRequestedAt)throw Error('Cannot register card now');
+  const setup=await gateway.createSetupCheckout(r);
+  const bound=await store.bindSetup(reference,setup);
+  if(!bound)throw Error('Card registration was cancelled or changed');
+  return {reference,url:setup.url};
+ }
+ async function reconcileCardSetup(reference){
+  const r=await get(reference);
+  if(r.state!=='pending_card_setup')return r;
+  const evidence=await gateway.verifySetupCheckout(r);
+  if(evidence.state!=='card_registered')return r;
+  return await store.registerCard(reference,{...evidence,sessionId:r.sessionId})||await get(reference);
+ }
+ async function applyVerifiedOutcome(reference,outcome){
+  if(outcome.state==='paid'){
+   await store.recordVerifiedPayment(reference,{paymentIntentId:outcome.paymentIntentId,amountReceivedCents:outcome.amountReceived});
+  }else if(['pending_verification','customer_action_required'].includes(outcome.state)){
+   await store.recordNonPaid(reference,outcome);
+  }
+  return get(reference);
+ }
+ async function reconcilePayment(reference){
+  const r=await get(reference);
+  if(!r.paymentIntentId)return r;
+  return applyVerifiedOutcome(reference,await gateway.verifyPayment(r));
+ }
+ async function approveAndCharge(reference,authenticatedAdminId){
+  if(typeof authenticatedAdminId!=='string'||!authenticatedAdminId)throw Error('Authenticated admin required');
+  let r=await store.approve(reference,authenticatedAdminId)||await get(reference);
+  if(r.cancellationRequestedAt||r.state!=='approved_pending_payment'){
+   return r.paymentIntentId&&['pending_verification','customer_action_required','cancellation_pending'].includes(r.state)
+    ?reconcilePayment(reference):r;
+  }
+  if(!r.paymentIntentId){
+   const claim=await store.claimIntentCreation(reference);
+   if(!claim)return get(reference); // another worker, or an uncertain result
+   // A crash or exception after claiming leaves a durable claim. Never clear it
+   // automatically; the payment service must reconcile before retrying.
+   const draft=await gateway.createApprovedIntent(claim);
+   r=await store.storeIntent(reference,draft.paymentIntentId)||await get(reference);
+  }
+  if(!r.paymentIntentId||r.cancellationRequestedAt)return r;
+  const confirmation=await store.claimConfirmation(reference,r.paymentIntentId);
+  if(!confirmation)return get(reference); // race with cancellation or second approval
+  return applyVerifiedOutcome(reference,await gateway.confirmApprovedIntent(confirmation));
+ }
+ async function processRefund(reference){
+  let r=await get(reference);
+  if(r.state==='cancellation_pending'&&r.refundDueCents>0){
+   const claim=await store.claimRefund(reference);
+   if(!claim)return get(reference);
+   // A failure after claiming requires reconciliation, never another refund.
+   const result=await gateway.requestOrVerifyRefund(claim);
+   if(result.state!=='refund_needs_review')await store.recordVerifiedRefund(reference,result);
+  }else if(r.state==='refund_pending'&&r.refundId){
+   const result=await gateway.requestOrVerifyRefund(r); // read same refund
+   if(result.state!=='refund_needs_review')await store.recordVerifiedRefund(reference,result);
+  }
+  return get(reference);
+ }
+ return {beginCardSetup,reconcileCardSetup,approveAndCharge,reconcilePayment,processRefund};
+}
+module.exports={createApprovalPaymentCoordinator};

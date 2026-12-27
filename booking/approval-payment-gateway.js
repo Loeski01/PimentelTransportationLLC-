@@ -63,13 +63,15 @@ function createApprovalPaymentGateway({stripe,expectedLivemode,successUrl,cancel
   if(pm.type!=='card'||objId(pm.customer)!==record.customerId||pm.id!==objId(si.payment_method))fail('Unsupported or unbound payment method');
   return {state:'card_registered',customerId:record.customerId,setupIntentId:si.id,paymentMethodId:pm.id};
  }
- function approvedTerms(record){
+ function approvedTerms(record,{creating=false,confirming=false}={}){
   const t=terms(record);
   // These fields are assigned by the authenticated admin's durable DB
   // transaction, never by public checkout form data.
-  if(record.state!=='approved_pending_payment'||record.consentAccepted!==true||
+  if(!['approved_pending_payment','pending_verification','customer_action_required','paid','cancellation_pending','refund_pending','refunded','partially_refunded'].includes(record.state)||record.consentAccepted!==true||
    !record.approvedAt||!Number.isFinite(Date.parse(record.approvedAt))||
    !stripeId(record.customerId,'cus')||!stripeId(record.paymentMethodId,'pm')||!stripeId(record.setupIntentId,'seti'))fail('No valid approved booking');
+  if(creating&&(record.state!=='approved_pending_payment'||record.cancellationRequestedAt))fail('No valid approved booking');
+  if(confirming&&(record.state!=='pending_verification'||!record.confirmationClaimedAt||record.cancellationRequestedAt))fail('Durable confirmation claim required');
   return t;
  }
  function checkIntent(pi,record){
@@ -82,7 +84,7 @@ function createApprovalPaymentGateway({stripe,expectedLivemode,successUrl,cancel
   return pi;
  }
  async function createApprovedIntent(record){
-  const t=approvedTerms(record);
+  const t=approvedTerms(record,{creating:true});
   // An existing stored intent is always reused. The DB caller must treat
   // unknown creation outcomes as reconciliation-needed; never create a
   // second intent after expiration of Stripe's idempotency key.
@@ -109,7 +111,7 @@ function createApprovalPaymentGateway({stripe,expectedLivemode,successUrl,cancel
   return {state:'pending_verification',paymentIntentId:pi.id};
  }
  async function confirmApprovedIntent(record){
-  const t=approvedTerms(record);
+  const t=approvedTerms(record,{confirming:true});
   if(!stripeId(record.paymentIntentId,'pi'))fail('Persist the payment intent before confirming');
   let pi=checkIntent(await stripe.paymentIntents.retrieve(record.paymentIntentId),record);
   if(pi.status==='requires_confirmation'){
@@ -130,6 +132,23 @@ function createApprovalPaymentGateway({stripe,expectedLivemode,successUrl,cancel
   if(!stripeId(record.paymentIntentId,'pi'))fail('Missing persisted payment intent');
   return classify(await stripe.paymentIntents.retrieve(record.paymentIntentId),record);
  }
- return {createSetupCheckout,verifySetupCheckout,createApprovedIntent,confirmApprovedIntent,verifyPayment};
+ async function requestOrVerifyRefund(record){
+  const t=approvedTerms(record);
+  if(record.state!=='refund_pending'||!record.cancellationRequestedAt||!record.refundClaimedAt||
+    !stripeId(record.paymentIntentId,'pi')||!Number.isSafeInteger(record.refundDueCents)||
+    record.refundDueCents<1||record.refundDueCents>t.amountCents)fail('Durable refund claim required');
+  const pi=checkIntent(await stripe.paymentIntents.retrieve(record.paymentIntentId),record);
+  if(pi.status!=='succeeded'||pi.amount_received!==t.amountCents)fail('Payment not verified');
+  // A Refund object does not expose livemode; bind it to the verified-mode
+  // PaymentIntent and the immutable amount, no use of unrelated charges.
+  const refund=record.refundId?
+    await stripe.refunds.retrieve(record.refundId):
+    await stripe.refunds.create({payment_intent:pi.id,amount:record.refundDueCents,metadata:metadataFor(t)},
+      {idempotencyKey:idempotency(t,'refund')});
+  if(objId(refund.payment_intent)!==pi.id||refund.amount!==record.refundDueCents||!stripeId(refund.id,'re'))fail('Refund integrity mismatch');
+  if(!['succeeded','pending'].includes(refund.status))return {state:'refund_needs_review',refundId:refund.id};
+  return {refundId:refund.id,amountRefundedCents:refund.amount,status:refund.status};
+ }
+ return {createSetupCheckout,verifySetupCheckout,createApprovedIntent,confirmApprovedIntent,verifyPayment,requestOrVerifyRefund};
 }
 module.exports={createApprovalPaymentGateway,CONSENT_VERSION,FLOW};

@@ -11,11 +11,13 @@ function h(){
  const pm={id:'pm_test123',livemode:false,customer:customer.id,type:'card'};
  const pi={id:'pi_test123',livemode:false,metadata:m,amount:8000,currency:'usd',customer:customer.id,payment_method:pm.id,status:'requires_confirmation',amount_received:0};
  const state={failConfirm:false,unknownConfirm:false};
+ const refund={id:'re_test123',payment_intent:pi.id,amount:4000,status:'succeeded'};
  const stripe={
   customers:{create:async(p,o)=>{calls.push(['customer',p,o]);return customer}},
   checkout:{sessions:{create:async(p,o)=>{calls.push(['checkout',p,o]);return session},retrieve:async()=>{calls.push(['session']);return session}}},
   setupIntents:{retrieve:async()=>{calls.push(['setup']);return setup}},
   paymentMethods:{retrieve:async()=>{calls.push(['method']);return pm}},
+  refunds:{create:async(p,o)=>{calls.push(['refund',p,o]);return refund},retrieve:async()=>refund},
   paymentIntents:{
    create:async(p,o)=>{calls.push(['createIntent',p,o]);return pi},
    retrieve:async()=>{calls.push(['retrieveIntent']);return pi},
@@ -30,7 +32,7 @@ function h(){
  const api=createApprovalPaymentGateway({stripe,expectedLivemode:false,successUrl:'https://example.com/complete',cancelUrl:'https://example.com/cancel'});
  const bound={...base,sessionId:session.id,customerId:customer.id};
  const approved={...base,state:'approved_pending_payment',approvedAt:'2026-12-27T13:00:00Z',customerId:customer.id,setupIntentId:setup.id,paymentMethodId:pm.id};
- return {api,calls,session,setup,pm,pi,bound,approved,state};
+ return {api,calls,session,setup,pm,pi,bound,approved,state,refund};
 }
 test('setup creates secure checkout without a payment, and requires explicit consent',async()=>{
  const v=h();
@@ -62,10 +64,10 @@ test('wrong amount, currency, reference, consent, mode or payment method cannot 
 });
 test('create unconfirmed intent only after approval; persist ID, then confirm exact amount once',async()=>{
  const v=h();
- await assert.rejects(v.api.confirmApprovedIntent(v.approved),/Persist/);
+ await assert.rejects(v.api.confirmApprovedIntent(v.approved),/claim/);
  const intent=await v.api.createApprovedIntent(v.approved);
  assert.equal(v.calls.filter(x=>x[0]==='confirmIntent').length,0);
- const record={...v.approved,...intent};
+ const record={...v.approved,...intent,state:'pending_verification',confirmationClaimedAt:'2026-12-27T13:00:01Z'};
  const paid=await v.api.confirmApprovedIntent(record);
  assert.deepEqual(paid,{state:'paid',paymentIntentId:v.pi.id,amountReceived:8000});
  const repeat=await v.api.confirmApprovedIntent(record);assert.deepEqual(repeat,paid);
@@ -76,7 +78,7 @@ test('create unconfirmed intent only after approval; persist ID, then confirm ex
 test('decline and uncertainty are not paid; no new intent on recheck',async()=>{
  for(const kind of ['failConfirm','unknownConfirm']){
   const v=h();v.state[kind]=true;
-  const intent=await v.api.createApprovedIntent(v.approved);const record={...v.approved,...intent};
+  const intent=await v.api.createApprovedIntent(v.approved);const record={...v.approved,...intent,state:'pending_verification',confirmationClaimedAt:'2026-12-27T13:00:01Z'};
   const r=await v.api.confirmApprovedIntent(record);
   assert.equal(r.state,kind==='failConfirm'?'customer_action_required':'pending_verification');
   const check=await v.api.verifyPayment(record);assert.equal(check.state,r.state);
@@ -92,4 +94,16 @@ test('full amount must be received and cross-mode/mismatched intents fail closed
  await assert.rejects(v.api.verifyPayment(record),/mode mismatch/);
  v.pi.livemode=false;v.pi.customer='cus_other';
  await assert.rejects(v.api.verifyPayment(record),/integrity mismatch/);
+});
+
+test('linked refund requires durable claim, verified payment, exact amount and reuses refund ID',async()=>{
+ const v=h(),r={...v.approved,paymentIntentId:v.pi.id,state:'refund_pending',cancellationRequestedAt:'2026-12-28T12:00:00Z',refundDueCents:4000};
+ v.pi.status='succeeded';v.pi.amount_received=8000;
+ await assert.rejects(v.api.requestOrVerifyRefund(r),/claim/);
+ const claimed={...r,refundClaimedAt:'2026-12-28T12:00:01Z'};
+ const result=await v.api.requestOrVerifyRefund(claimed);
+ assert.deepEqual(result,{refundId:'re_test123',amountRefundedCents:4000,status:'succeeded'});
+ assert.deepEqual(await v.api.requestOrVerifyRefund({...claimed,refundId:result.refundId}),result);
+ assert.equal(v.calls.filter(c=>c[0]==='refund').length,1);
+ v.refund.amount=3999;await assert.rejects(v.api.requestOrVerifyRefund({...claimed,refundId:result.refundId}),/integrity/);
 });
