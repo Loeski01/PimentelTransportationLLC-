@@ -61,12 +61,13 @@ function registerApprovalPaymentHTTP({app,enabled=false,referenceSecret,serviceS
   headers(res);
   const body=req.body||{};
   if(!attemptOK(body.attempt)||body.approvalChargeConsentVersion!==CONSENT_VERSION||body.approvalChargeConsentAccepted!==true||
-   body.cancellationPolicyVersion!==POLICY_VERSION)return res.status(400).json({error:'Payment and cancellation terms must be accepted'});
+   !Number.isSafeInteger(body.approvalChargeAmountCents)||body.approvalChargeAmountCents<1||body.cancellationPolicyVersion!==POLICY_VERSION)return res.status(400).json({error:'Payment and cancellation terms must be accepted'});
   try{
    const canonical=await prepare(body); // recompute price from trusted server, never use client totals
    const {booking,service}=canonical;
    const amount=booking.fareCents+booking.tipCents;
    if(!Number.isSafeInteger(amount)||amount<1||amount>10000000)return res.status(422).json({error:'A verified fare is required'});
+   if(amount!==body.approvalChargeAmountCents)return res.status(409).json({error:'Fare changed. Review and authorize the exact total again.'});
    const reference='PT-A-'+createHmac('sha256',referenceSecret).update(body.attempt).digest('hex').slice(0,24).toUpperCase();
    await registerRequest({reference,canonical,amountCents:amount,currency:'usd',consentVersion:CONSENT_VERSION,policyVersion:POLICY_VERSION});
    const setup=await coordinator.beginCardSetup(reference);
@@ -81,6 +82,17 @@ function registerApprovalPaymentHTTP({app,enabled=false,referenceSecret,serviceS
    const r=await store.load(reference);
    if(!r||r.sessionId!==sessionId)return res.sendStatus(404);
    const result=await coordinator.reconcileCardSetup(reference);
+   if(result.state==='card_registered')await handleCardRegistered(result);
+   return res.json({reference,state:result.state});
+  }catch{return generic(res);}
+ });
+ app.post('/api/approval-payment/setup-abandon',rateLimit,async(req,res)=>{
+  headers(res);const reference=req.body?.reference,sessionId=req.body?.sessionId;
+  if(!refOK(reference)||typeof sessionId!=='string'||req.body?.confirmAbandon!==true)return res.sendStatus(400);
+  try{
+   const r=await store.load(reference);
+   if(!r||r.sessionId!==sessionId)return res.sendStatus(404);
+   const result=await coordinator.abandonCardSetup(reference,sessionId);
    if(result.state==='card_registered')await handleCardRegistered(result);
    return res.json({reference,state:result.state});
   }catch{return generic(res);}

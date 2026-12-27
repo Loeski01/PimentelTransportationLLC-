@@ -5,7 +5,7 @@ const {timingSafeEqual}=require('node:crypto');
 const HOSTS={true:'pimentel-dispatch-production.onrender.com',false:'pimentel-dispatch-qa-isolated.onrender.com'};
 const OP_FIELDS={
  load:[],registerRequest:['canonical','amountCents','currency','consentVersion','policyVersion'],
- bindSetup:['customerId','sessionId'],registerCard:['customerId','sessionId','setupIntentId','paymentMethodId'],
+ bindSetup:['customerId','sessionId'],expireSetup:['sessionId'],registerCard:['customerId','sessionId','setupIntentId','paymentMethodId'],
  approve:['adminId'],claimIntentCreation:[],storeIntent:['paymentIntentId'],claimConfirmation:['paymentIntentId'],
  recordVerifiedPayment:['paymentIntentId','amountReceivedCents'],recordNonPaid:['paymentIntentId','state'],
  storeCancellationGrant:['hash','expiresAt'],claimRefund:[],recordVerifiedRefund:['refundId','amountRefundedCents','status']
@@ -41,6 +41,7 @@ function createRemoteApprovalStore({expectedLivemode,base,secret,fetchImpl=fetch
   load:reference=>call('load',reference),
   registerRequest:({reference,...data})=>call('registerRequest',reference,data),
   bindSetup:(reference,data)=>call('bindSetup',reference,data),
+  expireSetup:(reference,sessionId)=>call('expireSetup',reference,{sessionId}),
   registerCard:(reference,data)=>call('registerCard',reference,data),
   approve:(reference,adminId)=>call('approve',reference,{adminId}),
   claimIntentCreation:reference=>call('claimIntentCreation',reference),
@@ -69,6 +70,7 @@ function registerApprovalStoreService({app,expectedLivemode,secret,store,registe
    let out;
    if(operation==='registerRequest')out=await registerCanonicalRequest({reference,...data});
    else if(operation==='approve')out=await store.approve(reference,data.adminId);
+   else if(operation==='expireSetup')out=await store.expireSetup(reference,data.sessionId);
    else if(operation==='storeIntent'||operation==='claimConfirmation')out=await store[operation](reference,data.paymentIntentId);
    else out=await store[operation](reference,data);
    if(out&&(out.reference!==reference||out.expectedLivemode!==expectedLivemode))throw Error('Payment record mismatch');

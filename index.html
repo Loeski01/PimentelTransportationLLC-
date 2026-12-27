@@ -448,7 +448,8 @@ document.documentElement.lang = siteLanguage;
 <input id="returnFlightNumber" maxlength="14" placeholder="B6123" autocomplete="off" hidden disabled>
 <div id="bookingDetailFields"><label for="detalles"><span data-es="Otros detalles">Other details</span></label><textarea id="detalles" rows="3"></textarea></div>
 <div id="bookingPaymentControls"><label for="pago"><span data-es="Forma de pago">Payment method</span></label><select id="pago"><option value="now" disabled>Pay now with Stripe</option><option value="coordinate" selected>Zelle or Venmo</option><option value="later">Pay after trip</option></select>
-<p style="font-size:13px"><span data-es="Pagar en línea no confirma el viaje. La reserva requiere aprobación.">Paying online does not confirm your ride. Bookings require approval.</span></p>
+<p id="legacyPaymentExplanation" style="font-size:13px"><span data-es="Pagar en línea no confirma el viaje. La reserva requiere aprobación.">Paying online does not confirm your ride. Bookings require approval.</span></p>
+<p id="approvalPaymentExplanation" style="font-size:13px" hidden><span data-es="Registra tu tarjeta de forma segura en Stripe. Autorizas solamente el total mostrado. No se realizará ningún cobro hasta que aprobemos la reserva; el viaje se confirma únicamente al verificar el pago.">Securely register your card with Stripe. You authorize only the displayed total. No charge is made until we approve the reservation; your ride is confirmed only once payment is verified.</span></p>
 <div id="bookingTransfer">
 <p><span data-es="Zelle y Venmo están disponibles después de enviar una solicitud con tarifa verificada.">Zelle and Venmo are available after you submit a request with a verified fare.</span></p>
 <div id="bookingTransferDetails" hidden>
@@ -679,6 +680,8 @@ if(presetTip==='custom'&&/^\d{1,4}(?:\.\d{1,2})?$/.test(presetTipAmount)&&Number
 const sourceVehicle = ['vehicle-1','vehicle-2','ipad-backup'].includes(params.get('vehicle')) ? params.get('vehicle') : undefined;
 const sourceLabel = ({'vehicle-1':'Vehículo 1 · Suburban','vehicle-2':'Vehículo 2','ipad-backup':'iPad de respaldo'})[sourceVehicle];
 let stripeBookingAvailable=false;
+let approvalPaymentAvailable=false;
+const approvalDraftKey='pimentel-approval-setup-v1';
 let bookingPaymentPreferences=false;
 const stripeDraftKey='pimentel-stripe-booking-draft';
 const stripeOption=el('pago').querySelector('[value="now"]');
@@ -702,6 +705,91 @@ const sharedScreen = sourceVehicle && params.get('sharedScreen') === '1' && wind
 if (sharedScreen) {
  for (const id of ['nombre','email','telefono']) el(id).autocomplete = 'off';
 }
+const approvalRefOK=ref=>/^PT-A-[A-F0-9]{24}$/.test(ref||'');
+const approvalSessionOK=id=>new RegExp('^cs_'+(stripePreflight?'test':'live')+'_[A-Za-z0-9]{10,200}$').test(id||'');
+async function approvalAPI(path,payload){
+ const response=await fetch(API+'/api/approval-payment/'+path,{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(65000),body:JSON.stringify(payload)});
+ if(!response.ok)throw Error(siteText("The reservation status is not verified. Check your details or contact us before retrying.","No se confirmó el estado de la reserva. Revisa los datos o contáctanos antes de reintentar."));
+ return response.json();
+}
+async function approvalFingerprint(booking){
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(booking)));
+ return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function openApprovalCheckout(booking){
+ const status=el('bookingStatus'),button=el('submitBooking');
+ if(sharedScreen){status.textContent=siteText("For privacy, use your personal phone to register a card.","Por privacidad, usa tu propio teléfono para registrar la tarjeta.");return;}
+ const fare=booking.expectedFareCents,tip=booking.tipPercent?Math.round(fare*booking.tipPercent/100):booking.tipCents;
+ const total=fare+(tip||0);
+ if(!Number.isSafeInteger(total)||total<1){status.textContent=siteText("Review your exact fare first.","Revisa primero el importe exacto.");return;}
+ if(!confirm(siteText("Authorize Pimentel Transportation LLC to charge "+money(total)+" only if we approve your reservation? Register your card securely; nothing is charged now.","¿Autorizas a Pimentel Transportation LLC a cobrar "+money(total)+" únicamente si aprobamos tu reserva? Registra tu tarjeta de forma segura; ahora no se cobra nada.")))return;
+ button.disabled=true;status.textContent=siteText("Opening secure card registration…","Abriendo registro seguro de tarjeta…");
+ try{
+  const fingerprint=await approvalFingerprint(booking);
+  let previous=JSON.parse(sessionStorage.getItem(approvalDraftKey)||'null');
+  if(previous?.reference&&approvalSessionOK(previous.sessionId)){
+   const prior=await approvalAPI('setup-status',{reference:previous.reference,sessionId:previous.sessionId});
+   if(prior.reference!==previous.reference)throw Error(siteText("Previous request not verified.","Solicitud anterior sin verificar."));
+   if(prior.state==='expired'){sessionStorage.removeItem(approvalDraftKey);previous=null;}
+   else if(prior.state!=='pending_card_setup'){
+    showApprovalReturn(prior);return;
+   }else if(previous.fingerprint!==fingerprint){
+    if(!confirm(siteText("Close your previous unused card registration before creating this changed request?","¿Cerrar el registro de tarjeta anterior sin usar antes de crear esta solicitud modificada?")))return;
+    const closed=await approvalAPI('setup-abandon',{reference:previous.reference,sessionId:previous.sessionId,confirmAbandon:true});
+    if(closed.reference!==previous.reference||closed.state!=='expired'){showApprovalReturn(closed);return;}
+    sessionStorage.removeItem(approvalDraftKey);previous=null;
+   }
+  }else if(previous&&previous.fingerprint!==fingerprint){
+   throw Error(siteText("Your earlier request could not be verified. Contact us before making another.","No se pudo verificar tu solicitud anterior. Contáctanos antes de crear otra."));
+  }
+  const attempt=previous?.fingerprint===fingerprint?previous.attempt:crypto.randomUUID();
+  // Store only random identifiers and a digest, not names, route, phone or card details.
+  sessionStorage.setItem(approvalDraftKey,JSON.stringify({attempt,fingerprint}));
+  const data=await approvalAPI('setup',{...booking,attempt,approvalChargeConsentVersion:'approval-charge-v1',approvalChargeConsentAccepted:true,approvalChargeAmountCents:total});
+  const url=new URL(data.url);
+  if(url.origin!=='https://checkout.stripe.com'||!approvalRefOK(data.reference)||!approvalSessionOK(data.sessionId))throw Error(siteText("Invalid card registration link.","Enlace de registro de tarjeta inválido."));
+  sessionStorage.setItem(approvalDraftKey,JSON.stringify({attempt,fingerprint,reference:data.reference,sessionId:data.sessionId}));
+  location.assign(url.href);
+ }catch(error){status.textContent=error.message;}
+ finally{button.disabled=false;}
+}
+function showApprovalReturn(result){
+ const panel=el('paymentReturn'),message=el('paymentReturnStatus');
+ panel.hidden=false;el('unifiedForm').hidden=true;el('submitBooking').disabled=true;
+ el('paymentReturnTitle').textContent=siteText("Card registration and reservation","Registro de tarjeta y reserva");
+ if(result.state==='card_registered'){
+  message.textContent=siteText("Card registered. Your request is pending approval; no charge has been made. Reference: ","Tarjeta registrada. Tu solicitud está pendiente de aprobación; no se ha realizado ningún cobro. Referencia: ")+result.reference;
+  sessionStorage.removeItem(approvalDraftKey);clearSubmittedBookingForm();
+ }else if(result.state==='paid'){
+  message.textContent=siteText("Payment verified. Please check your confirmation email for the reservation status. Reference: ","Pago verificado. Consulta tu correo de confirmación para conocer el estado de la reserva. Referencia: ")+result.reference;
+ }else if(['approved_pending_payment','pending_verification','customer_action_required'].includes(result.state)){
+  message.textContent=siteText("Your request is recorded. Payment or verification is pending. Do not pay again. Reference: ","Tu solicitud está registrada. El pago o su verificación está pendiente. No vuelvas a pagar. Referencia: ")+result.reference;
+ }else{
+  message.textContent=siteText("We could not confirm card registration. Contact us before submitting a second request.","No pudimos confirmar el registro de la tarjeta. Contáctanos antes de enviar otra solicitud.");
+ }
+ panel.focus({preventScroll:true});panel.scrollIntoView({block:'start'});
+}
+async function restoreApprovalSetup(params){
+ const outcome=params.get('approval_setup'),status=el('bookingStatus');
+ if(!outcome)return false;
+ if(outcome==='cancelled'){
+  status.textContent=siteText("Card registration closed. No charge is made during registration. You may finish or close the unused registration before submitting a changed request.","Registro de tarjeta cerrado. No se cobra durante el registro. Puedes terminar o cerrar el registro sin usar antes de enviar una solicitud modificada.");
+  return false;
+ }
+ if(outcome!=='success')return false;
+ let draft;try{draft=JSON.parse(sessionStorage.getItem(approvalDraftKey)||'null');}catch{}
+ const sessionId=params.get('session_id');
+ const clean=new URL(location.href);clean.searchParams.delete('approval_setup');clean.searchParams.delete('session_id');history.replaceState(null,'',clean);
+ if(!draft||!approvalRefOK(draft.reference)||!approvalSessionOK(sessionId)||sessionId!==draft.sessionId){showApprovalReturn({state:'unknown'});return true;}
+ for(let i=0;i<6;i++){
+  try{
+   const result=await approvalAPI('setup-status',{reference:draft.reference,sessionId});
+   if(result.reference===draft.reference&&result.state!=='pending_card_setup'){showApprovalReturn(result);return true;}
+  }catch{}
+  await new Promise(r=>setTimeout(r,1500));
+ }
+ showApprovalReturn({state:'unknown'});return true;
+}
 async function openBookingCheckout(service,pricing){
  const button=el('submitBooking'),status=el('bookingStatus'),form=el('unifiedForm');
  const value=id=>el(id).value.trim();
@@ -710,6 +798,7 @@ async function openBookingCheckout(service,pricing){
  const booking={service,name:value('nombre'),email:value('email'),phone:value('telefono'),
   from:value('origen'),to:value('destino'),date:value('fecha'),time:value('hora'),
   passengers:value('pasajeros'),details:value('detalles'),tier:selectedTier(),...arrivalSmsConsentPayload(),...driverFlightPayload(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...pricing};
+ if(approvalPaymentAvailable)return openApprovalCheckout(booking);
  button.disabled=true;status.textContent=siteText("Opening Stripe…","Abriendo Stripe…");
  try{
   const fingerprint=JSON.stringify(booking);
@@ -743,6 +832,7 @@ async function restoreStripeBooking(){
  const params=new URLSearchParams(location.search);
  const outcome=params.get('stripe_booking');
  const status=el('bookingStatus');
+ if(await restoreApprovalSetup(params))return;
  if(outcome==='return'){
   const panel=el('paymentReturn'), message=el('paymentReturnStatus');
   panel.hidden=false;
@@ -815,6 +905,15 @@ async function restoreStripeBooking(){
   status.textContent=siteText("Checkout closed. Review your trip to continue.","Pago cerrado. Revisa tu viaje para continuar.");
   status.scrollIntoView();
  }
+ try{
+  const approval=await fetch(API+'/api/approval-payment-availability',{signal:AbortSignal.timeout(15000),cache:'no-store'});
+  approvalPaymentAvailable=approval.ok&&(await approval.json()).available===true;
+  if(approvalPaymentAvailable){
+   stripeBookingAvailable=!sharedScreen;bookingPaymentPreferences=false;
+   stripeOption.disabled=!!sharedScreen;el('pago').value='now';
+   el('pago').dispatchEvent(new Event('change'));return;
+  }
+ }catch{}
  try{
   const response=await fetch(API+'/api/stripe-booking-availability',{signal:AbortSignal.timeout(65000)});
   const availability=response.ok?await response.json():{};
@@ -1099,9 +1198,17 @@ function setManualQuoteButton(required){
  manualQuoteRequired=required;
  const stripe=el('pago').value==='now';
  el('submitBooking').textContent=required?siteText("REQUEST A QUOTE", "SOLICITAR COTIZACIÓN"):
-  stripe?siteText("CONTINUE TO STRIPE", "CONTINUAR A STRIPE"):siteText("SEND REQUEST", "ENVIAR SOLICITUD");
+  stripe?(approvalPaymentAvailable?siteText("REGISTER CARD SECURELY","REGISTRAR TARJETA DE FORMA SEGURA"):siteText("CONTINUE TO STRIPE", "CONTINUAR A STRIPE")):siteText("SEND REQUEST", "ENVIAR SOLICITUD");
 }
 function syncPaymentDisplay(){
+ if(approvalPaymentAvailable){
+  stripeOption.textContent=siteText("Card · charge on approval","Tarjeta · cobro al aprobar");
+  for(const option of el('pago').options)if(option!==stripeOption){option.disabled=true;option.hidden=true;}
+  stripeOption.disabled=!!sharedScreen;el('pago').value='now';
+  el('legacyPaymentExplanation').hidden=true;el('approvalPaymentExplanation').hidden=false;
+  el('bookingTransfer').hidden=true;el('bookingTransferDetails').hidden=true;el('tipFields').hidden=false;
+  setManualQuoteButton(tripType.value==='transfer'&&manualQuoteRequired);return;
+ }
  if(stripePreflight){
   for(const option of el('pago').options)if(option!==stripeOption)option.disabled=true;
   if(stripeBookingAvailable)el('pago').value='now';
@@ -1286,6 +1393,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
  if(tripType.value==='hourly'){sendHourlyRequest();return;}
  if(tripType.value==='round_trip'){await sendRoundTripRequest();return;}
  if(!quote||quote.tier!==selectedTier()||quote.from!==val('origen')||quote.to!==val('destino')||!sameStops(quote.stops,stopValues())){
+  if(manualQuoteRequired&&approvalPaymentAvailable){el('bookingStatus').textContent=siteText('Contact us to obtain a verified fare before authorizing your card. No request or charge was made.','Contáctanos para obtener una tarifa verificada antes de autorizar tu tarjeta. No se ha enviado la solicitud ni realizado ningún cobro.');return;}
   if(manualQuoteRequired&&!stripePreflight){sendUnpricedRequest();return;}
   el('bookingStatus').textContent=siteText("Calculate and review your fare before continuing.","Calcula y revisa la tarifa antes de continuar.");
   el('calcular').click();return;

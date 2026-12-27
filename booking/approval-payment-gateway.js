@@ -63,6 +63,23 @@ function createApprovalPaymentGateway({stripe,expectedLivemode,successUrl,cancel
   if(pm.type!=='card'||objId(pm.customer)!==record.customerId||pm.id!==objId(si.payment_method))fail('Unsupported or unbound payment method');
   return {state:'card_registered',customerId:record.customerId,setupIntentId:si.id,paymentMethodId:pm.id};
  }
+ async function abandonSetupCheckout(record){
+  const t=terms(record);
+  if(record.state!=='pending_card_setup'||!stripeId(record.sessionId,'cs')||!stripeId(record.customerId,'cus'))fail('Setup not pending');
+  const verify=session=>{
+   modeCheck(session);sameMeta(session.metadata,t);
+   if(session.id!==record.sessionId||session.mode!=='setup'||objId(session.customer)!==record.customerId)fail('Wrong checkout');
+   return session;
+  };
+  let session=verify(await stripe.checkout.sessions.retrieve(record.sessionId));
+  if(session.status==='open'){
+   try{session=verify(await stripe.checkout.sessions.expire(record.sessionId));}
+   catch{session=verify(await stripe.checkout.sessions.retrieve(record.sessionId));}
+  }
+  if(session.status==='expired')return {state:'expired'};
+  if(session.status==='complete')return verifySetupCheckout(record);
+  return {state:'pending_card_setup'};
+ }
  function approvedTerms(record,{creating=false,confirming=false}={}){
   const t=terms(record);
   // These fields are assigned by the authenticated admin's durable DB
@@ -149,6 +166,6 @@ function createApprovalPaymentGateway({stripe,expectedLivemode,successUrl,cancel
   if(!['succeeded','pending'].includes(refund.status))return {state:'refund_needs_review',refundId:refund.id};
   return {refundId:refund.id,amountRefundedCents:refund.amount,status:refund.status};
  }
- return {createSetupCheckout,verifySetupCheckout,createApprovedIntent,confirmApprovedIntent,verifyPayment,requestOrVerifyRefund};
+ return {createSetupCheckout,verifySetupCheckout,abandonSetupCheckout,createApprovedIntent,confirmApprovedIntent,verifyPayment,requestOrVerifyRefund};
 }
 module.exports={createApprovalPaymentGateway,CONSENT_VERSION,FLOW};

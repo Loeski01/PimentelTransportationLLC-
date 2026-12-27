@@ -14,7 +14,7 @@ function h(){
  const refund={id:'re_test123',payment_intent:pi.id,amount:4000,status:'succeeded'};
  const stripe={
   customers:{create:async(p,o)=>{calls.push(['customer',p,o]);return customer}},
-  checkout:{sessions:{create:async(p,o)=>{calls.push(['checkout',p,o]);return session},retrieve:async()=>{calls.push(['session']);return session}}},
+  checkout:{sessions:{create:async(p,o)=>{calls.push(['checkout',p,o]);return session},retrieve:async()=>{calls.push(['session']);return session},expire:async()=>{calls.push(['expire']);session.status='expired';return session}}},
   setupIntents:{retrieve:async()=>{calls.push(['setup']);return setup}},
   paymentMethods:{retrieve:async()=>{calls.push(['method']);return pm}},
   refunds:{create:async(p,o)=>{calls.push(['refund',p,o]);return refund},retrieve:async()=>refund},
@@ -42,7 +42,7 @@ test('setup creates secure checkout without a payment, and requires explicit con
  assert.equal(r.sessionId,'cs_test_test123');
  assert.deepEqual(v.calls.map(c=>c[0]),['customer','checkout']);
  const body=v.calls[1][1];assert.equal(body.mode,'setup');assert.equal(body.line_items,undefined);
- assert.equal(body.metadata.amount_cents,'8000');
+ assert.equal(body.metadata.amount_cents,'8000');assert.deepEqual(body.payment_method_types,['card']);
 });
 test('a validated, successful setup binds precisely the named customer and card, never paid',async()=>{
  const v=h();
@@ -106,4 +106,11 @@ test('linked refund requires durable claim, verified payment, exact amount and r
  assert.deepEqual(await v.api.requestOrVerifyRefund({...claimed,refundId:result.refundId}),result);
  assert.equal(v.calls.filter(c=>c[0]==='refund').length,1);
  v.refund.amount=3999;await assert.rejects(v.api.requestOrVerifyRefund({...claimed,refundId:result.refundId}),/integrity/);
+});
+
+test('abandoning unused setup expires only the exact session and never creates a charge',async()=>{
+ const v=h();assert.deepEqual(await v.api.abandonSetupCheckout(v.bound),{state:'expired'});assert.equal(v.calls.filter(x=>x[0]==='expire').length,1);
+ assert.deepEqual(await v.api.abandonSetupCheckout(v.bound),{state:'expired'});assert.equal(v.calls.filter(x=>x[0]==='expire').length,1);
+ const completed=h();completed.session.status='complete';assert.equal((await completed.api.abandonSetupCheckout(completed.bound)).state,'card_registered');assert.equal(completed.calls.some(x=>x[0]==='expire'),false);
+ assert.equal(v.calls.some(x=>x[0].includes('Intent')),false);
 });

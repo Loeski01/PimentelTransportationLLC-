@@ -44,6 +44,12 @@ function createApprovalPaymentStore({db,expectedLivemode}){
     WHERE reference=$1 AND stripe_livemode=$2 AND state='pending_card_setup' AND cancellation_requested_at IS NULL
     AND (stripe_customer_id IS NULL OR stripe_customer_id=$3) AND (stripe_checkout_session_id IS NULL OR stripe_checkout_session_id=$4)`,[customerId,sessionId]);
  }
+ async function expireSetup(reference,sessionId){
+  if(!idOK(sessionId,'cs'))fail('Invalid checkout session');
+  return update(reference,`UPDATE pt_booking_payment_authorizations SET state='expired',updated_at=NOW()
+   WHERE reference=$1 AND stripe_livemode=$2 AND state='pending_card_setup'
+   AND stripe_checkout_session_id=$3 AND stripe_setup_intent_id IS NULL AND approval_requested_at IS NULL`,[sessionId]);
+ }
  async function registerCard(reference,{customerId,sessionId,setupIntentId,paymentMethodId}){
   if(!idOK(customerId,'cus')||!idOK(sessionId,'cs')||!idOK(setupIntentId,'seti')||!idOK(paymentMethodId,'pm'))fail('Invalid setup evidence');
   return update(reference,`UPDATE pt_booking_payment_authorizations SET stripe_setup_intent_id=$5,stripe_payment_method_id=$6,state='card_registered',updated_at=NOW()
@@ -162,6 +168,6 @@ function createApprovalPaymentStore({db,expectedLivemode}){
    ) SELECT * FROM updated`,[...args(reference),refundId,amountRefundedCents,status]);
   return rowRecord(q.rows[0]);
  }
- return {load,register,bindSetup,registerCard,approve,claimIntentCreation,storeIntent,claimConfirmation,recordVerifiedPayment,recordNonPaid,storeCancellationGrant,claimCustomerCancellation,claimRefund,recordVerifiedRefund};
+ return {load,register,bindSetup,expireSetup,registerCard,approve,claimIntentCreation,storeIntent,claimConfirmation,recordVerifiedPayment,recordNonPaid,storeCancellationGrant,claimCustomerCancellation,claimRefund,recordVerifiedRefund};
 }
 module.exports={createApprovalPaymentStore,rowRecord};

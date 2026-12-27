@@ -11,14 +11,24 @@ function createApprovalPaymentCoordinator({store,gateway}){
   const setup=await gateway.createSetupCheckout(r);
   const bound=await store.bindSetup(reference,setup);
   if(!bound)throw Error('Card registration was cancelled or changed');
-  return {reference,url:setup.url};
+  return {reference,url:setup.url,sessionId:setup.sessionId};
  }
  async function reconcileCardSetup(reference){
   const r=await get(reference);
   if(r.state!=='pending_card_setup')return r;
   const evidence=await gateway.verifySetupCheckout(r);
+  if(evidence.state==='expired')return await store.expireSetup(reference,r.sessionId)||await get(reference);
   if(evidence.state!=='card_registered')return r;
   return await store.registerCard(reference,{...evidence,sessionId:r.sessionId})||await get(reference);
+ }
+ async function abandonCardSetup(reference,sessionId){
+  const r=await get(reference);
+  if(r.sessionId!==sessionId)throw Error('Checkout not linked');
+  if(r.state!=='pending_card_setup')return r;
+  const evidence=await gateway.abandonSetupCheckout(r);
+  if(evidence.state==='expired')return await store.expireSetup(reference,r.sessionId)||await get(reference);
+  if(evidence.state==='card_registered')return await store.registerCard(reference,{...evidence,sessionId:r.sessionId})||await get(reference);
+  return r;
  }
  async function applyVerifiedOutcome(reference,outcome){
   if(outcome.state==='paid'){
@@ -67,6 +77,6 @@ function createApprovalPaymentCoordinator({store,gateway}){
   }
   return get(reference);
  }
- return {beginCardSetup,reconcileCardSetup,approveAndCharge,reconcilePayment,processRefund};
+ return {beginCardSetup,reconcileCardSetup,abandonCardSetup,approveAndCharge,reconcilePayment,processRefund};
 }
 module.exports={createApprovalPaymentCoordinator};

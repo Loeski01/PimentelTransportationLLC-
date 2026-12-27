@@ -81,3 +81,23 @@ actual email. Source web customer checkout UI, payment recovery, safe manual
 quote flow, durable reconciliation worker and payment-managed trip mutation
 guards remain prerequisites for live enablement. Do not deploy this main
 dispatch tree over the independently published dispatch branch.
+
+### Customer-facing controlled rollout (draft)
+The public form checks the approval feature and, only if enabled, presents a
+single secure card-registration option instead of immediate pay/Zelle/Venmo/
+pay later. It requires explicit consent for the exact quoted fare plus tip,
+and the server independently verifies that amount before registering a card.
+A dedicated session status return shows "pending approval; no charge" when
+Stripe SetupIntent is verified, never "paid". Browser storage contains only
+random attempt, digest, reference and Stripe session ID; no passenger fields.
+An unused checkout can be explicitly abandoned only after verifying its
+session and status, before a changed request can be created; completed checkout
+is reconciled, not expired. Shared passenger screens direct the customer to
+their personal phone. Legacy manual quote submission is deliberately blocked
+when this feature is enabled until the secure manual-quote flow is complete.
+Mobile Chromium smoke test (isolated HTTP fixture, no external network or live
+payment): launch `node booking/qa/approval-ui-fixture.cjs` then run
+`CHROMIUM_PATH=/path/to/chromium python booking/qa/approval-ui-smoke.py`.
+It validates the actual reserve form/quote, exact $88 total including tip,
+explicit cancellation and card consent, mock hosted Stripe redirect, and
+pending approval receipt with the form cleared. This is not a live Stripe test.

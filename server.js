@@ -25,7 +25,7 @@ const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRet
 if(stripeSandbox){
  const testApi=new Set(['/api/quote','/api/round-trip-quote','/api/stripe-booking-checkout',
    '/api/stripe-booking-webhook','/api/stripe-booking-cancel','/api/stripe-booking-reconcile','/api/child-seat-booking']);
- if(approvalPaymentEnabled)for(const route of ['/api/approval-payment/setup','/api/approval-payment/setup-status','/api/approval-payment-webhook','/api/approval-payment/cancel-preview','/api/approval-payment/cancel'])testApi.add(route);
+ if(approvalPaymentEnabled)for(const route of ['/api/approval-payment/setup','/api/approval-payment/setup-status','/api/approval-payment/setup-abandon','/api/approval-payment-webhook','/api/approval-payment/cancel-preview','/api/approval-payment/cancel'])testApi.add(route);
  app.use((req,res,next)=>{
   if(!['GET','HEAD'].includes(req.method)&&!(req.method==='POST'&&(testApi.has(req.path)||(approvalPaymentEnabled&&/^\/api\/internal\/approval-payment\/PT-A-[A-F0-9]{24}\/approve$/.test(req.path)))))return res.sendStatus(404);
   next();

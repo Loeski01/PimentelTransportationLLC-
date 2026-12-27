@@ -12,6 +12,7 @@ async function fixture(t,enabled=true){
  const store={load:async id=>id===ref?row:null};
  const coordinator={beginCardSetup:async id=>{calls.push(['setup',id]);return {reference:id,url:'https://checkout.stripe.com/c/pay/fixture'}},
   reconcileCardSetup:async()=>{calls.push(['card']);return {...row,state:'card_registered'}},
+  abandonCardSetup:async()=>{calls.push(['abandon']);return {...row,state:'expired'}},
   approveAndCharge:async(id,admin)=>{calls.push(['approval',id,admin]);return {...row,state:'paid'}},
   reconcilePayment:async()=>{calls.push(['payment']);return {...row,state:'paid'}}};
  const handlePaid=async()=>calls.push(['fulfillPaid']);
@@ -42,8 +43,10 @@ test('default-off routes and webhook stay closed',async t=>{
  assert.equal(f.calls.length,0);
 });
 test('public setup requires explicit consent and trusts only server amount; admin action is authenticated',async t=>{
- const f=await fixture(t),body={attempt:'11111111-2222-4333-8444-555555555555',approvalChargeConsentVersion:CONSENT_VERSION,approvalChargeConsentAccepted:true,cancellationPolicyVersion:POLICY_VERSION,amount:1};
+ const f=await fixture(t),body={attempt:'11111111-2222-4333-8444-555555555555',approvalChargeConsentVersion:CONSENT_VERSION,approvalChargeConsentAccepted:true,approvalChargeAmountCents:8000,cancellationPolicyVersion:POLICY_VERSION,amount:1};
  assert.equal((await f.raw('/api/approval-payment/setup',{...body,approvalChargeConsentAccepted:false})).status,400);
+ assert.equal(f.calls.length,0);
+ assert.equal((await f.raw('/api/approval-payment/setup',{...body,approvalChargeAmountCents:1})).status,409);
  assert.equal(f.calls.length,0);
  const accepted=await f.raw('/api/approval-payment/setup',body);
  assert.equal(accepted.status,201);assert.deepEqual(f.calls[0],['register',8000]);
@@ -74,4 +77,13 @@ test('cancellation preview cannot cancel; explicit POST and valid grant required
  assert.equal(f.calls.some(c=>c[0]==='cancel'),false);
  assert.equal((await f.raw('/api/approval-payment/cancel',{reference:ref,token:f.token,confirmCancellation:true})).status,200);
  assert.equal(f.calls.filter(c=>c[0]==='cancel').length,1);
+});
+
+test('unused card setup can be abandoned only with explicit POST and linked session',async t=>{
+ const f=await fixture(t);
+ assert.equal((await f.raw('/api/approval-payment/setup-abandon',{reference:ref,sessionId,confirmAbandon:false})).status,400);
+ assert.equal((await f.raw('/api/approval-payment/setup-abandon',{reference:ref,sessionId:'wrong',confirmAbandon:true})).status,404);
+ assert.equal(f.calls.length,0);
+ const r=await f.raw('/api/approval-payment/setup-abandon',{reference:ref,sessionId,confirmAbandon:true});
+ assert.deepEqual(await r.json(),{reference:ref,state:'expired'});assert.equal(f.calls.filter(x=>x[0]==='abandon').length,1);
 });
