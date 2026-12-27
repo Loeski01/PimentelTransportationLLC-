@@ -1,0 +1,95 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {createApprovalPaymentGateway,CONSENT_VERSION,FLOW}=require('./approval-payment-gateway');
+const base={reference:'PT-TEST-APPROVAL-001',amountCents:8000,currency:'usd',consentVersion:CONSENT_VERSION,consentAccepted:true,state:'pending_card_setup'};
+const m={flow:FLOW,reference:base.reference,amount_cents:'8000',currency:'usd',consent_version:CONSENT_VERSION};
+function h(){
+ const calls=[];
+ const customer={id:'cus_test123',livemode:false,metadata:m};
+ const setup={id:'seti_test123',livemode:false,metadata:m,customer:customer.id,payment_method:'pm_test123',status:'succeeded',usage:'off_session'};
+ const session={id:'cs_test_test123',livemode:false,metadata:m,customer:customer.id,mode:'setup',status:'open',url:'https://checkout.stripe.com/c/pay/test',setup_intent:setup};
+ const pm={id:'pm_test123',livemode:false,customer:customer.id,type:'card'};
+ const pi={id:'pi_test123',livemode:false,metadata:m,amount:8000,currency:'usd',customer:customer.id,payment_method:pm.id,status:'requires_confirmation',amount_received:0};
+ const state={failConfirm:false,unknownConfirm:false};
+ const stripe={
+  customers:{create:async(p,o)=>{calls.push(['customer',p,o]);return customer}},
+  checkout:{sessions:{create:async(p,o)=>{calls.push(['checkout',p,o]);return session},retrieve:async()=>{calls.push(['session']);return session}}},
+  setupIntents:{retrieve:async()=>{calls.push(['setup']);return setup}},
+  paymentMethods:{retrieve:async()=>{calls.push(['method']);return pm}},
+  paymentIntents:{
+   create:async(p,o)=>{calls.push(['createIntent',p,o]);return pi},
+   retrieve:async()=>{calls.push(['retrieveIntent']);return pi},
+   confirm:async(id,p,o)=>{
+    calls.push(['confirmIntent',id,p,o]);
+    if(state.failConfirm){pi.status='requires_payment_method';throw Error('Synthetic decline')}
+    if(state.unknownConfirm){pi.status='processing';throw Error('Synthetic timeout')}
+    pi.status='succeeded';pi.amount_received=8000;return pi;
+   }
+  }
+ };
+ const api=createApprovalPaymentGateway({stripe,expectedLivemode:false,successUrl:'https://example.com/complete',cancelUrl:'https://example.com/cancel'});
+ const bound={...base,sessionId:session.id,customerId:customer.id};
+ const approved={...base,state:'approved_pending_payment',approvedAt:'2026-12-27T13:00:00Z',customerId:customer.id,setupIntentId:setup.id,paymentMethodId:pm.id};
+ return {api,calls,session,setup,pm,pi,bound,approved,state};
+}
+test('setup creates secure checkout without a payment, and requires explicit consent',async()=>{
+ const v=h();
+ await assert.rejects(v.api.createSetupCheckout({...base,consentAccepted:false}),/consent/);
+ assert.equal(v.calls.length,0);
+ const r=await v.api.createSetupCheckout(base);
+ assert.equal(r.sessionId,'cs_test_test123');
+ assert.deepEqual(v.calls.map(c=>c[0]),['customer','checkout']);
+ const body=v.calls[1][1];assert.equal(body.mode,'setup');assert.equal(body.line_items,undefined);
+ assert.equal(body.metadata.amount_cents,'8000');
+});
+test('a validated, successful setup binds precisely the named customer and card, never paid',async()=>{
+ const v=h();
+ assert.deepEqual(await v.api.verifySetupCheckout(v.bound),{state:'pending_card_setup'});
+ v.session.status='complete';
+ const r=await v.api.verifySetupCheckout(v.bound);
+ assert.equal(r.state,'card_registered');assert.equal(r.paymentMethodId,'pm_test123');
+ assert.equal(v.calls.some(x=>x[0].includes('Intent')),false);
+ v.pm.customer='cus_other';await assert.rejects(v.api.verifySetupCheckout(v.bound),/unbound/);
+});
+test('wrong amount, currency, reference, consent, mode or payment method cannot create or confirm a payment',async()=>{
+ const v=h();v.session.status='complete';v.session.livemode=true;
+ await assert.rejects(v.api.verifySetupCheckout(v.bound),/mode mismatch/);
+ v.session.livemode=false;await assert.rejects(v.api.verifySetupCheckout({...v.bound,amountCents:8001}),/terms/);
+ for(const record of [{...v.approved,state:'card_registered'},{...v.approved,approvedAt:null},{...v.approved,consentAccepted:false},{...v.approved,amountCents:8100},{...v.approved,paymentMethodId:'pm_wrong'},{...v.approved,intentCreationUncertain:true}]){
+  await assert.rejects(v.api.createApprovedIntent(record));
+ }
+ assert.equal(v.calls.some(x=>x[0]==='createIntent'),false);
+});
+test('create unconfirmed intent only after approval; persist ID, then confirm exact amount once',async()=>{
+ const v=h();
+ await assert.rejects(v.api.confirmApprovedIntent(v.approved),/Persist/);
+ const intent=await v.api.createApprovedIntent(v.approved);
+ assert.equal(v.calls.filter(x=>x[0]==='confirmIntent').length,0);
+ const record={...v.approved,...intent};
+ const paid=await v.api.confirmApprovedIntent(record);
+ assert.deepEqual(paid,{state:'paid',paymentIntentId:v.pi.id,amountReceived:8000});
+ const repeat=await v.api.confirmApprovedIntent(record);assert.deepEqual(repeat,paid);
+ assert.equal(v.calls.filter(x=>x[0]==='confirmIntent').length,1);
+ assert.equal(v.calls.find(x=>x[0]==='createIntent')[1].amount,8000);
+ assert.deepEqual(v.calls.find(x=>x[0]==='confirmIntent')[2],{off_session:true});
+});
+test('decline and uncertainty are not paid; no new intent on recheck',async()=>{
+ for(const kind of ['failConfirm','unknownConfirm']){
+  const v=h();v.state[kind]=true;
+  const intent=await v.api.createApprovedIntent(v.approved);const record={...v.approved,...intent};
+  const r=await v.api.confirmApprovedIntent(record);
+  assert.equal(r.state,kind==='failConfirm'?'customer_action_required':'pending_verification');
+  const check=await v.api.verifyPayment(record);assert.equal(check.state,r.state);
+  assert.equal(v.calls.filter(x=>x[0]==='createIntent').length,1);
+  assert.equal(v.calls.filter(x=>x[0]==='confirmIntent').length,1);
+ }
+});
+test('full amount must be received and cross-mode/mismatched intents fail closed',async()=>{
+ const v=h();const record={...v.approved,paymentIntentId:v.pi.id};
+ v.pi.status='succeeded';v.pi.amount_received=7999;
+ await assert.rejects(v.api.verifyPayment(record),/Full agreed amount/);
+ v.pi.amount_received=8000;v.pi.livemode=true;
+ await assert.rejects(v.api.verifyPayment(record),/mode mismatch/);
+ v.pi.livemode=false;v.pi.customer='cus_other';
+ await assert.rejects(v.api.verifyPayment(record),/integrity mismatch/);
+});
