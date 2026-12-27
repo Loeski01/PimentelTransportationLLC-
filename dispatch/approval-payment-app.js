@@ -1,0 +1,43 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+const {createApprovalPaymentStore}=require('../booking/approval-payment-store');
+const {createApprovalHoldingStore}=require('../booking/approval-payment-holding');
+const {registerApprovalStoreService}=require('../booking/approval-payment-bridge');
+const {createApprovalFulfillment}=require('./approval-payment-fulfillment');
+const {createApprovalOutbox}=require('./approval-payment-outbox');
+const {registerApprovalFulfillmentService}=require('../booking/approval-payment-fulfillment-bridge');
+const {registerApprovalAdminRoutes,createApprovalChargeClient}=require('./approval-payment-admin');
+function createApprovalDispatch({app,db,requireAdmin,env=process.env}){
+ if(env.APPROVAL_PAYMENT_ENABLED!=='true')return null;
+ const expectedLivemode=env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true';
+ const host=expectedLivemode?'https://pimentel-dispatch-production.onrender.com':'https://pimentel-dispatch-qa-isolated.onrender.com';
+ const secret=env.APPROVAL_PAYMENT_SERVICE_SECRET;
+ if((env.RENDER_EXTERNAL_URL||'').replace(/\/$/,'')!==host||typeof secret!=='string'||Buffer.byteLength(secret)<32||
+   (!expectedLivemode&&env.BOOKING_INTAKE_STAGING_ENABLED!=='true')||
+   (expectedLivemode&&env.BOOKING_INTAKE_STAGING_ENABLED==='true'))throw Error('Unsafe dispatch approval mode');
+ const store=createApprovalPaymentStore({db,expectedLivemode});
+ const holding=createApprovalHoldingStore({db,expectedLivemode});
+ const fulfillment=createApprovalFulfillment({db,expectedLivemode,paymentStore:store});
+ const outbox=createApprovalOutbox({db,expectedLivemode});
+ const charge=createApprovalChargeClient({expectedLivemode,base:expectedLivemode?'https://pimenteltransportationllc.onrender.com/':'https://pimentel-stripe-sandbox-preflight.onrender.com/',secret});
+ registerApprovalStoreService({app,store,expectedLivemode,secret,registerCanonicalRequest:holding.registerRequest,enabled:true});
+ registerApprovalFulfillmentService({app,expectedLivemode,secret,fulfillment,outbox,enabled:true});
+ registerApprovalAdminRoutes({app,db,requireAdmin,expectedLivemode,charge,enabled:true});
+ app.get('/approval-payment-admin-ui.js',requireAdmin,(_req,res)=>res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'approval-payment-admin-ui.js')));
+ return {async migrate(client){
+   await client.query(fs.readFileSync(path.join(__dirname,'../booking/approval-payment-schema-draft.sql'),'utf8'));
+   await client.query(fs.readFileSync(path.join(__dirname,'approval-payment-fulfillment-schema.sql'),'utf8'));
+ },async check(){
+   await db.query('SELECT reference FROM pt_booking_payment_authorizations LIMIT 0');
+   await db.query('SELECT reference FROM pt_booking_payment_dispatch_legs LIMIT 0');
+ }};
+}
+function renderBookingAdmin(source,base,approval){
+ let html=source.replace('__BOOKING_API_BASE__',JSON.stringify(base));
+ if(!approval)return html;
+ const section='<section id="approvalPaymentSection" hidden><h2>Reservas con tarjeta registrada</h2><div id="approvalPaymentList"></div></section>';
+ const insertion='<script src="/approval-payment-admin-ui.js"></script><script>const ptApprovalLoad=window.PimentelApprovalAdmin.mount({section:document.getElementById("approvalPaymentSection"),container:document.getElementById("approvalPaymentList"),message:document.getElementById("message"),refresh:document.getElementById("refresh")});ptApprovalLoad().catch(e=>document.getElementById("message").textContent=e.message);</script>';
+ if(!html.includes('<script>')||!html.includes('</html>'))throw Error('Admin panel layout unexpected');
+ return html.replace('<script>',section+'<script>').replace('</html>',insertion+'</html>');
+}
+module.exports={createApprovalDispatch,renderBookingAdmin};

@@ -12,7 +12,7 @@ function constantSecret(expected,actual){
 // Route wiring is opt-in and must be composed with real, audited persistence
 // and idempotent outbox. Enabled=false registers no routes.
 // Register signed webhook before any express.json global middleware.
-function registerApprovalWebhook({app,express,stripe,webhookSecret,coordinator,store,handleCardRegistered,handlePaid,enabled=false}){
+function registerApprovalWebhook({app,express,stripe,webhookSecret,coordinator,store,handleCardRegistered,handlePaid,handleOutcome,enabled=false}){
  if(!enabled)return;
  if(!webhookSecret||typeof handleCardRegistered!=='function'||typeof handlePaid!=='function')throw Error('Webhook and durable fulfillment required');
  app.post('/api/approval-payment-webhook',express.raw({type:'application/json'}),async(req,res)=>{
@@ -33,7 +33,7 @@ function registerApprovalWebhook({app,express,stripe,webhookSecret,coordinator,s
    }else if(['payment_intent.succeeded','payment_intent.payment_failed','payment_intent.processing'].includes(event.type)){
     if(o.id!==r.paymentIntentId)return res.sendStatus(400);
     const result=await coordinator.reconcilePayment(reference);
-    if(result.state==='paid')await handlePaid(result);
+    if(handleOutcome)await handleOutcome(result);else if(result.state==='paid')await handlePaid(result);
    }
    return res.sendStatus(200);
   }catch{return res.sendStatus(503);}
@@ -49,7 +49,7 @@ function registerApprovalWebhook({app,express,stripe,webhookSecret,coordinator,s
  * requestCancellation: one-use token transaction and cancellation/refund outbox.
  */
 function registerApprovalPaymentHTTP({app,enabled=false,referenceSecret,serviceSecret,prepare,registerRequest,coordinator,store,
- handlePaid,handleCardRegistered,previewCancellation,requestCancellation,rateLimit}){
+ handlePaid,handleCardRegistered,handleOutcome,previewCancellation,requestCancellation,rateLimit}){
  if(!enabled)return;
  if(!constantSecret(referenceSecret,referenceSecret)||!constantSecret(serviceSecret,serviceSecret)||
   [prepare,registerRequest,handlePaid,handleCardRegistered,previewCancellation,requestCancellation,rateLimit].some(f=>typeof f!=='function'))
@@ -93,7 +93,7 @@ function registerApprovalPaymentHTTP({app,enabled=false,referenceSecret,serviceS
   if(!refOK(ref)||typeof adminId!=='string'||!adminId||adminId.length>100)return res.sendStatus(400);
   try{
    const result=await coordinator.approveAndCharge(ref,adminId);
-   if(result.state==='paid')await handlePaid(result);
+   if(handleOutcome)await handleOutcome(result);else if(result.state==='paid')await handlePaid(result);
    return res.json({reference:ref,state:result.state});
   }catch{return generic(res);}
  });

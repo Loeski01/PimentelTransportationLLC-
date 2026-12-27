@@ -65,3 +65,19 @@ provider transmission is not silently retried. The adapter is not mounted.
 The existing admin/driver routes still need explicit payment-managed-trip
 guards before enabling; any adjustment to the fare, trip, cancellation or
 deletion must not bypass reconciliation. In-flight notices require review.
+
+### Cross-server composition (draft, disabled by default)
+An authenticated, fixed-host fulfillment bridge now carries only the allowed
+actions and verifies the mode and reference in each acknowledgement.
+The booking server composes the real gateway, coordinator, remote stores,
+signed webhook, notice sender and public approval routes only when
+`APPROVAL_PAYMENT_ENABLED=true` and separate dedicated secrets are configured.
+Legacy direct booking/create-checkout paths are closed while the feature is
+enabled; the legacy webhook is retained for existing paid bookings. The
+dispatch app composes its real admin and internal endpoints and additive
+migration with explicit QA/production host checks. It inserts the new inbox
+into the current admin page only when enabled. The QA sender never sends
+actual email. Source web customer checkout UI, payment recovery, safe manual
+quote flow, durable reconciliation worker and payment-managed trip mutation
+guards remain prerequisites for live enablement. Do not deploy this main
+dispatch tree over the independently published dispatch branch.

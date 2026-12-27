@@ -37,7 +37,7 @@ function createApprovalPaymentGateway({stripe,expectedLivemode,successUrl,cancel
   sameMeta(customer.metadata,t);
   if(!stripeId(customer.id,'cus'))fail('Invalid customer');
   const session=modeCheck(await stripe.checkout.sessions.create({
-   mode:'setup',currency:'usd',customer:customer.id,metadata:metadataFor(t),
+   mode:'setup',currency:'usd',payment_method_types:['card'],customer:customer.id,metadata:metadataFor(t),
    setup_intent_data:{metadata:metadataFor(t)},success_url:successUrl,cancel_url:cancelUrl
   },{idempotencyKey:idempotency(t,'setup-checkout')}));
   sameMeta(session.metadata,t);

@@ -89,9 +89,16 @@ function createApprovalPaymentStore({db,expectedLivemode}){
  }
  async function recordNonPaid(reference,{paymentIntentId,state}){
   if(!idOK(paymentIntentId,'pi')||!['pending_verification','customer_action_required'].includes(state))fail('Invalid payment state');
-  return update(reference,`UPDATE pt_booking_payment_authorizations SET state=$4,updated_at=NOW()
+  const q=await db.query(`WITH updated AS (
+    UPDATE pt_booking_payment_authorizations SET state=$4,updated_at=NOW()
     WHERE reference=$1 AND stripe_livemode=$2 AND stripe_payment_intent_id=$3 AND state IN ('approved_pending_payment','pending_verification','customer_action_required')
-    AND cancellation_requested_at IS NULL AND amount_received_cents=0`,[paymentIntentId,state]);
+    AND cancellation_requested_at IS NULL AND amount_received_cents=0 RETURNING *
+   ), notices AS (
+    INSERT INTO pt_booking_payment_outbox(reference,notice_type,recipient)
+    SELECT u.reference,'payment_action_required',r.recipient FROM updated u CROSS JOIN (VALUES ('customer'),('admin')) r(recipient)
+    WHERE u.state='customer_action_required' ON CONFLICT DO NOTHING
+   ) SELECT * FROM updated`,[...args(reference),paymentIntentId,state]);
+  return rowRecord(q.rows[0]);
  }
  async function storeCancellationGrant(reference,{hash,expiresAt}){
   if(!/^[a-f0-9]{64}$/.test(hash||'')||!Number.isFinite(instant(expiresAt)))fail('Invalid cancellation grant');
@@ -141,12 +148,19 @@ function createApprovalPaymentStore({db,expectedLivemode}){
  }
  async function recordVerifiedRefund(reference,{refundId,amountRefundedCents,status}){
   if(!idOK(refundId,'re')||!Number.isSafeInteger(amountRefundedCents)||amountRefundedCents<1||!['pending','succeeded'].includes(status))fail('Invalid refund evidence');
-  return update(reference,`UPDATE pt_booking_payment_authorizations SET stripe_refund_id=$3,
+  const q=await db.query(`WITH updated AS (
+   UPDATE pt_booking_payment_authorizations SET stripe_refund_id=$3,
    amount_refunded_cents=CASE WHEN $5='succeeded' THEN $4 ELSE 0 END,
    state=CASE WHEN $5='succeeded' AND $4=amount_received_cents THEN 'refunded'
               WHEN $5='succeeded' THEN 'partially_refunded' ELSE 'refund_pending' END,updated_at=NOW()
    WHERE reference=$1 AND stripe_livemode=$2 AND state='refund_pending' AND refund_claimed_at IS NOT NULL
-   AND refund_due_cents=$4 AND (stripe_refund_id IS NULL OR stripe_refund_id=$3)`,[refundId,amountRefundedCents,status]);
+   AND refund_due_cents=$4 AND (stripe_refund_id IS NULL OR stripe_refund_id=$3) RETURNING *
+   ), notices AS (
+    INSERT INTO pt_booking_payment_outbox(reference,notice_type,recipient)
+    SELECT u.reference,'refund_confirmed',r.recipient FROM updated u CROSS JOIN (VALUES ('customer'),('admin')) r(recipient)
+    WHERE u.state IN ('refunded','partially_refunded') ON CONFLICT DO NOTHING
+   ) SELECT * FROM updated`,[...args(reference),refundId,amountRefundedCents,status]);
+  return rowRecord(q.rows[0]);
  }
  return {load,register,bindSetup,registerCard,approve,claimIntentCreation,storeIntent,claimConfirmation,recordVerifiedPayment,recordNonPaid,storeCancellationGrant,claimCustomerCancellation,claimRefund,recordVerifiedRefund};
 }
