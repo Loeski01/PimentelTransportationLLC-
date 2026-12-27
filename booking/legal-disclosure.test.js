@@ -44,3 +44,14 @@ test('privacy and SMS terms disclose identity, consent, frequency, rates, suppor
  assert.match(terms,/50% of amounts paid are refundable/);
  assert.match(terms,/Flight delay does not automatically cancel the ride/i);
 });
+
+test('approval rollout legal pages distinguish card registration from funds and preserve cancellation policy',()=>{
+ const terms=read('terms.html'),privacy=read('privacy.html');
+ assert.match(terms,/Registration does not charge the fare or guarantee funds/);
+ assert.match(terms,/El registro no cobra la tarifa ni garantiza fondos/);
+ assert.match(terms,/secure cancellation link/);
+ assert.match(terms,/enlace seguro de cancelación/);
+ assert.match(terms,/Existing reservations and explicitly agreed payment arrangements retain their original terms/);
+ assert.match(privacy,/We do not store full card numbers or security codes/);
+ assert.match(privacy,/No almacenamos números completos ni códigos de seguridad/);
+});

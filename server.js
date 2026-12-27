@@ -18,18 +18,25 @@ app.use((req, res, next) => {
 
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripeSandbox = process.env.STRIPE_BOOKING_SANDBOX === 'true';
+const approvalPaymentEnabled=process.env.APPROVAL_PAYMENT_ENABLED==='true';
 if(stripeSandbox && (!stripeKey?.startsWith('sk_test_') || process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED === 'true' || process.env.ROUND_TRIP_PRODUCTION_ENABLED === 'true' || process.env.BREVO_API_KEY || process.env.SMTP_APP_PASSWORD)) throw Error('Unsafe sandbox configuration');
 const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRetries: 0 }) : null;
 // The preflight host never accepts other routes that could create or send a commercial booking.
 if(stripeSandbox){
  const testApi=new Set(['/api/quote','/api/round-trip-quote','/api/stripe-booking-checkout',
    '/api/stripe-booking-webhook','/api/stripe-booking-cancel','/api/stripe-booking-reconcile','/api/child-seat-booking']);
+ if(approvalPaymentEnabled)for(const route of ['/api/approval-payment/setup','/api/approval-payment/setup-status','/api/approval-payment/setup-abandon','/api/approval-payment/recovery-status','/api/approval-payment/recover','/api/approval-payment-webhook','/api/approval-payment/cancel-preview','/api/approval-payment/cancel','/api/manual-quote/request','/api/manual-quote/preview','/api/manual-quote/accept'])testApi.add(route);
  app.use((req,res,next)=>{
-  if(!['GET','HEAD'].includes(req.method)&&!(req.method==='POST'&&testApi.has(req.path)))return res.sendStatus(404);
+  if(!['GET','HEAD'].includes(req.method)&&!(req.method==='POST'&&(testApi.has(req.path)||(approvalPaymentEnabled&&/^\/api\/internal\/approval-payment\/PT-A-[A-F0-9]{24}\/(approve|cancel-company)$/.test(req.path)||approvalPaymentEnabled&&/^\/api\/internal\/manual-quote\/PT-Q-[A-F0-9]{24}\/issue$/.test(req.path)))))return res.sendStatus(404);
   next();
  });
  const path=require('node:path');
  app.use('/assets',express.static(path.join(__dirname,'assets'),{index:false,redirect:false}));
+ if(approvalPaymentEnabled){
+  app.get('/cancelar-reserva.html',(_req,res)=>res.sendFile(path.join(__dirname,'cancelar-reserva.html')));
+  app.get('/recuperar-pago.html',(_req,res)=>res.sendFile(path.join(__dirname,'recuperar-pago.html')));
+  app.get('/cotizacion-reserva.html',(_req,res)=>res.sendFile(path.join(__dirname,'cotizacion-reserva.html')));
+ }
  app.get('/booking/hourly-form-integration.js',(_req,res)=>res.sendFile(path.join(__dirname,'booking/hourly-form-integration.js')));
  app.get('/',(_req,res)=>{
   const source=require('node:fs').readFileSync(path.join(__dirname,'index.html'),'utf8');
@@ -68,15 +75,72 @@ app.get("/api/child-seat-booking",(_req,res)=>{
  res.json({available:true});
 });
 const stripeBookingSecret=process.env.STRIPE_BOOKING_WEBHOOK_SECRET;
+// Opt-in only once both exact service hosts and isolated E2E verification are ready.
+const approvalComponents=approvalPaymentEnabled?(()=>{
+ const expectedLivemode=!stripeSandbox;
+ const keyPrefix=expectedLivemode?'sk_live_':'sk_test_';
+ const serviceSecret=process.env.APPROVAL_PAYMENT_SERVICE_SECRET,referenceSecret=process.env.APPROVAL_PAYMENT_REFERENCE_SECRET,
+   cancellationSecret=process.env.APPROVAL_PAYMENT_CANCELLATION_SECRET,webhookSecret=process.env.APPROVAL_PAYMENT_WEBHOOK_SECRET;
+ if(!stripe||!stripeKey.startsWith(keyPrefix)||[serviceSecret,referenceSecret,cancellationSecret].some(s=>typeof s!=='string'||Buffer.byteLength(s)<32)||
+  new Set([serviceSecret,referenceSecret,cancellationSecret]).size!==3||!webhookSecret||
+  (!stripeSandbox&&(!process.env.BREVO_API_KEY||!process.env.BREVO_SENDER_EMAIL)))throw Error('Required isolated approval payment configuration missing');
+ const remoteOpts={expectedLivemode,base:expectedLivemode?'https://pimentel-dispatch-production.onrender.com/':'https://pimentel-dispatch-qa-isolated.onrender.com/',secret:serviceSecret};
+ const store=require('./booking/approval-payment-bridge').createRemoteApprovalStore(remoteOpts);
+ const remote=require('./booking/approval-payment-fulfillment-bridge').createRemoteApprovalFulfillment(remoteOpts);
+ const manualRemote=require('./booking/approval-manual-quote-bridge').createRemoteManualQuote(remoteOpts);
+ const site=expectedLivemode?SITE+BASE_PATH+'/':'https://pimentel-stripe-sandbox-preflight.onrender.com/';
+ const gateway=require('./booking/approval-payment-gateway').createApprovalPaymentGateway({stripe,expectedLivemode,
+  successUrl:site+'?approval_setup=success&session_id={CHECKOUT_SESSION_ID}#reserva',cancelUrl:site+'?approval_setup=cancelled#reserva'});
+ const coordinator=require('./booking/approval-payment-coordinator').createApprovalPaymentCoordinator({store,gateway});
+ const handler=require('./booking/approval-payment-notices').createApprovalNoticeHandler({remote,coordinator,expectedLivemode,cancellationSecret,
+  notificationEmail:stripeSandbox?'owner@example.invalid':(process.env.BOOKING_NOTIFY_EMAIL||'Cesarloeski17@gmail.com'),
+  sendEmail:stripeSandbox?async()=>{}:sendBookingEmail});
+ const publishableKey=process.env.APPROVAL_PAYMENT_PUBLISHABLE_KEY;
+ if(!publishableKey?.startsWith(expectedLivemode?'pk_live_':'pk_test_'))throw Error('Matching Stripe publishable key required for recovery');
+ return {store,remote,manualRemote,gateway,coordinator,handler,serviceSecret,referenceSecret,webhookSecret,cancellationSecret,publishableKey,expectedLivemode};
+})():null;
+if(approvalComponents){
+ const c=approvalComponents;
+ require('./booking/approval-payment-http').registerApprovalWebhook({app,express,stripe,webhookSecret:c.webhookSecret,coordinator:c.coordinator,store:c.store,...c.handler,enabled:true});
+}
 const registerStripeBookingRoutes=stripe&&stripeBookingSecret
  ? require("./booking/stripe-booking").registerStripeBooking({
   app,express,stripe,secret:stripeBookingSecret,site:stripeSandbox ? "https://pimentel-stripe-sandbox-preflight.onrender.com/" : SITE+BASE_PATH+"/",
   prepare:preparePaidBooking,forward:forwardPaidBooking,notify:notifyPaidBooking,
-  checkoutEnabled:process.env.STRIPE_BOOKING_CHECKOUT_ENABLED==='true',
+  checkoutEnabled:!approvalPaymentEnabled&&process.env.STRIPE_BOOKING_CHECKOUT_ENABLED==='true',
   ignoredSessionId:process.env.STRIPE_BOOKING_IGNORED_SESSION_ID
  })
  : null;
 app.use(express.json({limit:"10kb"}));
+if(approvalComponents){
+ const c=approvalComponents,throttle=new Map();
+ const rateLimit=(req,res,next)=>{
+  const key=String(req.ip||'unknown'),now=Date.now(),previous=throttle.get(key);
+  if(throttle.size>5000)throttle.clear();
+  const current=previous&&now-previous.start<60000?previous:{start:now,count:0};
+  if(++current.count>20)return res.sendStatus(429);
+  throttle.set(key,current);next();
+ };
+ const directLegacy=new Set(['/api/booking-request','/api/hourly-booking-request','/api/round-trip-request','/api/test/round-trip-request','/api/stripe-booking-checkout']);
+ app.use((req,res,next)=>req.method==='POST'&&directLegacy.has(req.path)?res.status(409).json({error:'Please use secure card authorization for new reservations.'}):next());
+ require('./booking/approval-payment-http').registerApprovalPaymentHTTP({app,enabled:true,referenceSecret:c.referenceSecret,serviceSecret:c.serviceSecret,
+  prepare:async body=>{
+   const canonical=await preparePaidBooking(body);
+   if(canonical.service==='hourly')canonical.booking.durationMinutes=Math.round(body.hours*60);
+   return canonical;
+  },registerRequest:c.store.registerRequest,coordinator:c.coordinator,store:c.store,...c.handler,rateLimit});
+ require('./booking/approval-payment-recovery').registerPaymentRecovery({app,store:c.store,gateway:c.gateway,coordinator:c.coordinator,handleOutcome:c.handler.handleOutcome,secret:c.cancellationSecret,publishableKey:c.publishableKey,expectedLivemode:c.expectedLivemode,rateLimit});
+ const manualWorker=require('./booking/approval-manual-quote-http').registerManualQuoteHTTP({app,remote:c.manualRemote,coordinator:c.coordinator,
+  prepare:body=>preparePaidBooking({...body,service:'transfer'},{manualQuote:true}),serviceSecret:c.serviceSecret,referenceSecret:c.referenceSecret,
+  quoteSecret:c.cancellationSecret,expectedLivemode:c.expectedLivemode,rateLimit,
+  sendEmail:stripeSandbox?async()=>{}:sendBookingEmail,notificationEmail:stripeSandbox?'owner@example.invalid':(process.env.BOOKING_NOTIFY_EMAIL||'Cesarloeski17@gmail.com')});
+ const worker=require('./booking/approval-payment-worker').createApprovalWorker({remote:c.remote,coordinator:c.coordinator,handler:c.handler,
+  logger:r=>{if(r.failures)console.warn('APPROVAL_RECONCILIATION',r);}});
+ const timer=setInterval(()=>{worker.run().catch(()=>console.warn('APPROVAL_RECONCILIATION_BATCH_UNAVAILABLE'));manualWorker.deliverPending().catch(()=>console.warn('APPROVAL_QUOTE_NOTICES_UNAVAILABLE'));},60000);
+ timer.unref();
+
+}
+app.get('/api/approval-payment-availability',(_req,res)=>{res.setHeader('Cache-Control','no-store');res.json({available:!!approvalComponents});});
 if(registerStripeBookingRoutes)registerStripeBookingRoutes();
 else app.get("/api/stripe-booking-availability",(req,res)=>{
  res.setHeader("Cache-Control","no-store");
@@ -877,7 +941,7 @@ function paidBookingForwarder(service){
  });
 }
 
-async function preparePaidBooking(body){
+async function preparePaidBooking(body,{manualQuote=false}={}){
  const {service,expectedFareCents,sourceVehicle,tipPercent=0,tipCents=0}=body;
  const tier=clean(body.tier,20),name=clean(body.name,100),email=clean(body.email,254);
  const phone=clean(body.phone,40),from=clean(body.from,200),to=clean(body.to,200);
@@ -889,13 +953,17 @@ async function preparePaidBooking(body){
     (passengers!=="6 or more / 6 o más"&&(!/^\d{1,2}$/.test(passengers)||Number(passengers)<1||Number(passengers)>30))||
     (sourceVehicle!=null&&!vehicleLabel(sourceVehicle))||
     ![0,10,15,20].includes(tipPercent)||!Number.isSafeInteger(tipCents)||tipCents<0||
-    tipCents>100000||(tipPercent&&tipCents)||!Number.isSafeInteger(expectedFareCents))
+    tipCents>100000||(tipPercent&&tipCents)||(!manualQuote&&!Number.isSafeInteger(expectedFareCents))||(manualQuote&&service!=='transfer'))
   throw new QuoteError(400,"BOOKING_INVALID","Check the trip and payment details. / Revisa los datos del viaje y el pago.");
  const stops=bookingStops(body.stops);
  if(service==="hourly"&&(stops.length||body.returnStops!==undefined)) throw new QuoteError(400,"INVALID_STOPS","Use the itinerary for hourly service. / Usa el itinerario para servicios por horas.");
  const seats=bookingChildSeats(body,service,tier,passengers);
  await paidBookingForwarder(service).verifyReady({orderedStops:Boolean(stops.length||bookingStops(body.returnStops).length)});
  const booking={name,email,phone,from,to,date,time,passengers,tier,details,...(stops.length ? {stops} : {}),...bookingDriverDetails(body,seats,service==="round_trip"),...(sourceVehicle?{sourceVehicle}:{}),...(body.arrivalSmsConsentVersion==="arrival-sms-en-v1"?{arrivalSmsConsentVersion:body.arrivalSmsConsentVersion}:{})};
+ if(manualQuote){
+  if(seats.note)booking.details=[seats.note,booking.details].filter(Boolean).join("\n");
+  return {service,booking,manualTerms:{tipPercent,tipCents,seatFeeCents:seats.feeCents||0}};
+ }
  let fareCents;
  if(service==="round_trip"){
   const fare=await calculateRoundTrip({...body,from,to,date,time,tier});
