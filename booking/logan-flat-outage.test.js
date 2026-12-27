@@ -34,20 +34,17 @@ function harness({wrongNumber=false,refuseCensus=false,promotion=true,duplicate=
  async function run(route,body){let code=200,data;await routes[route]({body},{setHeader(){},status(n){code=n;return this},json(x){data=JSON.parse(JSON.stringify(x));}});return {code,data};}
  return {run,requested};
 }
-test('when routing vendors are down, verified Roxbury and West Roxbury direct Logan fares remain available both directions',async()=>{
+test('when routing vendors are down, no unmeasured flat fare bypasses the road-mile cap',async()=>{
  for(const [from,to] of [[rox,airport],[airport,west],[airport,rox],[west,airport]]){
-  for(const [tier,amount] of [['luxury',8000],['cadillac',10000],['sedan',8500]]){
+  for(const tier of ['luxury','cadillac','sedan']){
    const {data,code}=await harness().run('/api/quote',{from,to,tier});
-   assert.equal(code,200);
-   assert.equal(data.amount,amount);assert.equal(data.discountCents,0);assert.equal(data.airportFee,0);
-   assert.equal(data.pricingRule,'logan_suv_flat');assert.equal(data.routeDetailsUnavailable,true);
-   assert.equal(data.miles,null);assert.equal(data.minutes,null);
+   assert.equal(code,503);assert.equal(data.amount,undefined);
   }
  }
 });
-test('fixed Logan round trip totals both existing flat fares without estimating mileage',async()=>{
+test('round trip must verify both driving routes before applying a flat fare',async()=>{
  const {code,data}=await harness().run('/api/round-trip-quote',{from:west,to:airport,tier:'luxury',date:'2027-01-05',time:'09:00',returnDate:'2027-01-05',returnTime:'14:00'});
- assert.equal(code,200);assert.equal(data.totalCents,16000);assert.equal(data.discountCents,0);assert.equal(data.outbound.miles,null);assert.equal(data.inbound.minutes,null);
+ assert.equal(code,503);assert.equal(data.totalCents,undefined);
 });
 test('the fallback cannot guess fare for stops, Comfort, hotels, unmatched or out-of-radius addresses',async()=>{
  const bad=[
@@ -65,8 +62,8 @@ test('the fallback cannot guess fare for stops, Comfort, hotels, unmatched or ou
  ];
  for(const [body,flags] of bad){const r=await harness(flags).run('/api/quote',body);assert.equal(r.code,503,JSON.stringify(body));assert.equal(r.data.amount,undefined);}
 });
-test('website accepts a verified flat fare without showing invented trip distance',()=>{
+test('website still supports the manual quote path when route data is unavailable',()=>{
  const ui=fs.readFileSync(path.join(root,'index.html'),'utf8');
  assert.match(ui,/verifiedFlatOnly=!stops.length&&data.pricingRule==='logan_suv_flat'&&data.routeDetailsUnavailable===true&&data.miles===null&&data.minutes===null/);
- assert.match(ui,/Distance and travel time temporarily unavailable/);
+ assert.match(ui,/Unable to calculate the fare. You can request a quote/);
 });

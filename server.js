@@ -343,6 +343,7 @@ function airportPickup(address, location) {
 const LOGAN_REFERENCE = {lat: 42.36294444, lon: -71.00638889};
 const LOGAN_PROMOTION_RADIUS_MILES = 6;
 const LOGAN_SUV_RADIUS_MILES = 10;
+const LOGAN_FLAT_MAX_ROAD_MILES = 12;
 const LOGAN_SUV_FLAT_FARE = 80;
 const SUV_FIRST_TIER_MILES = 30;
 const SUV_MID_TIER_LIMIT_MILES = 100;
@@ -430,46 +431,15 @@ async function getRoute(from, to, stops = []) {
   });
 }
 
-function exactLoganForFlatFare(address) {
-  return LOGAN_QUOTE_ALIASES.test(address.trim()) ||
-    /^1\s+harborside\s+(?:dr\.?|drive)(?:\s*,\s*|\s+)boston(?:\s*,\s*|\s+)(?:ma|massachusetts)(?:\s+02128)?(?:\s*,\s*(?:usa|united states))?$/i.test(address.trim());
-}
-async function verifiedLoganFlatFare(from,to,tier,stops,error) {
-  // Road distance doesn't set the published flat fare. Never estimate it or a
-  // detour when routing is down, and never use an unverified address.
-  if(['ADDRESS_NEEDS_ZIP','ADDRESS_NEEDS_DETAIL'].includes(error.code)||process.env.CENSUS_BACKUP_GEOCODING!=='true'||stops.length||!['luxury','cadillac','sedan'].includes(tier)||
-      (error instanceof QuoteError&&error.status<500&&error.code!=="ADDRESS_NOT_FOUND"))return null;
-  const fromLogan=exactLoganForFlatFare(from),toLogan=exactLoganForFlatFare(to);
-  if(fromLogan===toLogan)return null;
-  const other=fromLogan?to:from;
-  if(knownBostonStreetZipConflict(other)||/\b(?:airport|logan)\b/i.test(other))return null;
-  const {locateWithCensus}=require('./booking/census-geocoder');
-  let place;
-  try{
-    place=await locateWithCensus(other,AbortSignal.timeout(4500),getJSON);
-  }catch{return null;}
-  // Census interpolates positions. Keep a conservative buffer near the 10-mile boundary.
-  if(!place||insideLoganAirport(place)||!insideLoganRadius(place,LOGAN_SUV_RADIUS_MILES-0.5))return null;
-  const base=tier==='cadillac'?100:tier==='sedan'?85:LOGAN_SUV_FLAT_FARE;
-  const quote={tier,miles:null,minutes:null,base,mileage:0,time:0,airportFee:0,amount:base*100,
-    currency:'usd',minimumFareCents:base*100,pricingRule:'logan_suv_flat',routeDetailsUnavailable:true};
-  Object.defineProperties(quote,{transportOnlyCents:{value:quote.amount},loganLocalTransfer:{value:true}});
-  return quote;
-}
-
 async function calculateFare(from, to, tier = 'luxury', stops = []) {
   if (!validTier(tier)) throw new QuoteError(400, 'INVALID_TIER', 'Selecciona una categoría de servicio válida.');
   const rates = SERVICE_RATES[tier];
   const key = JSON.stringify([from, to, tier, stops]);
   const cached = quoteCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.value;
-  let mapped;
-  try{mapped=await getRoute(from,to,stops);}
-  catch(error){
-    const fixed=await verifiedLoganFlatFare(from,to,tier,stops,error);
-    if(!fixed)throw error;
-    return fixed;
-  }
+  // A flat fare requires a measured driving route. The existing verified-route
+  // cache remains available, but a geocoded radius alone cannot establish the cap.
+  const mapped=await getRoute(from,to,stops);
   const {a,b,route,intermediate}=mapped;
   const miles = route.distance / 1609.344;
   const minutes = route.duration / 60;
@@ -482,13 +452,14 @@ async function calculateFare(from, to, tier = 'luxury', stops = []) {
   const radius = suv ? LOGAN_SUV_RADIUS_MILES : LOGAN_PROMOTION_RADIUS_MILES;
   const loganLocalTransfer = (loganPickup && insideLoganRadius(b, radius)) ||
     (loganDropoff && insideLoganRadius(a, radius));
-  const flatLogan = suv && loganLocalTransfer && intermediate.every(point=>insideLoganRadius(point, radius));
+  const flatLogan = suv && loganLocalTransfer && miles <= LOGAN_FLAT_MAX_ROAD_MILES + 1e-9 &&
+    intermediate.every(point=>insideLoganRadius(point, radius));
   const pricedMileage = distance => suv
     ? Math.min(distance, SUV_FIRST_TIER_MILES) * rates.mile +
       Math.max(0, Math.min(distance, SUV_MID_TIER_LIMIT_MILES) - SUV_FIRST_TIER_MILES) * (SUV_MID_TIER_MILE_RATE + (cadillac ? 0.50 : 0)) +
       Math.max(0, distance - SUV_MID_TIER_LIMIT_MILES) * rates.mile
     : distance * rates.mile;
-  const minimum = (cadillac && (loganPickup || loganDropoff)) || (suv && loganLocalTransfer && stops.length)
+  const minimum = (cadillac && (loganPickup || loganDropoff)) || (suv && loganLocalTransfer)
     ? loganFlatFare : rates.minimum;
   const airportFee = loganPickup ? (suv ? 0 : 10) : (!pickupLodging && airportPickup(from, a) ? 10 : 0);
   const longSuvTrip = suv && !flatLogan && miles > SUV_MID_TIER_LIMIT_MILES + 1e-9;
@@ -501,8 +472,8 @@ async function calculateFare(from, to, tier = 'luxury', stops = []) {
   const quote = { tier, miles, minutes, base: flatLogan ? loganFlatFare : rates.base,
     mileage, time, airportFee: flatLogan ? 0 : airportFee,
     amount: Math.round((flatLogan ? transportFare : Math.max(minimum, transportFare + airportFee)) * 100),
-    currency: "usd", ...((cadillac || (suv && loganLocalTransfer && stops.length)) ? { minimumFareCents: minimum * 100 } : {}),
-    ...(flatLogan ? {pricingRule: stops.length ? 'logan_suv_flat_with_detour' : 'logan_suv_flat'} : {}),
+    currency: "usd", ...((cadillac || (suv && loganLocalTransfer)) ? { minimumFareCents: minimum * 100 } : {}),
+    ...(flatLogan ? {pricingRule: stops.length ? 'logan_suv_flat_with_detour' : 'logan_suv_flat'} : suv && loganLocalTransfer ? {pricingRule:'logan_road_mileage'} : {}),
     ...(stops.length ? {stops} : {}),
     ...(longSuvTrip ? {promotionExclusion: 'suv_over_100_miles'} : {}) };
   if (quoteCache.size >= 500) quoteCache.delete(quoteCache.keys().next().value);
