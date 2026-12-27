@@ -347,7 +347,7 @@ document.documentElement.lang = siteLanguage;
 <div class="rate-table" style="max-width:760px;margin:20px auto 0;overflow-x:auto">
 <table style="width:100%;border-collapse:collapse;text-align:left;font-size:14px"><caption style="color:#e6c477;padding:8px"><span data-es="TARIFARIO">RATE GUIDE</span></caption><thead><tr><th style="padding:10px;border-bottom:1px solid #63502a"><span data-es="Rate">Concepto</span></th><th style="padding:10px;border-bottom:1px solid #63502a"><span data-es="SUV ejecutiva negra">Executive Black SUV</span></th><th>Cadillac Premium</th><th style="padding:10px;border-bottom:1px solid #63502a">Comfort</th></tr></thead><tbody><tr><td style="padding:10px">Base</td><td>$35</td><td>$35</td><td>$30</td></tr><tr><td style="padding:10px"><span data-es="Milla">Mile</span></td><td><span data-es="$3.50 primeras 30 millas; $3 de la 31 a la 100; $3.50 por cada milla adicional">$3.50 first 30 road miles; $3 for miles 31–100; $3.50 per mile after 100</span></td><td><span data-es="$4 primeras 30 millas; $3.50 de la 31 a la 100; $4 por milla adicional">$4 first 30 road miles; $3.50 for miles 31–100; $4 per mile after 100</span></td><td>$2.75</td></tr><tr><td style="padding:10px"><span data-es="Minuto">Minute</span></td><td>$0.50</td><td>$0.50</td><td>$0.35</td></tr><tr><td style="padding:10px"><span data-es="Mínimo">Minimum</span></td><td>$75</td><td>$90</td><td>$55</td></tr><tr><td style="padding:10px"><span data-es="Por hora">Hourly</span></td><td>$95</td><td>$110</td><td>$75</td></tr><tr><td style="padding:10px"><span data-es="Mínimo por horas">Hourly minimum</span></td><td><span data-es="3 horas">3 hours</span></td><td><span data-es="3 horas">3 hours</span></td><td><span data-es="2 horas">2 hours</span></td></tr></tbody></table>
 </div>
-<p class="vehicle-notice"><span data-es="Suburban: $80, Cadillac: $100 y sedán de lujo: $85 por trayecto hacia o desde Boston Logan cuando la otra dirección queda a 10 millas o menos en línea recta y el recorrido completo no supera 12 millas por carretera. Si supera ese límite dentro del radio, se calcula por distancia y tiempo, sin descuento y respetando el mínimo de la categoría. Sin recargo de Logan sobre esa tarifa fija.">Suburban: $80, Cadillac: $100 and Luxury Sedan: $85 each way to or from Boston Logan when the other address is within 10 miles in a straight line and the complete driving route is no longer than 12 miles. Longer drives within the radius are priced by distance and time without a discount, subject to the category minimum. No Logan surcharge on the flat fare.</span></p>
+<p class="vehicle-notice"><span data-es="Suburban: $80, Cadillac: $100 y sedán de lujo: $85 por trayecto hacia o desde Boston Logan cuando la otra dirección queda a 10 millas o menos en línea recta. Sin recargo de Logan ni descuento sobre esa tarifa fija.">Suburban: $80, Cadillac: $100 and Luxury Sedan: $85 each way to or from Boston Logan when the other address is within 10 miles in a straight line. No Logan surcharge or discount on this flat fare.</span></p>
 <p class="vehicle-notice"><span data-es="La promoción del 10% no aplica a viajes en Suburban, Cadillac o sedán de lujo si un trayecto supera 100 millas por carretera.">The 10% promotion does not apply to Suburban, Cadillac or Luxury Sedan trips when any leg exceeds 100 road miles.</span></p>
 <p class="vehicle-notice"><span data-es="Suburban y sedán de lujo comparten la tarifa por milla y minuto y tienen un mínimo de $75 por trayecto después de descuentos. Los servicios por hora no tienen descuento.">Suburban and Luxury Sedan share mileage and time rates and have a $75 minimum per leg after discounts. Hourly services are not discounted.</span></p>
 <p class="vehicle-notice"><span data-es="La asignación del vehículo está sujeta a disponibilidad y aprobación. Las tarifas estimadas pueden excluir peajes, estacionamiento, tiempo de espera y cargos de aeropuerto.">Vehicle assignment is subject to availability and approval. Estimated fares may exclude tolls, parking, wait time and airport fees.</span></p>
@@ -405,13 +405,9 @@ document.documentElement.lang = siteLanguage;
 <label for="nombre"><span data-es="Nombre completo *">Full name *</span></label><input id="nombre" required maxlength="100" autocomplete="name">
 <label for="telefono"><span data-es="Phone / Teléfono *">Phone *</span></label><input id="telefono" type="tel" required maxlength="40" autocomplete="tel">
 <label class="arrival-sms-opt-in" for="arrivalSmsOptIn" style="display:flex;align-items:flex-start;gap:.55rem">
- <input id="arrivalSmsOptIn" type="checkbox" aria-describedby="arrivalSmsDisclosure" style="width:auto;flex:none">
+ <input id="arrivalSmsOptIn" type="checkbox" style="width:auto;flex:none">
  <span data-es="Acepto recibir de Pimentel Transportation LLC un SMS en inglés cuando mi chofer llegue al punto de recogida, por cada trayecto reservado. Es opcional y pueden aplicar tarifas de mensajes.">I agree to receive one Pimentel Transportation LLC text in English when my driver arrives for each booked pickup. Optional; message and data rates may apply.</span>
 </label>
-<p id="arrivalSmsDisclosure" class="sms-disclosure" style="font-size:.85rem;line-height:1.55;margin:.25rem 0 .9rem">
- <span data-es="Un mensaje de llegada por recogida reservada si aceptas. No es requisito para reservar. Responde STOP para dejar de recibir SMS o HELP para ayuda. También puedes llamarnos al">One arrival text per booked pickup if you opt in. Not required to book. Reply STOP to opt out or HELP for help. You can also call us at</span> <a href="tel:+16175188281">617-518-8281</a>.
- <a href="./privacy.html" target="_blank" rel="noopener noreferrer"><span data-es="Política de privacidad">Privacy Policy</span></a> · <a href="./terms.html" target="_blank" rel="noopener noreferrer"><span data-es="Términos del servicio">Terms of Service</span></a>
-</p>
 <label for="email"><span data-es="Email / Correo electrónico *">Email *</span></label><input id="email" type="email" required maxlength="254" autocomplete="email" placeholder="customer@example.com" data-es-placeholder="cliente@example.com">
 <div id="standardSchedule"><div id="pickupSchedule"><label for="fecha"><span data-es="Pickup date / Fecha *">Pickup date *</span></label><input id="fecha" type="date" required>
 <label for="hora"><span data-es="Pickup time / Hora *">Pickup time *</span></label><input id="hora" type="time" required>
@@ -448,8 +444,7 @@ document.documentElement.lang = siteLanguage;
 <input id="returnFlightNumber" maxlength="14" placeholder="B6123" autocomplete="off" hidden disabled>
 <div id="bookingDetailFields"><label for="detalles"><span data-es="Otros detalles">Other details</span></label><textarea id="detalles" rows="3"></textarea></div>
 <div id="bookingPaymentControls"><label for="pago"><span data-es="Forma de pago">Payment method</span></label><select id="pago"><option value="now" disabled>Pay now with Stripe</option><option value="coordinate" selected>Zelle or Venmo</option><option value="later">Pay after trip</option></select>
-<p id="legacyPaymentExplanation" style="font-size:13px"><span data-es="Pagar en línea no confirma el viaje. La reserva requiere aprobación.">Paying online does not confirm your ride. Bookings require approval.</span></p>
-<p id="approvalPaymentExplanation" style="font-size:13px" hidden><span data-es="Registra tu tarjeta de forma segura en Stripe. Autorizas solamente el total mostrado. No se realizará ningún cobro hasta que aprobemos la reserva; el viaje se confirma únicamente al verificar el pago.">Securely register your card with Stripe. You authorize only the displayed total. No charge is made until we approve the reservation; your ride is confirmed only once payment is verified.</span></p>
+<p style="font-size:13px"><span data-es="Pagar en línea no confirma el viaje. La reserva requiere aprobación.">Paying online does not confirm your ride. Bookings require approval.</span></p>
 <div id="bookingTransfer">
 <p><span data-es="Zelle y Venmo están disponibles después de enviar una solicitud con tarifa verificada.">Zelle and Venmo are available after you submit a request with a verified fare.</span></p>
 <div id="bookingTransferDetails" hidden>
@@ -514,10 +509,6 @@ document.documentElement.lang = siteLanguage;
 <div class="premium-footer-rule" aria-hidden="true"></div>
 <p class="premium-footer-tagline"><span data-es="Transporte de lujo | Boston y Massachusetts">Luxury Transportation | Boston &amp; Massachusetts</span></p>
 <aside class="booking-qr footer-booking-qr" aria-label="Booking QR code" data-es-aria-label="Código QR para reservas"><h2><span data-es="ESCANEA Y RESERVA">SCAN TO BOOK</span><br></h2><a href="#cotizar" aria-label="Open booking form" data-es-aria-label="Abrir formulario de reservas"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 41 41" role="img" aria-label="QR code for Pimentel Transportation bookings" shape-rendering="crispEdges" data-es-aria-label="QR para abrir las reservas de Pimentel Transportation"><rect width="100%" height="100%" fill="white"/><path d="M4 4h1v1h-1z M5 4h1v1h-1z M6 4h1v1h-1z M7 4h1v1h-1z M8 4h1v1h-1z M9 4h1v1h-1z M10 4h1v1h-1z M12 4h1v1h-1z M13 4h1v1h-1z M14 4h1v1h-1z M15 4h1v1h-1z M17 4h1v1h-1z M18 4h1v1h-1z M25 4h1v1h-1z M26 4h1v1h-1z M30 4h1v1h-1z M31 4h1v1h-1z M32 4h1v1h-1z M33 4h1v1h-1z M34 4h1v1h-1z M35 4h1v1h-1z M36 4h1v1h-1z M4 5h1v1h-1z M10 5h1v1h-1z M13 5h1v1h-1z M14 5h1v1h-1z M17 5h1v1h-1z M18 5h1v1h-1z M20 5h1v1h-1z M22 5h1v1h-1z M28 5h1v1h-1z M30 5h1v1h-1z M36 5h1v1h-1z M4 6h1v1h-1z M6 6h1v1h-1z M7 6h1v1h-1z M8 6h1v1h-1z M10 6h1v1h-1z M12 6h1v1h-1z M14 6h1v1h-1z M16 6h1v1h-1z M17 6h1v1h-1z M18 6h1v1h-1z M19 6h1v1h-1z M20 6h1v1h-1z M21 6h1v1h-1z M23 6h1v1h-1z M24 6h1v1h-1z M25 6h1v1h-1z M28 6h1v1h-1z M30 6h1v1h-1z M32 6h1v1h-1z M33 6h1v1h-1z M34 6h1v1h-1z M36 6h1v1h-1z M4 7h1v1h-1z M6 7h1v1h-1z M7 7h1v1h-1z M8 7h1v1h-1z M10 7h1v1h-1z M13 7h1v1h-1z M14 7h1v1h-1z M15 7h1v1h-1z M16 7h1v1h-1z M17 7h1v1h-1z M18 7h1v1h-1z M19 7h1v1h-1z M20 7h1v1h-1z M21 7h1v1h-1z M23 7h1v1h-1z M25 7h1v1h-1z M26 7h1v1h-1z M27 7h1v1h-1z M30 7h1v1h-1z M32 7h1v1h-1z M33 7h1v1h-1z M34 7h1v1h-1z M36 7h1v1h-1z M4 8h1v1h-1z M6 8h1v1h-1z M7 8h1v1h-1z M8 8h1v1h-1z M10 8h1v1h-1z M14 8h1v1h-1z M18 8h1v1h-1z M21 8h1v1h-1z M22 8h1v1h-1z M24 8h1v1h-1z M30 8h1v1h-1z M32 8h1v1h-1z M33 8h1v1h-1z M34 8h1v1h-1z M36 8h1v1h-1z M4 9h1v1h-1z M10 9h1v1h-1z M12 9h1v1h-1z M14 9h1v1h-1z M15 9h1v1h-1z M18 9h1v1h-1z M22 9h1v1h-1z M24 9h1v1h-1z M30 9h1v1h-1z M36 9h1v1h-1z M4 10h1v1h-1z M5 10h1v1h-1z M6 10h1v1h-1z M7 10h1v1h-1z M8 10h1v1h-1z M9 10h1v1h-1z M10 10h1v1h-1z M12 10h1v1h-1z M14 10h1v1h-1z M16 10h1v1h-1z M18 10h1v1h-1z M20 10h1v1h-1z M22 10h1v1h-1z M24 10h1v1h-1z M26 10h1v1h-1z M28 10h1v1h-1z M30 10h1v1h-1z M31 10h1v1h-1z M32 10h1v1h-1z M33 10h1v1h-1z M34 10h1v1h-1z M35 10h1v1h-1z M36 10h1v1h-1z M13 11h1v1h-1z M15 11h1v1h-1z M16 11h1v1h-1z M18 11h1v1h-1z M19 11h1v1h-1z M22 11h1v1h-1z M23 11h1v1h-1z M26 11h1v1h-1z M28 11h1v1h-1z M4 12h1v1h-1z M6 12h1v1h-1z M10 12h1v1h-1z M11 12h1v1h-1z M14 12h1v1h-1z M15 12h1v1h-1z M19 12h1v1h-1z M20 12h1v1h-1z M23 12h1v1h-1z M24 12h1v1h-1z M26 12h1v1h-1z M27 12h1v1h-1z M28 12h1v1h-1z M31 12h1v1h-1z M34 12h1v1h-1z M36 12h1v1h-1z M4 13h1v1h-1z M5 13h1v1h-1z M6 13h1v1h-1z M11 13h1v1h-1z M12 13h1v1h-1z M13 13h1v1h-1z M15 13h1v1h-1z M16 13h1v1h-1z M19 13h1v1h-1z M20 13h1v1h-1z M21 13h1v1h-1z M23 13h1v1h-1z M24 13h1v1h-1z M26 13h1v1h-1z M27 13h1v1h-1z M28 13h1v1h-1z M30 13h1v1h-1z M33 13h1v1h-1z M36 13h1v1h-1z M4 14h1v1h-1z M8 14h1v1h-1z M9 14h1v1h-1z M10 14h1v1h-1z M16 14h1v1h-1z M17 14h1v1h-1z M18 14h1v1h-1z M19 14h1v1h-1z M20 14h1v1h-1z M23 14h1v1h-1z M24 14h1v1h-1z M25 14h1v1h-1z M27 14h1v1h-1z M33 14h1v1h-1z M34 14h1v1h-1z M36 14h1v1h-1z M4 15h1v1h-1z M5 15h1v1h-1z M7 15h1v1h-1z M8 15h1v1h-1z M9 15h1v1h-1z M11 15h1v1h-1z M12 15h1v1h-1z M13 15h1v1h-1z M14 15h1v1h-1z M16 15h1v1h-1z M18 15h1v1h-1z M22 15h1v1h-1z M24 15h1v1h-1z M27 15h1v1h-1z M30 15h1v1h-1z M31 15h1v1h-1z M32 15h1v1h-1z M33 15h1v1h-1z M4 16h1v1h-1z M6 16h1v1h-1z M8 16h1v1h-1z M9 16h1v1h-1z M10 16h1v1h-1z M13 16h1v1h-1z M16 16h1v1h-1z M17 16h1v1h-1z M18 16h1v1h-1z M19 16h1v1h-1z M22 16h1v1h-1z M23 16h1v1h-1z M24 16h1v1h-1z M27 16h1v1h-1z M30 16h1v1h-1z M31 16h1v1h-1z M36 16h1v1h-1z M6 17h1v1h-1z M8 17h1v1h-1z M11 17h1v1h-1z M12 17h1v1h-1z M14 17h1v1h-1z M17 17h1v1h-1z M19 17h1v1h-1z M20 17h1v1h-1z M24 17h1v1h-1z M27 17h1v1h-1z M28 17h1v1h-1z M29 17h1v1h-1z M30 17h1v1h-1z M31 17h1v1h-1z M33 17h1v1h-1z M35 17h1v1h-1z M36 17h1v1h-1z M5 18h1v1h-1z M8 18h1v1h-1z M10 18h1v1h-1z M13 18h1v1h-1z M14 18h1v1h-1z M15 18h1v1h-1z M16 18h1v1h-1z M19 18h1v1h-1z M22 18h1v1h-1z M23 18h1v1h-1z M24 18h1v1h-1z M25 18h1v1h-1z M26 18h1v1h-1z M27 18h1v1h-1z M28 18h1v1h-1z M32 18h1v1h-1z M34 18h1v1h-1z M36 18h1v1h-1z M5 19h1v1h-1z M7 19h1v1h-1z M11 19h1v1h-1z M12 19h1v1h-1z M13 19h1v1h-1z M14 19h1v1h-1z M18 19h1v1h-1z M20 19h1v1h-1z M24 19h1v1h-1z M27 19h1v1h-1z M29 19h1v1h-1z M30 19h1v1h-1z M33 19h1v1h-1z M5 20h1v1h-1z M6 20h1v1h-1z M7 20h1v1h-1z M8 20h1v1h-1z M10 20h1v1h-1z M11 20h1v1h-1z M13 20h1v1h-1z M17 20h1v1h-1z M19 20h1v1h-1z M22 20h1v1h-1z M26 20h1v1h-1z M27 20h1v1h-1z M30 20h1v1h-1z M31 20h1v1h-1z M33 20h1v1h-1z M35 20h1v1h-1z M4 21h1v1h-1z M6 21h1v1h-1z M7 21h1v1h-1z M8 21h1v1h-1z M11 21h1v1h-1z M12 21h1v1h-1z M17 21h1v1h-1z M20 21h1v1h-1z M23 21h1v1h-1z M24 21h1v1h-1z M25 21h1v1h-1z M26 21h1v1h-1z M27 21h1v1h-1z M28 21h1v1h-1z M30 21h1v1h-1z M33 21h1v1h-1z M35 21h1v1h-1z M36 21h1v1h-1z M4 22h1v1h-1z M5 22h1v1h-1z M6 22h1v1h-1z M7 22h1v1h-1z M10 22h1v1h-1z M12 22h1v1h-1z M14 22h1v1h-1z M15 22h1v1h-1z M16 22h1v1h-1z M17 22h1v1h-1z M18 22h1v1h-1z M19 22h1v1h-1z M22 22h1v1h-1z M23 22h1v1h-1z M25 22h1v1h-1z M26 22h1v1h-1z M27 22h1v1h-1z M29 22h1v1h-1z M30 22h1v1h-1z M31 22h1v1h-1z M33 22h1v1h-1z M34 22h1v1h-1z M36 22h1v1h-1z M4 23h1v1h-1z M5 23h1v1h-1z M6 23h1v1h-1z M8 23h1v1h-1z M11 23h1v1h-1z M12 23h1v1h-1z M15 23h1v1h-1z M16 23h1v1h-1z M17 23h1v1h-1z M19 23h1v1h-1z M20 23h1v1h-1z M22 23h1v1h-1z M26 23h1v1h-1z M28 23h1v1h-1z M29 23h1v1h-1z M30 23h1v1h-1z M32 23h1v1h-1z M33 23h1v1h-1z M36 23h1v1h-1z M9 24h1v1h-1z M10 24h1v1h-1z M12 24h1v1h-1z M16 24h1v1h-1z M20 24h1v1h-1z M24 24h1v1h-1z M27 24h1v1h-1z M30 24h1v1h-1z M31 24h1v1h-1z M11 25h1v1h-1z M12 25h1v1h-1z M13 25h1v1h-1z M15 25h1v1h-1z M17 25h1v1h-1z M19 25h1v1h-1z M20 25h1v1h-1z M21 25h1v1h-1z M22 25h1v1h-1z M24 25h1v1h-1z M27 25h1v1h-1z M28 25h1v1h-1z M29 25h1v1h-1z M30 25h1v1h-1z M31 25h1v1h-1z M33 25h1v1h-1z M34 25h1v1h-1z M36 25h1v1h-1z M4 26h1v1h-1z M5 26h1v1h-1z M6 26h1v1h-1z M10 26h1v1h-1z M13 26h1v1h-1z M14 26h1v1h-1z M19 26h1v1h-1z M23 26h1v1h-1z M24 26h1v1h-1z M25 26h1v1h-1z M26 26h1v1h-1z M27 26h1v1h-1z M31 26h1v1h-1z M33 26h1v1h-1z M34 26h1v1h-1z M36 26h1v1h-1z M6 27h1v1h-1z M8 27h1v1h-1z M9 27h1v1h-1z M12 27h1v1h-1z M14 27h1v1h-1z M16 27h1v1h-1z M17 27h1v1h-1z M18 27h1v1h-1z M19 27h1v1h-1z M24 27h1v1h-1z M26 27h1v1h-1z M27 27h1v1h-1z M28 27h1v1h-1z M33 27h1v1h-1z M36 27h1v1h-1z M4 28h1v1h-1z M5 28h1v1h-1z M6 28h1v1h-1z M8 28h1v1h-1z M10 28h1v1h-1z M13 28h1v1h-1z M15 28h1v1h-1z M18 28h1v1h-1z M19 28h1v1h-1z M20 28h1v1h-1z M24 28h1v1h-1z M26 28h1v1h-1z M28 28h1v1h-1z M29 28h1v1h-1z M30 28h1v1h-1z M31 28h1v1h-1z M32 28h1v1h-1z M34 28h1v1h-1z M12 29h1v1h-1z M13 29h1v1h-1z M14 29h1v1h-1z M15 29h1v1h-1z M17 29h1v1h-1z M18 29h1v1h-1z M19 29h1v1h-1z M23 29h1v1h-1z M24 29h1v1h-1z M25 29h1v1h-1z M28 29h1v1h-1z M32 29h1v1h-1z M36 29h1v1h-1z M4 30h1v1h-1z M5 30h1v1h-1z M6 30h1v1h-1z M7 30h1v1h-1z M8 30h1v1h-1z M9 30h1v1h-1z M10 30h1v1h-1z M12 30h1v1h-1z M13 30h1v1h-1z M16 30h1v1h-1z M17 30h1v1h-1z M18 30h1v1h-1z M19 30h1v1h-1z M22 30h1v1h-1z M23 30h1v1h-1z M28 30h1v1h-1z M30 30h1v1h-1z M32 30h1v1h-1z M33 30h1v1h-1z M34 30h1v1h-1z M36 30h1v1h-1z M4 31h1v1h-1z M10 31h1v1h-1z M13 31h1v1h-1z M14 31h1v1h-1z M15 31h1v1h-1z M17 31h1v1h-1z M18 31h1v1h-1z M19 31h1v1h-1z M20 31h1v1h-1z M23 31h1v1h-1z M24 31h1v1h-1z M26 31h1v1h-1z M27 31h1v1h-1z M28 31h1v1h-1z M32 31h1v1h-1z M33 31h1v1h-1z M35 31h1v1h-1z M4 32h1v1h-1z M6 32h1v1h-1z M7 32h1v1h-1z M8 32h1v1h-1z M10 32h1v1h-1z M13 32h1v1h-1z M14 32h1v1h-1z M17 32h1v1h-1z M23 32h1v1h-1z M24 32h1v1h-1z M27 32h1v1h-1z M28 32h1v1h-1z M29 32h1v1h-1z M30 32h1v1h-1z M31 32h1v1h-1z M32 32h1v1h-1z M36 32h1v1h-1z M4 33h1v1h-1z M6 33h1v1h-1z M7 33h1v1h-1z M8 33h1v1h-1z M10 33h1v1h-1z M13 33h1v1h-1z M15 33h1v1h-1z M17 33h1v1h-1z M19 33h1v1h-1z M20 33h1v1h-1z M21 33h1v1h-1z M24 33h1v1h-1z M25 33h1v1h-1z M27 33h1v1h-1z M28 33h1v1h-1z M29 33h1v1h-1z M31 33h1v1h-1z M32 33h1v1h-1z M33 33h1v1h-1z M35 33h1v1h-1z M36 33h1v1h-1z M4 34h1v1h-1z M6 34h1v1h-1z M7 34h1v1h-1z M8 34h1v1h-1z M10 34h1v1h-1z M12 34h1v1h-1z M13 34h1v1h-1z M14 34h1v1h-1z M15 34h1v1h-1z M17 34h1v1h-1z M19 34h1v1h-1z M21 34h1v1h-1z M22 34h1v1h-1z M23 34h1v1h-1z M24 34h1v1h-1z M29 34h1v1h-1z M31 34h1v1h-1z M32 34h1v1h-1z M33 34h1v1h-1z M34 34h1v1h-1z M35 34h1v1h-1z M36 34h1v1h-1z M4 35h1v1h-1z M10 35h1v1h-1z M14 35h1v1h-1z M16 35h1v1h-1z M17 35h1v1h-1z M20 35h1v1h-1z M22 35h1v1h-1z M23 35h1v1h-1z M24 35h1v1h-1z M28 35h1v1h-1z M31 35h1v1h-1z M32 35h1v1h-1z M33 35h1v1h-1z M4 36h1v1h-1z M5 36h1v1h-1z M6 36h1v1h-1z M7 36h1v1h-1z M8 36h1v1h-1z M9 36h1v1h-1z M10 36h1v1h-1z M12 36h1v1h-1z M15 36h1v1h-1z M18 36h1v1h-1z M19 36h1v1h-1z M20 36h1v1h-1z M24 36h1v1h-1z M28 36h1v1h-1z M29 36h1v1h-1z M30 36h1v1h-1z M31 36h1v1h-1z M32 36h1v1h-1z M36 36h1v1h-1z" fill="black"/></svg></a><p><span data-es="Escanea con la cámara de otro celular.">Scan with another phone.</span><br></p><a href="#cotizar"><span data-es="RESERVAR">BOOK NOW</span></a></aside>
-<nav aria-label="Legal information" data-es-aria-label="Información legal" style="display:flex;justify-content:center;flex-wrap:wrap;gap:1rem;margin:1rem 0">
- <a href="./privacy.html"><span data-es="Política de privacidad">Privacy Policy</span></a>
- <a href="./terms.html"><span data-es="Términos del servicio">Terms of Service</span></a>
-</nav>
 <p class="premium-footer-copyright">© Pimentel Transportation LLC</p>
 </div>
 </footer>
@@ -680,8 +671,6 @@ if(presetTip==='custom'&&/^\d{1,4}(?:\.\d{1,2})?$/.test(presetTipAmount)&&Number
 const sourceVehicle = ['vehicle-1','vehicle-2','ipad-backup'].includes(params.get('vehicle')) ? params.get('vehicle') : undefined;
 const sourceLabel = ({'vehicle-1':'Vehículo 1 · Suburban','vehicle-2':'Vehículo 2','ipad-backup':'iPad de respaldo'})[sourceVehicle];
 let stripeBookingAvailable=false;
-let approvalPaymentAvailable=false;
-const approvalDraftKey='pimentel-approval-setup-v1';
 let bookingPaymentPreferences=false;
 const stripeDraftKey='pimentel-stripe-booking-draft';
 const stripeOption=el('pago').querySelector('[value="now"]');
@@ -705,107 +694,6 @@ const sharedScreen = sourceVehicle && params.get('sharedScreen') === '1' && wind
 if (sharedScreen) {
  for (const id of ['nombre','email','telefono']) el(id).autocomplete = 'off';
 }
-const approvalRefOK=ref=>/^PT-A-[A-F0-9]{24}$/.test(ref||'');
-const approvalSessionOK=id=>new RegExp('^cs_'+(stripePreflight?'test':'live')+'_[A-Za-z0-9]{10,200}$').test(id||'');
-async function approvalAPI(path,payload){
- const response=await fetch(API+'/api/approval-payment/'+path,{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(65000),body:JSON.stringify(payload)});
- if(!response.ok)throw Error(siteText("The reservation status is not verified. Check your details or contact us before retrying.","No se confirmó el estado de la reserva. Revisa los datos o contáctanos antes de reintentar."));
- return response.json();
-}
-async function approvalFingerprint(booking){
- const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(booking)));
- return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
-}
-async function sendSecureManualQuote(){
- const status=el('bookingStatus'),button=el('submitBooking'),v=id=>el(id).value.trim();
- if(sharedScreen){status.textContent=siteText('Use your own phone to request a quote.','Usa tu teléfono para solicitar la cotización.');return;}
- let payload;
- try{payload={name:v('nombre'),email:v('email'),phone:v('telefono'),from:v('origen'),to:v('destino'),...stopsPayload(stopValues()),
- date:v('fecha'),time:v('hora'),passengers:v('pasajeros'),details:v('detalles'),tier:selectedTier(),...arrivalSmsConsentPayload(),...driverFlightPayload(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tipData()};}catch(e){status.textContent=e.message;return}
- button.disabled=true;
- try{
-  const key='pimentel-manual-quote-draft',fingerprint=await approvalFingerprint(payload),previous=JSON.parse(sessionStorage.getItem(key)||'null');
-  if(previous&&previous.fingerprint!==fingerprint)throw Error(siteText('Check the previous quote request before submitting another.','Verifica la solicitud anterior antes de hacer otra.'));
-  const attempt=previous?.attempt||crypto.randomUUID();sessionStorage.setItem(key,JSON.stringify({attempt,fingerprint}));
-  const res=await fetch(API+'/api/manual-quote/request',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(65000),body:JSON.stringify({...payload,attempt})});
-  const data=await res.json();if(!res.ok||data.received!==true||!/^PT-Q-[A-F0-9]{24}$/.test(data.reference||''))throw Error(siteText('Quote request not verified. Contact us before retrying.','Solicitud de cotización sin verificar. Contáctanos antes de reintentar.'));
-  sessionStorage.removeItem(key);finishBookingRequest(data,{quotePending:true});
- }catch(e){status.textContent=e.message;}finally{button.disabled=bookingRequestFinished;}
-}
-async function openApprovalCheckout(booking){
- const status=el('bookingStatus'),button=el('submitBooking');
- if(sharedScreen){status.textContent=siteText("For privacy, use your personal phone to register a card.","Por privacidad, usa tu propio teléfono para registrar la tarjeta.");return;}
- const fare=booking.expectedFareCents,tip=booking.tipPercent?Math.round(fare*booking.tipPercent/100):booking.tipCents;
- const total=fare+(tip||0);
- if(!Number.isSafeInteger(total)||total<1){status.textContent=siteText("Review your exact fare first.","Revisa primero el importe exacto.");return;}
- if(!confirm(siteText("Authorize Pimentel Transportation LLC to charge "+money(total)+" only if we approve your reservation? Register your card securely; nothing is charged now.","¿Autorizas a Pimentel Transportation LLC a cobrar "+money(total)+" únicamente si aprobamos tu reserva? Registra tu tarjeta de forma segura; ahora no se cobra nada.")))return;
- button.disabled=true;status.textContent=siteText("Opening secure card registration…","Abriendo registro seguro de tarjeta…");
- try{
-  const fingerprint=await approvalFingerprint(booking);
-  let previous=JSON.parse(sessionStorage.getItem(approvalDraftKey)||'null');
-  if(previous?.reference&&approvalSessionOK(previous.sessionId)){
-   const prior=await approvalAPI('setup-status',{reference:previous.reference,sessionId:previous.sessionId});
-   if(prior.reference!==previous.reference)throw Error(siteText("Previous request not verified.","Solicitud anterior sin verificar."));
-   if(prior.state==='expired'){sessionStorage.removeItem(approvalDraftKey);previous=null;}
-   else if(prior.state!=='pending_card_setup'){
-    showApprovalReturn(prior);return;
-   }else if(previous.fingerprint!==fingerprint){
-    if(!confirm(siteText("Close your previous unused card registration before creating this changed request?","¿Cerrar el registro de tarjeta anterior sin usar antes de crear esta solicitud modificada?")))return;
-    const closed=await approvalAPI('setup-abandon',{reference:previous.reference,sessionId:previous.sessionId,confirmAbandon:true});
-    if(closed.reference!==previous.reference||closed.state!=='expired'){showApprovalReturn(closed);return;}
-    sessionStorage.removeItem(approvalDraftKey);previous=null;
-   }
-  }else if(previous&&previous.fingerprint!==fingerprint){
-   throw Error(siteText("Your earlier request could not be verified. Contact us before making another.","No se pudo verificar tu solicitud anterior. Contáctanos antes de crear otra."));
-  }
-  const attempt=previous?.fingerprint===fingerprint?previous.attempt:crypto.randomUUID();
-  // Store only random identifiers and a digest, not names, route, phone or card details.
-  sessionStorage.setItem(approvalDraftKey,JSON.stringify({attempt,fingerprint}));
-  const data=await approvalAPI('setup',{...booking,attempt,approvalChargeConsentVersion:'approval-charge-v1',approvalChargeConsentAccepted:true,approvalChargeAmountCents:total});
-  const url=new URL(data.url);
-  if(url.origin!=='https://checkout.stripe.com'||!approvalRefOK(data.reference)||!approvalSessionOK(data.sessionId))throw Error(siteText("Invalid card registration link.","Enlace de registro de tarjeta inválido."));
-  sessionStorage.setItem(approvalDraftKey,JSON.stringify({attempt,fingerprint,reference:data.reference,sessionId:data.sessionId}));
-  location.assign(url.href);
- }catch(error){status.textContent=error.message;}
- finally{button.disabled=false;}
-}
-function showApprovalReturn(result){
- const panel=el('paymentReturn'),message=el('paymentReturnStatus');
- panel.hidden=false;el('unifiedForm').hidden=true;el('submitBooking').disabled=true;
- el('paymentReturnTitle').textContent=siteText("Card registration and reservation","Registro de tarjeta y reserva");
- if(result.state==='card_registered'){
-  message.textContent=siteText("Card registered. Your request is pending approval; no charge has been made. Reference: ","Tarjeta registrada. Tu solicitud está pendiente de aprobación; no se ha realizado ningún cobro. Referencia: ")+result.reference;
-  sessionStorage.removeItem(approvalDraftKey);clearSubmittedBookingForm();
- }else if(result.state==='paid'){
-  message.textContent=siteText("Payment verified. Please check your confirmation email for the reservation status. Reference: ","Pago verificado. Consulta tu correo de confirmación para conocer el estado de la reserva. Referencia: ")+result.reference;
- }else if(['approved_pending_payment','pending_verification','customer_action_required'].includes(result.state)){
-  message.textContent=siteText("Your request is recorded. Payment or verification is pending. Do not pay again. Reference: ","Tu solicitud está registrada. El pago o su verificación está pendiente. No vuelvas a pagar. Referencia: ")+result.reference;
- }else{
-  message.textContent=siteText("We could not confirm card registration. Contact us before submitting a second request.","No pudimos confirmar el registro de la tarjeta. Contáctanos antes de enviar otra solicitud.");
- }
- panel.focus({preventScroll:true});panel.scrollIntoView({block:'start'});
-}
-async function restoreApprovalSetup(params){
- const outcome=params.get('approval_setup'),status=el('bookingStatus');
- if(!outcome)return false;
- if(outcome==='cancelled'){
-  status.textContent=siteText("Card registration closed. No charge is made during registration. You may finish or close the unused registration before submitting a changed request.","Registro de tarjeta cerrado. No se cobra durante el registro. Puedes terminar o cerrar el registro sin usar antes de enviar una solicitud modificada.");
-  return false;
- }
- if(outcome!=='success')return false;
- let draft;try{draft=JSON.parse(sessionStorage.getItem(approvalDraftKey)||'null');}catch{}
- const sessionId=params.get('session_id');
- const clean=new URL(location.href);clean.searchParams.delete('approval_setup');clean.searchParams.delete('session_id');history.replaceState(null,'',clean);
- if(!draft||!approvalRefOK(draft.reference)||!approvalSessionOK(sessionId)||sessionId!==draft.sessionId){showApprovalReturn({state:'unknown'});return true;}
- for(let i=0;i<6;i++){
-  try{
-   const result=await approvalAPI('setup-status',{reference:draft.reference,sessionId});
-   if(result.reference===draft.reference&&result.state!=='pending_card_setup'){showApprovalReturn(result);return true;}
-  }catch{}
-  await new Promise(r=>setTimeout(r,1500));
- }
- showApprovalReturn({state:'unknown'});return true;
-}
 async function openBookingCheckout(service,pricing){
  const button=el('submitBooking'),status=el('bookingStatus'),form=el('unifiedForm');
  const value=id=>el(id).value.trim();
@@ -814,7 +702,6 @@ async function openBookingCheckout(service,pricing){
  const booking={service,name:value('nombre'),email:value('email'),phone:value('telefono'),
   from:value('origen'),to:value('destino'),date:value('fecha'),time:value('hora'),
   passengers:value('pasajeros'),details:value('detalles'),tier:selectedTier(),...arrivalSmsConsentPayload(),...driverFlightPayload(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...pricing};
- if(approvalPaymentAvailable)return openApprovalCheckout(booking);
  button.disabled=true;status.textContent=siteText("Opening Stripe…","Abriendo Stripe…");
  try{
   const fingerprint=JSON.stringify(booking);
@@ -848,7 +735,6 @@ async function restoreStripeBooking(){
  const params=new URLSearchParams(location.search);
  const outcome=params.get('stripe_booking');
  const status=el('bookingStatus');
- if(await restoreApprovalSetup(params))return;
  if(outcome==='return'){
   const panel=el('paymentReturn'), message=el('paymentReturnStatus');
   panel.hidden=false;
@@ -921,15 +807,6 @@ async function restoreStripeBooking(){
   status.textContent=siteText("Checkout closed. Review your trip to continue.","Pago cerrado. Revisa tu viaje para continuar.");
   status.scrollIntoView();
  }
- try{
-  const approval=await fetch(API+'/api/approval-payment-availability',{signal:AbortSignal.timeout(15000),cache:'no-store'});
-  approvalPaymentAvailable=approval.ok&&(await approval.json()).available===true;
-  if(approvalPaymentAvailable){
-   stripeBookingAvailable=!sharedScreen;bookingPaymentPreferences=false;
-   stripeOption.disabled=!!sharedScreen;el('pago').value='now';
-   el('pago').dispatchEvent(new Event('change'));return;
-  }
- }catch{}
  try{
   const response=await fetch(API+'/api/stripe-booking-availability',{signal:AbortSignal.timeout(65000)});
   const availability=response.ok?await response.json():{};
@@ -1214,17 +1091,9 @@ function setManualQuoteButton(required){
  manualQuoteRequired=required;
  const stripe=el('pago').value==='now';
  el('submitBooking').textContent=required?siteText("REQUEST A QUOTE", "SOLICITAR COTIZACIÓN"):
-  stripe?(approvalPaymentAvailable?siteText("REGISTER CARD SECURELY","REGISTRAR TARJETA DE FORMA SEGURA"):siteText("CONTINUE TO STRIPE", "CONTINUAR A STRIPE")):siteText("SEND REQUEST", "ENVIAR SOLICITUD");
+  stripe?siteText("CONTINUE TO STRIPE", "CONTINUAR A STRIPE"):siteText("SEND REQUEST", "ENVIAR SOLICITUD");
 }
 function syncPaymentDisplay(){
- if(approvalPaymentAvailable){
-  stripeOption.textContent=siteText("Card · charge on approval","Tarjeta · cobro al aprobar");
-  for(const option of el('pago').options)if(option!==stripeOption){option.disabled=true;option.hidden=true;}
-  stripeOption.disabled=!!sharedScreen;el('pago').value='now';
-  el('legacyPaymentExplanation').hidden=true;el('approvalPaymentExplanation').hidden=false;
-  el('bookingTransfer').hidden=true;el('bookingTransferDetails').hidden=true;el('tipFields').hidden=false;
-  setManualQuoteButton(tripType.value==='transfer'&&manualQuoteRequired);return;
- }
  if(stripePreflight){
   for(const option of el('pago').options)if(option!==stripeOption)option.disabled=true;
   if(stripeBookingAvailable)el('pago').value='now';
@@ -1263,13 +1132,13 @@ el('calcular').addEventListener('click',async()=>{
  try{
   const response=await fetch(API+(round?'/api/round-trip-quote':'/api/quote'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from,to,tier,...stopsPayload(stops),...(round?timing:{})}),signal:controller.signal});
   const data=await response.json();
-  if(!response.ok&&['ADDRESS_NEEDS_ZIP','ADDRESS_NEEDS_DETAIL'].includes(data.code)){
+  if(!response.ok&&data.code==='ADDRESS_NEEDS_ZIP'){
    if(!currentRoute())return;
    setManualQuoteButton(false);
-   const zips=Array.isArray(data.zipOptions)?data.zipOptions.filter(z=>typeof z==='string'&&/^\d{5}$/.test(z)).slice(0,5):[];
-   el('quoteStatus').textContent=data.code==='ADDRESS_NEEDS_ZIP'
-    ? siteText('More than one location matches. Add the correct ZIP code','Hay más de una coincidencia. Añade el ZIP correcto')+(zips.length?' ('+zips.join(' / ')+').':'.')
-    : siteText('Check the address. Enter the street number and name with city and state or ZIP.', 'Revisa la dirección. Escribe número y calle con ciudad y estado, o ZIP.');
+   el('quoteStatus').textContent=siteText(
+    "This street address matches more than one location. Add the correct ZIP code to calculate your fare.",
+    "La dirección coincide con más de un lugar. Añade el ZIP correcto para calcular la tarifa."
+   );
    return;
   }
   if(!response.ok&&data.code==='BOSTON_STREET_ZIP'){
@@ -1300,10 +1169,8 @@ el('calcular').addEventListener('click',async()=>{
    el('quotePromotion').hidden=false;
    el('quotePromotion').textContent=data.promotionExclusion==='suv_over_100_miles'
     ?siteText("The 10% promotion does not apply to this category when a leg exceeds 100 road miles.", "El 10% no aplica a esta categoría si un trayecto supera 100 millas por carretera.")
-    :data.discountPercent===0?(stops.length ? siteText("No promotion applies to this route.","No aplica promoción a esta ruta.") : data.outbound?.pricingRule==='logan_suv_flat' || data.inbound?.pricingRule==='logan_suv_flat' ? siteText("Boston Logan flat fare. No airport surcharge or discount.", "Tarifa fija de Boston Logan. Sin recargo de aeropuerto ni descuento.") : tier==='comfort'?siteText("The 10% discount does not apply to Logan Comfort trips within 6 miles.", "El 10% no aplica a viajes Comfort de Logan dentro de 6 millas."):siteText("No promotion applies to this route.","No aplica promoción a esta ruta.")):promotionText(data.subtotalCents+data.extrasCents,data.discountCents,['luxury','sedan','cadillac'].includes(tier));
+    :data.discountPercent===0?(stops.length ? siteText("No promotion applies to this route.","No aplica promoción a esta ruta.") : data.outbound?.pricingRule==='logan_suv_flat' || data.inbound?.pricingRule==='logan_suv_flat' ? siteText("Boston Logan flat fare. No airport surcharge or discount.", "Tarifa fija de Boston Logan. Sin recargo de aeropuerto ni descuento.") : tier==='sedan'?'':siteText("The 10% discount does not apply to Logan Comfort trips within 6 miles.", "El 10% no aplica a viajes Comfort de Logan dentro de 6 millas.")):promotionText(data.subtotalCents+data.extrasCents,data.discountCents,['luxury','sedan','cadillac'].includes(tier));
    el('quoteDetails').textContent=data.extrasCents?siteText("Includes airport fees: ","Incluye cargos de aeropuerto: ")+money(data.extrasCents):'';
-   if(data.outbound?.routeDetailsUnavailable===true||data.inbound?.routeDetailsUnavailable===true)
-    el('quoteDetails').textContent=siteText("Flat fare verified. Distance and travel time are temporarily unavailable.","Tarifa fija verificada. La distancia y el tiempo de viaje no están disponibles temporalmente.");
    if(stops.length)el('quoteDetails').textContent+=
     (el('quoteDetails').textContent?' · ':'')+siteText("With stops: ","Con paradas: ")+
     (data.outbound.miles+data.inbound.miles).toFixed(1)+siteText(" total miles · "," millas en total · ")+
@@ -1316,8 +1183,7 @@ el('calcular').addEventListener('click',async()=>{
    updateTotals();
    return;
   }
-  const verifiedFlatOnly=!stops.length&&data.pricingRule==='logan_suv_flat'&&data.routeDetailsUnavailable===true&&data.miles===null&&data.minutes===null;
-  if(!Number.isSafeInteger(data.amount)||data.amount<0||(!verifiedFlatOnly&&(!Number.isFinite(data.miles)||!Number.isFinite(data.minutes))))throw new Error(siteText("Unable to verify the fare.", "No se pudo verificar la tarifa."));
+  if(!Number.isSafeInteger(data.amount)||data.amount<0||!Number.isFinite(data.miles)||!Number.isFinite(data.minutes))throw new Error(siteText("Unable to verify the fare.", "No se pudo verificar la tarifa."));
   if(!currentRoute())return;
   setManualQuoteButton(false);
   quote={from,to,stops,tier,amount:data.amount,service};
@@ -1325,8 +1191,7 @@ el('calcular').addEventListener('click',async()=>{
   const longSuvTrip=data.promotionExclusion==='suv_over_100_miles';
   el('quotePromotion').hidden=!(data.discountCents>0||longSuvTrip);
   el('quotePromotion').textContent=longSuvTrip?siteText("The 10% promotion does not apply to this category over 100 road miles.", "El 10% no aplica a esta categoría en viajes de más de 100 millas por carretera."):data.discountCents>0?promotionText(data.originalFareCents,data.discountCents,['luxury','sedan','cadillac'].includes(tier)):'';
-  el('quoteDetails').textContent=data.pricingRule==='logan_suv_flat'?siteText("Boston Logan flat fare · No airport surcharge or discount", "Tarifa fija de Boston Logan · Sin recargo de aeropuerto ni descuento")+(verifiedFlatOnly?'':' · '+data.miles.toFixed(1)+siteText(" road miles · ", " millas por carretera · ")+Math.round(data.minutes)+siteText(" minutes"," minutos")):data.miles.toFixed(1)+siteText(" miles · ", " millas · ")+Math.round(data.minutes)+siteText(" minutes", " minutos")+(data.airportFee?siteText(" · Airport: $", " · Aeropuerto: $")+Number(data.airportFee).toFixed(2):'');
-  if(verifiedFlatOnly)el('quoteDetails').textContent+=siteText(" · Distance and travel time temporarily unavailable"," · Distancia y tiempo de viaje no disponibles temporalmente");
+  el('quoteDetails').textContent=data.pricingRule==='logan_suv_flat'?siteText("Boston Logan flat fare · No airport surcharge or discount", "Tarifa fija de Boston Logan · Sin recargo de aeropuerto ni descuento"):data.miles.toFixed(1)+siteText(" miles · ", " millas · ")+Math.round(data.minutes)+siteText(" minutes", " minutos")+(data.airportFee?siteText(" · Airport: $", " · Aeropuerto: $")+Number(data.airportFee).toFixed(2):'');
   if(stops.length)el('quoteDetails').textContent+=siteText(" · Stops: "," · Paradas: ")+stops.length;
   el('quoteResult').hidden=false;el('quoteStatus').textContent=siteText("Fare calculated. Complete your request.", "Tarifa calculada. Completa tu solicitud.");
   updateTotals();
@@ -1409,7 +1274,6 @@ el('unifiedForm').addEventListener('submit',async event=>{
  if(tripType.value==='hourly'){sendHourlyRequest();return;}
  if(tripType.value==='round_trip'){await sendRoundTripRequest();return;}
  if(!quote||quote.tier!==selectedTier()||quote.from!==val('origen')||quote.to!==val('destino')||!sameStops(quote.stops,stopValues())){
-  if(manualQuoteRequired&&approvalPaymentAvailable){await sendSecureManualQuote();return;}
   if(manualQuoteRequired&&!stripePreflight){sendUnpricedRequest();return;}
   el('bookingStatus').textContent=siteText("Calculate and review your fare before continuing.","Calcula y revisa la tarifa antes de continuar.");
   el('calcular').click();return;

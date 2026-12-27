@@ -23,7 +23,7 @@ test('the localhost sandbox exercises signed webhook, return recovery and dedup 
  }}};
  const init=registerStripeBooking({app,express,stripe,secret,site:'https://example.test/',
   checkoutEnabled:true,
-  prepare:async({service,tier})=>({service,booking:{tier,email:'fixture@example.test',fareCents:(tier==='sedan'?{transfer:7500,round_trip:17000,hourly:28500}:tier==='cadillac'?{transfer:10000,round_trip:20000,hourly:33000}:{transfer:6935,round_trip:13482,hourly:28500})[service],tipCents:0}}),
+  prepare:async({service,tier,tipCents=0})=>({service,booking:{tier,email:'fixture@example.test',fareCents:(tier==='sedan'?{transfer:7500,round_trip:17000,hourly:28500}:tier==='cadillac'?{transfer:10000,round_trip:20000,hourly:33000}:{transfer:6935,round_trip:13482,hourly:28500})[service],tipCents}}),
   forward:async(service,booking)=>{const old=dispatch.get(booking.reference);dispatch.set(booking.reference,{count:(old?.count||0)+1,tier:booking.tier});},
   notify:async reference=>{
    if(failure===reference)throw Error('simulated notification outage');
@@ -74,4 +74,30 @@ test('the localhost sandbox exercises signed webhook, return recovery and dedup 
   assert.equal(confirmations.get(final.reference),1);
  }
  assert.equal(attempts.size,9);
+ await t.test('a card decline leaves the booking unpaid; cancelling open Checkout records no trip',async()=>{
+  const opts={service:'round_trip',tier:'luxury',attempt:randomUUID(),tipCents:1999};
+  const {sessionId}=await (await post(prefix+'checkout',opts)).json();
+  assert.equal(sessions.get(sessionId).amount_total,15481);
+  const before=dispatch.size;
+  assert.equal((await signed(sessionId,'payment_intent.payment_failed')).status,200);
+  assert.deepEqual(await status(sessionId),{status:'pending',paid:false});
+  assert.equal(dispatch.size,before);
+  assert.equal((await post(prefix+'cancel',{sessionId})).status,200);
+  assert.deepEqual(await status(sessionId),{status:'expired',paid:false});
+  assert.equal((await post(prefix+'cancel',{sessionId})).status,200);
+  assert.equal((await post(prefix+'checkout',opts)).status,409);
+  assert.equal(dispatch.size,before);
+ });
+ await t.test('simultaneous Stripe delivery records one round trip and one notice',async()=>{
+  const {sessionId}=await (await post(prefix+'checkout',{service:'round_trip',tier:'luxury',attempt:randomUUID()})).json();
+  Object.assign(sessions.get(sessionId),{status:'complete',payment_status:'paid'});
+  const before=dispatch.size;
+  const replies=await Promise.all([signed(sessionId),signed(sessionId),signed(sessionId)]);
+  assert.deepEqual(replies.map(x=>x.status),[200,200,200]);
+  const final=await status(sessionId);
+  assert.equal(dispatch.size,before+1);
+  assert.deepEqual(dispatch.get(final.reference),{count:1,tier:'luxury'});
+  assert.equal(confirmations.get(final.reference),1);
+  assert.equal((await post(prefix+'cancel',{sessionId})).status,409,'completed checkout is not refundable through this route');
+ });
 });

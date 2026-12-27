@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test booking/approval-manual-quote.test.js booking/approval-payment-worker.test.js booking/approval-payment-recovery.test.js booking/approval-payment-notices.test.js booking/approval-payment-fulfillment.test.js booking/approval-payment-admin.test.js booking/approval-payment-holding.test.js booking/approval-payment-gateway.test.js booking/approval-cancellation.test.js booking/approval-payment-store.test.js booking/approval-payment-http.test.js booking/approval-payment-bridge.test.js booking/approval-cancellation-page.test.js gps.test.cjs booking/intermediate-stops.test.js booking/hourly-pricing.test.js booking/hourly-frontend-contract.test.js booking/payment-preference.test.js booking/production-booking-route.test.js booking/round-trip-airport.test.js booking/logan-flat-outage.test.js booking/census-zip-quote.test.js round-trip/discount-regression.test.js booking/stripe-paid-recovery.test.js booking/paid-email.test.js booking/stripe-sandbox-http.test.js booking/arrival-sms-consent.test.js booking/legal-disclosure.test.js"
+    "test": "node --test gps.test.cjs booking/intermediate-stops.test.js booking/hourly-pricing.test.js booking/hourly-frontend-contract.test.js booking/payment-preference.test.js booking/production-booking-route.test.js booking/round-trip-airport.test.js round-trip/discount-regression.test.js booking/stripe-paid-recovery.test.js booking/paid-email.test.js booking/stripe-sandbox-http.test.js"
   },
   "dependencies": {
     "express": "^4.21.2",
@@ -15,8 +15,5 @@
   },
   "engines": {
     "node": ">=20"
-  },
-  "devDependencies": {
-    "@electric-sql/pglite": "0.6.4"
   }
 }

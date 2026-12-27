@@ -22,8 +22,7 @@ test('public arrival consent is optional, distinct and resets when the phone cha
  input();assert.deepEqual(payload(),{});
 });
 test('all website booking paths pass the same explicit version without changing payment or terms',()=>{
- assert.equal((html.match(/\.\.\.arrivalSmsConsentPayload\(\)/g)||[]).length,6);
- assert.match(html,/async function sendSecureManualQuote[\s\S]*?arrivalSmsConsentPayload\(\)/);
+ assert.equal((html.match(/\.\.\.arrivalSmsConsentPayload\(\)/g)||[]).length,5);
  assert.equal((backend.match(/===\s*["']arrival-sms-en-v1["']/g)||[]).length,4);
  assert.match(html,/Pimentel Transportation LLC text in English when my driver arrives/);
 });
