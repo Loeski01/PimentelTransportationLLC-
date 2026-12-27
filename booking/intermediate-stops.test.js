@@ -54,8 +54,8 @@ test('local Logan price adds just additional mileage and time; stops beyond radi
  const local=await v.quote('/api/quote',{from:A,to:B,stops:[C]});
  const far=await v.quote('/api/quote',{from:A,to:B,stops:[E]});
  assert.equal(same.data.amount,8000);assert.equal(local.data.amount,10250);
- assert.equal(local.data.pricingRule,'logan_suv_flat_with_detour');
- assert.equal(far.data.amount,10250);assert.equal(far.data.pricingRule,undefined);
+ assert.equal(local.data.pricingRule,'logan_road_mileage');
+ assert.equal(far.data.amount,10250);assert.equal(far.data.pricingRule,'logan_road_mileage');
 });
 test('round trip returns through reversed stops unless estimator supplies a separate return plan',async()=>{
  const v=fake();

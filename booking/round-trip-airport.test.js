@@ -26,9 +26,9 @@ function server({miles=10,minutes=20,promotion=false}={}){
 const timing={date:'2026-12-10',time:'10:00',returnDate:'2026-12-10',returnTime:'12:00'};
 for(const other of [city,inside,outside,nearTen,atTen]){
  for(const [from,to] of [[logan,other],[other,logan]])test('SUV one way fixed: '+from+' to '+to,async()=>{
-  const q=await server({miles:17,minutes:40,promotion:true}).calculateRegularFare(from,to,'luxury');
+  const q=await server({miles:12,minutes:40,promotion:true}).calculateRegularFare(from,to,'luxury');
   assert.equal(q.pricingRule,'logan_suv_flat');assert.equal(q.amount,8000);
-  assert.equal(q.airportFee,0);assert.equal(q.discountCents,0);assert.equal(q.miles,17);
+  assert.equal(q.airportFee,0);assert.equal(q.discountCents,0);assert.equal(q.miles,12);
  });
 }
 for(const [from,to,discount,extras,total,tier='luxury'] of [
@@ -79,7 +79,7 @@ test('SUV outside Logan retains current regular discount when enabled',async()=>
 });
 
 test('Cadillac Logan flat fare is $100 each way and stays separate from Suburban',async()=>{
- const app=server({miles:17,minutes:40,promotion:true});
+ const app=server({miles:12,minutes:40,promotion:true});
  for(const [from,to] of [[logan,atTen],[atTen,logan]]){
   const q=await app.calculateRegularFare(from,to,'cadillac');
   assert.equal(q.amount,10000);assert.equal(q.discountCents,0);assert.equal(q.airportFee,0);
@@ -137,4 +137,28 @@ test('Cadillac Logan trips beyond the radius keep a $100 minimum after discounts
  const farther=await server({miles:24,minutes:20,promotion:true}).calculateRegularFare(logan,pastTen,'cadillac');
  assert.equal(farther.amount,12690);
  assert.equal(farther.discountCents,1410);
+});
+
+test('Logan flat requires both caps; 12.01 real miles use regular rates and local minimum, without discount',async()=>{
+ for(const [tier,flat,rate] of [['luxury',8000,3.5],['sedan',8500,3.5],['cadillac',10000,4]]){
+  for(const [from,to] of [[logan,atTen],[atTen,logan]]){
+   const exactly=await server({miles:12,minutes:30,promotion:true}).calculateRegularFare(from,to,tier);
+   assert.equal(exactly.amount,flat);assert.equal(exactly.pricingRule,'logan_suv_flat');
+   const justOver=await server({miles:12.01,minutes:2,promotion:true}).calculateRegularFare(from,to,tier);
+   assert.equal(justOver.amount,Math.max(flat,Math.round((35+12.01*rate+1)*100)));
+   assert.equal(justOver.pricingRule,'logan_road_mileage');assert.equal(justOver.discountCents,0);
+   const southShore=await server({miles:15.786183687266364,minutes:30.66,promotion:true}).calculateRegularFare(from,to,tier);
+   assert.equal(southShore.amount,Math.max(flat,Math.round((35+15.786183687266364*rate+15.33)*100)));
+   assert.equal(southShore.discountCents,0);assert.equal(southShore.airportFee,0);
+   assert.equal(southShore.minimumFareCents,flat);
+   const outside=await server({miles:11,minutes:30,promotion:true}).calculateRegularFare(logan,pastTen,tier);
+   assert.notEqual(outside.pricingRule,'logan_suv_flat');
+  }
+  const round=await server({miles:15.786183687266364,minutes:30.66,promotion:true}).calculateRoundTrip({from:logan,to:nearTen,tier,...timing});
+  assert.equal(round.totalCents,2*Math.max(flat,Math.round((35+15.786183687266364*rate+15.33)*100)));
+  assert.equal(round.discountPercent,0);
+ }
+ const comfort=await server({miles:15.786183687266364,minutes:30.66,promotion:true}).calculateRegularFare(inside,logan,'comfort');
+ assert.equal(comfort.amount,Math.round((30+15.786183687266364*2.75+30.66*.35)*100));
+ assert.equal(comfort.pricingRule,undefined);
 });

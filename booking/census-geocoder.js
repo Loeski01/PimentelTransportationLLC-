@@ -1,6 +1,7 @@
 "use strict";
 
 const endpoint = "https://geocoding.geo.census.gov/geocoder/locations/address";
+const {BOSTON_PLACES}=require("../assets/address-suggestions");
 const states = new Map(Object.entries({ma:"massachusetts",nh:"new hampshire",ri:"rhode island",ct:"connecticut",me:"maine",vt:"vermont",ny:"new york",nj:"new jersey"}));
 const streets = {
   street:"st", avenue:"ave", road:"rd", drive:"dr", boulevard:"blvd", lane:"ln", court:"ct",
@@ -15,8 +16,26 @@ const normalizeStreet = value => normalize(value).split(" ").map(token => Object
 function structuredAddress(address) {
   // Only use a complete street/city/state. Never pass comments, apartment numbers or passenger data.
   const clean = address.trim().replace(/,?\s+(?:united states(?: of america)?|usa|us)\s*$/i,"");
+  // ZIP-only address means house number + street + ZIP, not a ZIP centroid.
+  const zipOnly=clean.match(/^(.+?)(?:,\s*|\s+)(?:(ma|nh|ri|ct|me|vt|ny|nj)\s+)?(\d{5})(?:-\d{4})?$/i);
+  if(zipOnly){
+    const street=zipOnly[1].trim();
+    if(/^\d+[a-z]? [\p{L}\d .'-]+$/iu.test(street)&&streetEnd.test(normalizeStreet(street))&&
+      !/\b(?:apt|unit|suite|ste)\b|#/i.test(street))return {street,city:"",state:(zipOnly[2]||"").toUpperCase(),zip:zipOnly[3]};
+  }
   const parts = clean.split(",").map(s=>s.trim()).filter(Boolean);
   if (parts.length === 4 && /^\d{5}(?:-\d{4})?$/.test(parts[3])) parts[2] += " " + parts.pop();
+  if(parts.length===2&&BOSTON_PLACES.has(normalize(parts[1])))parts.push("MA");
+  if(parts.length===1){
+    // Boston's recognized localities can omit the state on the Boston site.
+    const inferred=[...BOSTON_PLACES].sort((a,b)=>b.length-a.length).flatMap(city=>{
+      const ending=new RegExp(" "+city+"$","i");
+      if(!ending.test(clean))return [];
+      const street=clean.replace(ending,"").trim();
+      return streetEnd.test(normalizeStreet(street))?[[street,city]]:[];
+    });
+    if(inferred.length===1)parts.splice(0,1,...inferred[0],"MA");
+  }
   if (parts.length === 1) {
     // Accept a common comma-free address only if exactly one street/city split fits.
     // Use an explicit state abbreviation and do not accept unit data in this form.
@@ -47,17 +66,20 @@ function structuredAddress(address) {
   return {street,city,state:state.toUpperCase(),zip:suffix[2]||""};
 }
 
-async function locateWithCensus(address, signal, getJSON) {
+async function locateWithCensus(address, signal, getJSON, {disambiguate=false}={}) {
   const fields = structuredAddress(address);
   if (!fields) return null;
-  const params = new URLSearchParams({street:fields.street,city:fields.city,state:fields.state,benchmark:"Public_AR_Current",format:"json"});
+  const params = new URLSearchParams({street:fields.street,benchmark:"Public_AR_Current",format:"json"});
+  if(fields.city)params.set("city",fields.city);
+  if(fields.state)params.set("state",fields.state);
   if (fields.zip) params.set("zip",fields.zip);
   const data = await getJSON(endpoint + "?" + params, signal, {redirect:"error"});
   if (!Array.isArray(data?.result?.addressMatches)) throw new Error("Invalid Census response");
   const expected = normalizeStreet(fields.street);
   const candidates = data.result.addressMatches.filter(match=>{
     const c = match.addressComponents;
-    if (!c || c.state !== fields.state || normalize(c.city) !== normalize(fields.city) ||
+    if (!c || !states.has(normalize(c.state)) || (fields.state&&c.state !== fields.state) ||
+        (fields.city&&normalize(c.city) !== normalize(fields.city)) ||
         (fields.zip && c.zip !== fields.zip)) return false;
     const matchedStreet = match.matchedAddress?.split(",")[0];
     const lon = match.coordinates?.x, lat = match.coordinates?.y;
@@ -66,6 +88,14 @@ async function locateWithCensus(address, signal, getJSON) {
       lon>=-80 && lon<=-66 && lat>=38 && lat<=48;
   });
   // If the service suggests multiple points, don't guess which one the customer meant.
+  if(disambiguate&&candidates.length>1){
+    const zips=[...new Set(candidates.map(x=>x.addressComponents.zip).filter(z=>typeof z==="string"&&/^\d{5}$/.test(z)))].sort();
+    if(zips.length>=2&&zips.length<=5)throw Object.assign(
+      new Error("More than one exact address matches. Include the ZIP code. / Hay más de una dirección. Indica el ZIP."),
+      {status:422,code:"ADDRESS_NEEDS_ZIP",zipOptions:zips});
+    throw Object.assign(new Error("More than one location matches. Confirm the complete street address and neighborhood."),
+      {status:422,code:"ADDRESS_NEEDS_DETAIL"});
+  }
   if (candidates.length!==1) return null;
   const match = candidates[0];
   return {lon:match.coordinates.x,lat:match.coordinates.y,display_name:match.matchedAddress};

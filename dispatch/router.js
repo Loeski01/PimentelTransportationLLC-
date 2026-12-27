@@ -43,7 +43,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver}) {
   // Administrator-only completed-trip cleanup; disabled until backup restoration is verified.
   router.get('/admin/trips/completed-cleanup-preview',requireAdmin,async(req,res,next)=>{
     try{
-      const q=await db.query("SELECT id FROM dispatch_trips WHERE status='completed' ORDER BY id");
+      const q=await db.query("SELECT id FROM dispatch_trips WHERE status='completed'"+(process.env.APPROVAL_PAYMENT_ENABLED==='true'?" AND NOT EXISTS(SELECT 1 FROM pt_booking_payment_dispatch_legs l WHERE l.trip_id=dispatch_trips.id)":"")+" ORDER BY id");
       res.set('Cache-Control','no-store').json({count:q.rowCount,ids:q.rows.map(r=>String(r.id)),enabled:process.env.DISPATCH_COMPLETED_DELETE_ENABLED==='yes'});
     }catch(e){next(e)}
   });
@@ -55,7 +55,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver}) {
     try{
       await client.query('BEGIN');
       await client.query("SELECT pg_advisory_xact_lock(76340211)");
-      const q=await client.query("SELECT id FROM dispatch_trips WHERE status='completed' ORDER BY id FOR UPDATE");
+      const q=await client.query("SELECT id FROM dispatch_trips WHERE status='completed'"+(process.env.APPROVAL_PAYMENT_ENABLED==='true'?" AND NOT EXISTS(SELECT 1 FROM pt_booking_payment_dispatch_legs l WHERE l.trip_id=dispatch_trips.id)":"")+" ORDER BY id FOR UPDATE");
       const actual=q.rows.map(r=>String(r.id));
       if(actual.length!==ids.length||actual.some((id,i)=>id!==ids[i])){await client.query('ROLLBACK');return res.status(409).json({error:'Completed trips changed; refresh and confirm again'});}
       await client.query('DELETE FROM dispatch_admin_notifications WHERE trip_id=ANY($1::bigint[])',[ids]);
