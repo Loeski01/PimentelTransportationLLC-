@@ -9,7 +9,7 @@ function createApprovalPaymentCoordinator({store,gateway}){
   const r=await get(reference);
   if(r.state!=='pending_card_setup'||r.cancellationRequestedAt)throw Error('Cannot register card now');
   const setup=await gateway.createSetupCheckout(r);
-  const bound=await store.bindSetup(reference,setup);
+  const bound=await store.bindSetup(reference,{customerId:setup.customerId,sessionId:setup.sessionId});
   if(!bound)throw Error('Card registration was cancelled or changed');
   return {reference,url:setup.url,sessionId:setup.sessionId};
  }
@@ -19,7 +19,7 @@ function createApprovalPaymentCoordinator({store,gateway}){
   const evidence=await gateway.verifySetupCheckout(r);
   if(evidence.state==='expired')return await store.expireSetup(reference,r.sessionId)||await get(reference);
   if(evidence.state!=='card_registered')return r;
-  return await store.registerCard(reference,{...evidence,sessionId:r.sessionId})||await get(reference);
+  return await store.registerCard(reference,{customerId:evidence.customerId,sessionId:r.sessionId,setupIntentId:evidence.setupIntentId,paymentMethodId:evidence.paymentMethodId})||await get(reference);
  }
  async function abandonCardSetup(reference,sessionId){
   const r=await get(reference);
@@ -27,7 +27,7 @@ function createApprovalPaymentCoordinator({store,gateway}){
   if(r.state!=='pending_card_setup')return r;
   const evidence=await gateway.abandonSetupCheckout(r);
   if(evidence.state==='expired')return await store.expireSetup(reference,r.sessionId)||await get(reference);
-  if(evidence.state==='card_registered')return await store.registerCard(reference,{...evidence,sessionId:r.sessionId})||await get(reference);
+  if(evidence.state==='card_registered')return await store.registerCard(reference,{customerId:evidence.customerId,sessionId:r.sessionId,setupIntentId:evidence.setupIntentId,paymentMethodId:evidence.paymentMethodId})||await get(reference);
   return r;
  }
  async function applyVerifiedOutcome(reference,outcome){
