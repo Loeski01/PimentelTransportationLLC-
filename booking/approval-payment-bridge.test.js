@@ -31,3 +31,19 @@ test('dispatch bridge requires the dedicated credential and fixed operation allo
  assert.equal((await (await req('load')).json()).record.state,'pending_card_setup');
  assert.equal(calls,1);
 });
+test('authenticated bridge loads and binds the actual SQL-backed store, not a mock client',async t=>{
+ const {PGlite}=require('@electric-sql/pglite'),fs=require('node:fs');
+ const pg=new PGlite();t.after(()=>pg.close());
+ const db={query:(q,p)=>pg.query(q,p),connect:async()=>({query:(q,p)=>pg.query(q,p),release(){}})};
+ await pg.exec(fs.readFileSync(__dirname+'/approval-payment-schema-draft.sql','utf8'));
+ const store=require('./approval-payment-store').createApprovalPaymentStore({db,expectedLivemode:false});
+ const holding=require('./approval-payment-holding').createApprovalHoldingStore({db,expectedLivemode:false});
+ const app=express();app.use(express.json());registerApprovalStoreService({app,expectedLivemode:false,secret,enabled:true,store,registerCanonicalRequest:holding.registerRequest});
+ const s=app.listen(0,'127.0.0.1');await new Promise(r=>s.once('listening',r));t.after(()=>new Promise(r=>s.close(r)));
+ const remote=createRemoteApprovalStore({expectedLivemode:false,base:qa,secret,fetchImpl:(url,o)=>fetch('http://127.0.0.1:'+s.address().port+new URL(url).pathname,o)});
+ const ref='PT-A-'+'7'.repeat(24),canonical={service:'transfer',booking:{name:'Fixture Test',email:'fixture@example.invalid',phone:'6175550100',from:'A',to:'B',date:'2027-01-10',time:'15:00',passengers:'2',tier:'luxury',fareCents:8000,tipCents:0}};
+ await remote.registerRequest({reference:ref,canonical,amountCents:8000,currency:'usd',consentVersion:'approval-charge-v1',policyVersion:'2026-12-05-v1'});
+ assert.equal((await remote.load(ref)).state,'pending_card_setup');
+ await remote.bindSetup(ref,{customerId:'cus_fixture123',sessionId:'cs_test_fixture123'});
+ assert.equal((await remote.load(ref)).sessionId,'cs_test_fixture123');
+});
