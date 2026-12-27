@@ -47,3 +47,21 @@ extension `dispatch/approval-payment-admin-ui.js` displays Boston AM/PM, agreed
 total, and payment state, with an explicit confirmation before "Aceptar y cobrar".
 It must be included in the current dispatch panel only with the completed
 payment/fulfillment composition. Neither server registers these routes yet.
+
+### Paid fulfillment and cancellation lock (draft)
+`dispatch/approval-payment-fulfillment.js` locks the authorization first and
+creates the actual dispatch legs, audit rows, fulfillment mapping and two notice
+rows in one database transaction, only after the exact amount is verified and
+manual approval recorded. One-way, hourly and round-trip fixtures preserve
+tier, ordered stops, flight/seat information, arrival SMS consent and hourly
+duration; a round-trip total lives on the authorization rather than being
+duplicated on its two legs. All new legs are approved but unassigned.
+Customer cancellation holds the same authorization lock and locks the actual
+trip rows, preventing fulfillment after cancellation or cancellation after
+service has begun. The same link is reproducible from a dedicated secret
+without storing a plaintext token. `approval-payment-outbox.js` claims each
+recipient separately only in the appropriate verified state; uncertain
+provider transmission is not silently retried. The adapter is not mounted.
+The existing admin/driver routes still need explicit payment-managed-trip
+guards before enabling; any adjustment to the fare, trip, cancellation or
+deletion must not bypass reconciliation. In-flight notices require review.

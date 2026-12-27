@@ -101,7 +101,7 @@ function createApprovalPaymentStore({db,expectedLivemode}){
  }
  // Caller supplies a LOCKED trip-status reader that reads all relevant legs
  // in the same transaction. No cancellation based on a cached UI card.
- async function claimCustomerCancellation(reference,token,readLockedTripState){
+ async function claimCustomerCancellation(reference,token,readLockedTripState,applyLockedCancellation){
   if(typeof readLockedTripState!=='function')fail('Locked booking status reader required');
   const client=await db.connect();
   try{
@@ -114,10 +114,11 @@ function createApprovalPaymentStore({db,expectedLivemode}){
    }
    const trip=await readLockedTripState(client,reference,r.booking_kind);
    const state=r.state==='pending_card_setup'||r.state==='expired'?'unpaid':r.state;
-   const plan=cancellationDecision({policyVersion:r.cancellation_policy_version,firstPickupAt:r.first_pickup_at,
+   let plan=cancellationDecision({policyVersion:r.cancellation_policy_version,firstPickupAt:r.first_pickup_at,
      state:r.state,paymentState:state,amountReceivedCents:r.amount_received_cents,
      confirmed:trip.confirmed,tripState:trip.tripState,anyLegStarted:trip.anyLegStarted,anyLegCompleted:trip.anyLegCompleted},
      {now:r.cancellation_now});
+   if(plan.action==='cancel_without_payment'&&r.stripe_payment_intent_id)plan={action:'cancel_and_reconcile',reason:'payment_intent_requires_cancellation'};
    if(plan.action==='manual_review'||plan.action==='existing_cancellation'){
     await client.query('ROLLBACK');return plan;
    }
@@ -128,6 +129,7 @@ function createApprovalPaymentStore({db,expectedLivemode}){
     cancellation_grant_consumed_at=NOW(),state='cancellation_pending',refund_due_cents=$3,
     cancellation_confirmed_at_request=$4,cancellation_refund_percent=$5,updated_at=NOW()
     WHERE reference=$1 AND stripe_livemode=$2`,[...args(reference),plan.refundCents??null,trip.confirmed===true,refundPercent]);
+   if(applyLockedCancellation)await applyLockedCancellation(client,reference,trip,plan);
    await client.query('COMMIT');return plan;
   }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
  }

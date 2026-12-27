@@ -29,6 +29,7 @@ function canonicalTerms({reference,canonical,amountCents,currency,consentVersion
  if(!b||['name','email','phone','from','to','date','time','passengers','tier'].some(k=>typeof b[k]!=='string'||!b[k].trim())||
   !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email)||!Number.isSafeInteger(b.fareCents)||b.fareCents<1||
   !Number.isSafeInteger(b.tipCents)||b.tipCents<0||b.fareCents+b.tipCents!==amountCents||amountCents>10000000)throw Error('Invalid canonical booking');
+ if(canonical.service==='hourly'&&(!Number.isInteger(b.durationMinutes)||b.durationMinutes<(b.tier==='comfort'?120:180)||b.durationMinutes>1440||b.durationMinutes%15))throw Error('Invalid hourly duration');
  const pickup=bostonPickupTime(b.date,b.time);
  if(canonical.service==='round_trip'){
   if(bostonPickupTime(b.returnDate,b.returnTime)<=pickup)throw Error('Invalid return pickup');

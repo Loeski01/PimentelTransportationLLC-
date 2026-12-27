@@ -54,10 +54,13 @@ CREATE TABLE IF NOT EXISTS pt_booking_payment_events (
 );
 CREATE TABLE IF NOT EXISTS pt_booking_payment_outbox (
   reference TEXT NOT NULL REFERENCES pt_booking_payment_authorizations(reference),
-  notice_type TEXT NOT NULL CHECK (notice_type IN ('payment_confirmed','payment_action_required','cancellation_confirmed','refund_confirmed')),
-  delivery_state TEXT NOT NULL DEFAULT 'pending' CHECK(delivery_state IN ('pending','sending','sent','failed','unknown')),
+  notice_type TEXT NOT NULL CHECK (notice_type IN ('request_registered','payment_confirmed','payment_action_required','cancellation_confirmed','refund_confirmed')),
+  recipient TEXT NOT NULL CHECK (recipient IN ('customer','admin')),
+  delivery_state TEXT NOT NULL DEFAULT 'pending' CHECK(delivery_state IN ('pending','sending','sent','failed','unknown','suppressed')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  PRIMARY KEY(reference,notice_type)
+  claimed_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ,
+  PRIMARY KEY(reference,notice_type,recipient)
 );
 
 -- A new direct booking is held here until Stripe payment is verified.

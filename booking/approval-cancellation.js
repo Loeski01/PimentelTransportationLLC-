@@ -1,5 +1,5 @@
 'use strict';
-const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
+const {randomBytes,createHash,createHmac,timingSafeEqual}=require('node:crypto');
 const POLICY_VERSION='2026-12-05-v1';
 const validRef=s=>typeof s==='string'&&/^PT-[A-Z0-9-]{8,64}$/.test(s);
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -10,6 +10,13 @@ const tokenHash=(reference,token)=>createHash('sha256').update('pt-cancel-v1\0'+
 function createCancellationGrant(reference){
  if(!validRef(reference))throw Error('Invalid booking reference');
  const token=randomBytes(32).toString('base64url');
+ return {token,hash:tokenHash(reference,token)};
+}
+// Durable email retries need the same capability without persisting it in plaintext.
+// Dedicated secret must be configured only on the booking server.
+function deriveCancellationGrant(reference,secret){
+ if(!validRef(reference)||typeof secret!=='string'||Buffer.byteLength(secret)<32)throw Error('Dedicated cancellation link secret required');
+ const token=createHmac('sha256',secret).update('pt-cancel-capability-v1\0'+reference).digest('base64url');
  return {token,hash:tokenHash(reference,token)};
 }
 function verifyCancellationGrant({reference,token,hash}){
@@ -39,4 +46,4 @@ function cancellationDecision(record,{now=new Date(),actor='customer'}={}){
  const fullRefund=actor==='company'||!approvedConfirmed||pickup-requestedAt>=24*60*60*1000;
  return {action:received?'cancel_and_refund':'cancel_without_payment',refundCents:fullRefund?received:Math.round(received/2),refundPercent:fullRefund?100:50};
 }
-module.exports={createCancellationGrant,verifyCancellationGrant,cancellationDecision,POLICY_VERSION};
+module.exports={createCancellationGrant,deriveCancellationGrant,verifyCancellationGrant,cancellationDecision,POLICY_VERSION};

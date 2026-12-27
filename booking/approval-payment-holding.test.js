@@ -16,7 +16,7 @@ test('atomic holding registration for all services: entire payload immutable, no
  const db={connect:async()=>({query:(q,p)=>pg.query(q,p),release(){}})};
  const store=createApprovalHoldingStore({db,expectedLivemode:false});
  for(const [n,service] of ['transfer','hourly','round_trip'].entries()){
-  const canonical={service,booking:{...base.booking,...(service==='round_trip'?{returnDate:'2027-01-11',returnTime:'03:00'}:{})}};
+  const canonical={service,booking:{...base.booking,...(service==='round_trip'?{returnDate:'2027-01-11',returnTime:'03:00'}:service==='hourly'?{durationMinutes:180}:{})}};
   const request=input(n+1,canonical);
   const row=await store.registerRequest(request);
   assert.equal(row.state,'pending_card_setup');assert.equal(row.amountCents,8000);assert.equal(row.bookingKind,service);
