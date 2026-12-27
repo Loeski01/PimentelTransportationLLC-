@@ -26,3 +26,14 @@ Pure gateway and cancellation logic tested locally. Stripe sandbox experiment us
 - `approval-payment-coordinator.js` drives the gateway through those durable claims. `approval-payment-bridge.js` defines a secret-authenticated narrow fixed-host cross-service protocol. `approval-payment-http.js` defines default-off API boundary with signed webhook, exact Stripe mode and ID checks, scoped admin approval, public cancellation POST preview/confirm and required dependency injection for actual canonical booking persistence, anti-abuse, fulfillment and notifications. Local HTTP tests use the Stripe SDK to verify a signed synthetic event.
 - `cancelar-reserva.html` and `approval-cancellation-link.js` implement English-first/Spanish toggle and secure fragment link preview/explicit confirmation. No customer payment or cancellation can be performed yet in production; the link is not emitted by the real email system. The draft intentionally does not mount the new routes or change the public booking form until the integration is complete.
 - 175 local tests pass, including isolated SQL-engine and frontend cancellation tests. The new APIs require the actual canonical booking writer (both booking schemas), dispatch admin and driver gates, secure cancellation transaction with trip row locks, outbox/notification implementation, checkout form, and hosted sandbox integration. Review and test each before any merge.
+
+### Atomic canonical holding adapter (draft)
+`approval-payment-holding.js` now stores a server-prepared complete booking
+payload and its digest in the same transaction as the authorization row. The
+authenticated bridge accepts only the canonical request, not a bare amount or
+client-supplied pickup instant. Exact retries preserve original consent and
+reject any changed passenger, contact, itinerary, service, amount or time.
+Boston local times are explicitly resolved and nonexistent/ambiguous times
+fail closed. The new holding table stays separate from legacy dispatch rows.
+The adapter is not yet mounted; the admin inbox, outbox fulfillment, customer
+recovery, cancellation of actual trip rows and integrated QA remain pending.

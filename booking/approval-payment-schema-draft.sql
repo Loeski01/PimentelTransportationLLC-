@@ -59,3 +59,13 @@ CREATE TABLE IF NOT EXISTS pt_booking_payment_outbox (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY(reference,notice_type)
 );
+
+-- A new direct booking is held here until Stripe payment is verified.
+-- Never write to the legacy dispatch inbox from card-setup success.
+CREATE TABLE IF NOT EXISTS pt_booking_payment_requests (
+ reference TEXT PRIMARY KEY REFERENCES pt_booking_payment_authorizations(reference),
+ canonical_digest TEXT NOT NULL CHECK (canonical_digest ~ '^[0-9a-f]{64}$'),
+ booking_payload JSONB NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ CHECK (jsonb_typeof(booking_payload) = 'object')
+);

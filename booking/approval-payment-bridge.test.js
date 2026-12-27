@@ -19,12 +19,13 @@ test('dispatch bridge requires the dedicated credential and fixed operation allo
  const app=express();app.use(express.json());let calls=0;
  registerApprovalStoreService({app,expectedLivemode:false,secret,enabled:true,store:{
   load:async ref=>{calls++;return{reference:ref,expectedLivemode:false,state:'pending_card_setup'}}
- },registerCanonicalPayment:async()=>assert.fail('unexpected registration')});
+ },registerCanonicalRequest:async()=>assert.fail('unexpected registration')});
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>new Promise(r=>server.close(r)));
  const req=(operation,data={},key=secret,mode=false)=>fetch('http://127.0.0.1:'+server.address().port+'/approval-payment-internal/'+operation,{method:'POST',headers:{'Content-Type':'application/json','X-Booking-Service-Key':key},body:JSON.stringify({reference,expectedLivemode:mode,data})});
  assert.equal((await req('load',{},'wrong')).status,403);
  assert.equal((await req('load',{},secret,true)).status,403);
  assert.equal((await req('dropTable')).status,400);
+ assert.equal((await req('register',{amountCents:1})).status,400);
  assert.equal((await req('load',{sql:'bad'})).status,400);
  assert.equal(calls,0);
  assert.equal((await (await req('load')).json()).record.state,'pending_card_setup');

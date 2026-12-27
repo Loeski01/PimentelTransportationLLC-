@@ -4,7 +4,7 @@ const {timingSafeEqual}=require('node:crypto');
 // test/live mode. No caller-provided URL, SQL or operation name is executed.
 const HOSTS={true:'pimentel-dispatch-production.onrender.com',false:'pimentel-dispatch-qa-isolated.onrender.com'};
 const OP_FIELDS={
- load:[],register:['bookingKind','amountCents','consentVersion','consentAcceptedAt','policyVersion','firstPickupAt'],
+ load:[],registerRequest:['canonical','amountCents','currency','consentVersion','policyVersion'],
  bindSetup:['customerId','sessionId'],registerCard:['customerId','sessionId','setupIntentId','paymentMethodId'],
  approve:['adminId'],claimIntentCreation:[],storeIntent:['paymentIntentId'],claimConfirmation:['paymentIntentId'],
  recordVerifiedPayment:['paymentIntentId','amountReceivedCents'],recordNonPaid:['paymentIntentId','state'],
@@ -31,7 +31,7 @@ function createRemoteApprovalStore({expectedLivemode,base,secret,fetchImpl=fetch
    headers:{'Content-Type':'application/json','X-Booking-Service-Key':secret},
    body:JSON.stringify({reference,expectedLivemode,data})
   });
-  if(!r.ok)throw Error('Dispatch payment-state request failed; reconcile uncertain state');
+  if(!r.ok)throw Object.assign(Error('Dispatch payment-state request failed; reconcile uncertain state'),{status:r.status===409?409:503});
   const result=await r.json();
   if(result.reference!==reference||result.expectedLivemode!==expectedLivemode)throw Error('Dispatch payment-state acknowledgement mismatch');
   if(result.record&&(result.record.reference!==reference||result.record.expectedLivemode!==expectedLivemode))throw Error('Dispatch payment-state record mismatch');
@@ -39,7 +39,7 @@ function createRemoteApprovalStore({expectedLivemode,base,secret,fetchImpl=fetch
  }
  return {
   load:reference=>call('load',reference),
-  register:({reference,...data})=>call('register',reference,data),
+  registerRequest:({reference,...data})=>call('registerRequest',reference,data),
   bindSetup:(reference,data)=>call('bindSetup',reference,data),
   registerCard:(reference,data)=>call('registerCard',reference,data),
   approve:(reference,adminId)=>call('approve',reference,{adminId}),
@@ -56,9 +56,9 @@ function createRemoteApprovalStore({expectedLivemode,base,secret,fetchImpl=fetch
 // Must be mounted with a dedicated credential on the verified dispatch host.
 // Register is supplied by a trusted handler that also checks the durable
 // canonical booking (not simply a caller-specified fare).
-function registerApprovalStoreService({app,expectedLivemode,secret,store,registerCanonicalPayment,enabled=false}){
+function registerApprovalStoreService({app,expectedLivemode,secret,store,registerCanonicalRequest,enabled=false}){
  if(!enabled)return;
- if(typeof expectedLivemode!=='boolean'||!secretMatches(secret,secret)||typeof registerCanonicalPayment!=='function')throw Error('Approval store service configuration missing');
+ if(typeof expectedLivemode!=='boolean'||!secretMatches(secret,secret)||typeof registerCanonicalRequest!=='function')throw Error('Approval store service configuration missing');
  app.post('/approval-payment-internal/:operation',async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   if(!secretMatches(secret,req.get('X-Booking-Service-Key')))return res.sendStatus(403);
@@ -67,13 +67,13 @@ function registerApprovalStoreService({app,expectedLivemode,secret,store,registe
   try{validateInput(reference,operation,data);}catch{return res.sendStatus(400);}
   try{
    let out;
-   if(operation==='register')out=await registerCanonicalPayment({reference,...data});
+   if(operation==='registerRequest')out=await registerCanonicalRequest({reference,...data});
    else if(operation==='approve')out=await store.approve(reference,data.adminId);
    else if(operation==='storeIntent'||operation==='claimConfirmation')out=await store[operation](reference,data.paymentIntentId);
    else out=await store[operation](reference,data);
    if(out&&(out.reference!==reference||out.expectedLivemode!==expectedLivemode))throw Error('Payment record mismatch');
    return res.json({reference,expectedLivemode,record:out??null});
-  }catch{return res.sendStatus(503);}
+  }catch(e){return res.sendStatus(e.status===409?409:503);}
  });
 }
 module.exports={createRemoteApprovalStore,registerApprovalStoreService};
