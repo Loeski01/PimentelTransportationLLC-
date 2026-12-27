@@ -37,3 +37,13 @@ Boston local times are explicitly resolved and nonexistent/ambiguous times
 fail closed. The new holding table stays separate from legacy dispatch rows.
 The adapter is not yet mounted; the admin inbox, outbox fulfillment, customer
 recovery, cancellation of actual trip rows and integrated QA remain pending.
+
+### Private admin control (draft)
+`dispatch/approval-payment-admin.js` defines an admin-session-only inbox and
+explicit same-origin approval POST. The charge client allows only the exact
+expected QA or production booking server. No amount or actor is accepted from
+the browser; the durable record and session provide them. The independent UI
+extension `dispatch/approval-payment-admin-ui.js` displays Boston AM/PM, agreed
+total, and payment state, with an explicit confirmation before "Aceptar y cobrar".
+It must be included in the current dispatch panel only with the completed
+payment/fulfillment composition. Neither server registers these routes yet.
