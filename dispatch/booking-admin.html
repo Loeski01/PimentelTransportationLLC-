@@ -48,14 +48,34 @@ function appendPaymentDetails(card,b){
  }
 }
 const bookingRoute=(from,stops,to)=>[from,...(Array.isArray(stops)?stops:[]),to].join(' → ');
+// The inbox returns a Boston local calendar date and wall-clock time, not a UTC instant.
+// Format the parts directly; never interpret the pickup in the device's time zone.
+function formatBookingPickup(date,time){
+ const dm=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date??''));
+ const tm=/^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(time??''));
+ let displayDate='Fecha no disponible',displayTime='Hora no disponible';
+ if(dm){
+  const [year,month,day]=dm.slice(1).map(Number);
+  const calendar=new Date(Date.UTC(year,month-1,day));
+  if(calendar.getUTCFullYear()===year&&calendar.getUTCMonth()===month-1&&calendar.getUTCDate()===day)
+   displayDate=new Intl.DateTimeFormat('es-US',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(calendar);
+ }
+ if(tm){
+  const hour=Number(tm[1]),minute=Number(tm[2]),second=Number(tm[3]||0);
+  if(hour<24&&minute<60&&second<60)
+   displayTime=(hour%12||12)+':'+tm[2]+(second?':'+tm[3]:'')+' '+(hour<12?'AM':'PM');
+ }
+ return displayDate+' · '+displayTime+' (hora de Boston)';
+}
+
 function roundTripCard(b,editLinksAvailable){
  const base=bookingBase+'/round-trip';
  const card=bookingCard('round_trip');
  if(Object.hasOwn(vehicleNames,b.tier))card.append(element('strong','Vehículo solicitado: '+vehicleNames[b.tier]));
   const {from,to,date,time}=b.outbound;
   card.append(element('h3',b.reference+' · '+b.customer_name),
-   element('p','Outbound / Ida · '+bookingRoute(from,b.outbound.stops,to)+' · '+date+' '+time),
-   element('p','Return / Regreso · '+bookingRoute(to,b.return_leg.stops,from)+' · '+b.return_leg.date+' '+b.return_leg.time),
+   element('p','Outbound / Ida · '+bookingRoute(from,b.outbound.stops,to)+' · '+formatBookingPickup(date,time)),
+   element('p','Return / Regreso · '+bookingRoute(to,b.return_leg.stops,from)+' · '+formatBookingPickup(b.return_leg.date,b.return_leg.time)),
    element('p','Fare / Tarifa · $'+(Number(b.fare_cents)/100).toFixed(2)),
    element('p','Estado: '+b.status),element('p','Estado del correo: '+b.acceptance_notice_status));
   for(const [leg, label] of [[b.outbound,'Ida'],[b.return_leg,'Regreso']]){
@@ -95,7 +115,7 @@ function roundTripCard(b,editLinksAvailable){
 function standardCard(b,type){
  const card=bookingCard(type);
  if(Object.hasOwn(vehicleNames,b.service_tier))card.append(element('strong','Vehículo solicitado: '+vehicleNames[b.service_tier]));
-  card.append(element('h3',b.reference),element('p',b.passenger_name+' · '+b.pickup_local_date+' '+b.pickup_local_time),
+  card.append(element('h3',b.reference),element('p',b.passenger_name+' · '+formatBookingPickup(b.pickup_local_date,b.pickup_local_time)),
    element('p',bookingRoute(b.pickup_address,b.stops,b.destination_address)),
    element('p',b.fare_cents===null?'Tarifa pendiente de cotización':'Tarifa estimada: $'+(b.fare_cents/100).toFixed(2)),
    element('p','Estado: '+b.status));
