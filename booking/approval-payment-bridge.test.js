@@ -44,6 +44,11 @@ test('authenticated bridge loads and binds the actual SQL-backed store, not a mo
  const ref='PT-A-'+'7'.repeat(24),canonical={service:'transfer',booking:{name:'Fixture Test',email:'fixture@example.invalid',phone:'6175550100',from:'A',to:'B',date:'2027-01-10',time:'15:00',passengers:'2',tier:'luxury',fareCents:8000,tipCents:0}};
  await remote.registerRequest({reference:ref,canonical,amountCents:8000,currency:'usd',consentVersion:'approval-charge-v1',policyVersion:'2026-12-05-v1'});
  assert.equal((await remote.load(ref)).state,'pending_card_setup');
- await remote.bindSetup(ref,{customerId:'cus_fixture123',sessionId:'cs_test_fixture123'});
+ const coordinator=require('./approval-payment-coordinator').createApprovalPaymentCoordinator({store:remote,gateway:{
+  async createSetupCheckout(){return {customerId:'cus_fixture123',sessionId:'cs_test_fixture123',url:'https://checkout.stripe.com/c/pay/fixture'}},
+  async verifySetupCheckout(){return {state:'card_registered',customerId:'cus_fixture123',setupIntentId:'seti_fixture123',paymentMethodId:'pm_fixture123'}}
+ }});
+ const setup=await coordinator.beginCardSetup(ref);assert.equal(setup.sessionId,'cs_test_fixture123');
  assert.equal((await remote.load(ref)).sessionId,'cs_test_fixture123');
+ assert.equal((await coordinator.reconcileCardSetup(ref)).state,'card_registered');
 });
