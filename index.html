@@ -716,6 +716,22 @@ async function approvalFingerprint(booking){
  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(booking)));
  return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
 }
+async function sendSecureManualQuote(){
+ const status=el('bookingStatus'),button=el('submitBooking'),v=id=>el(id).value.trim();
+ if(sharedScreen){status.textContent=siteText('Use your own phone to request a quote.','Usa tu teléfono para solicitar la cotización.');return;}
+ let payload;
+ try{payload={name:v('nombre'),email:v('email'),phone:v('telefono'),from:v('origen'),to:v('destino'),...stopsPayload(stopValues()),
+ date:v('fecha'),time:v('hora'),passengers:v('pasajeros'),details:v('detalles'),tier:selectedTier(),...arrivalSmsConsentPayload(),...driverFlightPayload(),sourceVehicle,cancellationPolicyVersion,...childSeatPayload(),...tipData()};}catch(e){status.textContent=e.message;return}
+ button.disabled=true;
+ try{
+  const key='pimentel-manual-quote-draft',fingerprint=await approvalFingerprint(payload),previous=JSON.parse(sessionStorage.getItem(key)||'null');
+  if(previous&&previous.fingerprint!==fingerprint)throw Error(siteText('Check the previous quote request before submitting another.','Verifica la solicitud anterior antes de hacer otra.'));
+  const attempt=previous?.attempt||crypto.randomUUID();sessionStorage.setItem(key,JSON.stringify({attempt,fingerprint}));
+  const res=await fetch(API+'/api/manual-quote/request',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(65000),body:JSON.stringify({...payload,attempt})});
+  const data=await res.json();if(!res.ok||data.received!==true||!/^PT-Q-[A-F0-9]{24}$/.test(data.reference||''))throw Error(siteText('Quote request not verified. Contact us before retrying.','Solicitud de cotización sin verificar. Contáctanos antes de reintentar.'));
+  sessionStorage.removeItem(key);finishBookingRequest(data,{quotePending:true});
+ }catch(e){status.textContent=e.message;}finally{button.disabled=bookingRequestFinished;}
+}
 async function openApprovalCheckout(booking){
  const status=el('bookingStatus'),button=el('submitBooking');
  if(sharedScreen){status.textContent=siteText("For privacy, use your personal phone to register a card.","Por privacidad, usa tu propio teléfono para registrar la tarjeta.");return;}
@@ -1393,7 +1409,7 @@ el('unifiedForm').addEventListener('submit',async event=>{
  if(tripType.value==='hourly'){sendHourlyRequest();return;}
  if(tripType.value==='round_trip'){await sendRoundTripRequest();return;}
  if(!quote||quote.tier!==selectedTier()||quote.from!==val('origen')||quote.to!==val('destino')||!sameStops(quote.stops,stopValues())){
-  if(manualQuoteRequired&&approvalPaymentAvailable){el('bookingStatus').textContent=siteText('Contact us to obtain a verified fare before authorizing your card. No request or charge was made.','Contáctanos para obtener una tarifa verificada antes de autorizar tu tarjeta. No se ha enviado la solicitud ni realizado ningún cobro.');return;}
+  if(manualQuoteRequired&&approvalPaymentAvailable){await sendSecureManualQuote();return;}
   if(manualQuoteRequired&&!stripePreflight){sendUnpricedRequest();return;}
   el('bookingStatus').textContent=siteText("Calculate and review your fare before continuing.","Calcula y revisa la tarifa antes de continuar.");
   el('calcular').click();return;

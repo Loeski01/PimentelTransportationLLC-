@@ -21,8 +21,41 @@
   const h=Number(c[1]);
   return m[3]+'/'+m[2]+'/'+m[1]+' · '+(h%12||12)+':'+c[2]+' '+(h>=12?'PM':'AM')+' (Boston)';
  }
- function mount({section,container,message,refresh,doc=document,fetchImpl=fetch,confirmImpl=confirm}){
+ function mount({section,container,manualSection,manualContainer,message,refresh,doc=document,fetchImpl=fetch,confirmImpl=confirm}){
   const make=(tag,text)=>{const e=doc.createElement(tag);e.textContent=text;return e;};
+  async function loadManual(){
+   if(!manualSection||!manualContainer)return;
+   const r=await fetchImpl('/approval-manual-admin/inbox',{cache:'no-store',credentials:'same-origin'});
+   if(!r.ok)throw Error('No se pudo verificar la bandeja de cotizaciones.');
+   const {quotes}=await r.json();if(!Array.isArray(quotes))throw Error('Cotizaciones no verificables.');
+   manualContainer.replaceChildren();manualSection.hidden=!quotes.length;
+   for(const q of quotes){
+    if(!/^PT-Q-[A-F0-9]{24}$/.test(q.reference))continue;
+    const card=make('section','');card.className='booking';
+    const labels={pending_quote:'Pendiente de cotización · sin cobro',quoted:'Cotización enviada para autorización · sin cobro',converted:'Cotización aceptada · revisar bandeja de tarjeta',expired:'Vencida',cancelled:'Cancelada'};
+    card.append(make('h3',q.reference),make('p',q.passenger_name+' · '+timeLabel(q.pickup_date,q.pickup_time)),make('p',q.pickup_address+' → '+q.destination_address),make('p',q.tier),make('p',labels[q.status]||'Estado por verificar'));
+    if(q.total_cents!=null)card.append(make('p','Total cotizado: $'+(Number(q.total_cents)/100).toFixed(2)));
+    if(q.status==='pending_quote'){
+     const input=make('input','');input.type='number';input.min='0.01';input.step='0.01';input.placeholder='Tarifa de viaje USD (sin sillas ni propina)';
+     input.setAttribute('aria-label','Tarifa de viaje sin sillas ni propina');
+     const button=make('button','Guardar y enviar cotización');
+     button.onclick=async()=>{
+      const cents=Math.round(Number(input.value)*100),seat=Number(q.seat_fee_cents||0),tip=Number(q.tip_percent||0)?Math.round((cents+seat)*Number(q.tip_percent)/100):Number(q.tip_cents||0);
+      if(!/^\d+(\.\d{1,2})?$/.test(input.value)||cents<1||!Number.isSafeInteger(cents+seat+tip)){message.textContent='Escribe una tarifa válida.';return;}
+      if(!confirmImpl('¿Enviar al cliente el total de $'+((cents+seat+tip)/100).toFixed(2)+'? No se realizará ningún cobro.'))return;
+      button.disabled=true;
+      try{
+       const response=await fetchImpl('/approval-manual-admin/'+q.reference+'/issue',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({baseFareCents:cents,confirmQuote:true})});
+       if(!response.ok)throw Error('Cotización no verificada; actualiza antes de reintentar.');
+       const data=await response.json();if(data.reference!==q.reference||data.totalCents!==cents+seat+tip)throw Error('Importe no verificado.');
+       await loadManual();message.textContent='Cotización registrada. El cliente debe autorizar la tarjeta; no se ha cobrado.';
+      }catch(e){message.textContent=e.message;button.disabled=false;}
+     };
+     card.append(input,button);
+    }
+    manualContainer.append(card);
+   }
+  }
   async function load(){
    const r=await fetchImpl('/approval-payment-admin/inbox',{cache:'no-store',credentials:'same-origin'});
    if(r.status===404){section.hidden=true;return;}
@@ -78,6 +111,7 @@
     }
     container.append(card);
    }
+   await loadManual();
   }
   refresh.addEventListener('click',()=>load().catch(e=>message.textContent=e.message));
   return load;

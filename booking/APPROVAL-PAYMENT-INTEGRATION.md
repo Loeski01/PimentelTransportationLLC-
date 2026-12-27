@@ -132,3 +132,18 @@ just because a prior result was lost. Notification outbox claims stay
 per-recipient; unknown transmissions remain for manual reconciliation.
 All of these components are still behind activation flags; real Stripe QA and
 the secure manual-price workflow must be completed before enabling production.
+
+### Manual-price fallback retained without unsecured dispatch
+If the regular transfer calculator cannot verify a fare, the enabled site now
+submits a separate unpriced request (no card, no payment, no dispatch trip).
+An authenticated administrator enters the base trip fare, which the server
+combines with the previously requested seats and tip preference; the amount is
+immutable after issue. The customer receives a quote-specific capability link,
+reviews the exact total and accepts both the cancellation policy and the
+approval-charge terms. Conversion to the canonical payment authorization row
+is atomic and replay-safe, with the same single payment reference on retry.
+Only then does secure Stripe card registration start, still without a charge.
+Quote notifications have separate durable recipient claims and are processed by
+the bounded worker. English/Spanish terms and privacy disclosures now explain
+save-card versus a hold, agreed amount, recovery and cancellation links,
+unchanged existing bookings and opaque processor identifiers.

@@ -40,13 +40,10 @@ function canonicalTerms({reference,canonical,amountCents,currency,consentVersion
 }
 function createApprovalHoldingStore({db,expectedLivemode}){
  if(!db||typeof db.connect!=='function'||typeof expectedLivemode!=='boolean')throw Error('Explicit mode and database required');
- async function registerRequest(input){
+ async function registerInTransaction(client,input){
   const {reference,canonical,amountCents,consentVersion,policyVersion}=input;
   const {payload,digest,pickup}=canonicalTerms(input);
-  const client=await db.connect();
-  try{
-   await client.query('BEGIN');
-   const inserted=await client.query(`INSERT INTO pt_booking_payment_authorizations(
+  const inserted=await client.query(`INSERT INTO pt_booking_payment_authorizations(
      reference,stripe_livemode,booking_kind,amount_cents,currency,consent_version,
      consent_accepted_at,cancellation_policy_version,first_pickup_at)
      VALUES($1,$2,$3,$4,'usd',$5,NOW(),$6,$7) ON CONFLICT(reference) DO NOTHING RETURNING reference`,
@@ -61,10 +58,13 @@ function createApprovalHoldingStore({db,expectedLivemode}){
    if(!row||row.canonical_digest!==digest||!row.same_payload||row.amount_cents!==amountCents||
       row.consent_version!==consentVersion||row.cancellation_policy_version!==policyVersion||row.booking_kind!==canonical.service||
       new Date(row.first_pickup_at).getTime()!==pickup.getTime())throw Object.assign(Error('Booking details differ; create a new request'),{status:409});
-   await client.query('COMMIT');
    return rowRecord(row); // No booking PII or digest returned to the payment client.
-  }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
  }
- return {registerRequest};
+ async function registerRequest(input){
+  const client=await db.connect();
+  try{await client.query('BEGIN');const row=await registerInTransaction(client,input);await client.query('COMMIT');return row;}
+  catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
+ }
+ return {registerRequest,registerInTransaction};
 }
-module.exports={createApprovalHoldingStore,canonicalTerms,bostonPickupTime};
+module.exports={createApprovalHoldingStore,canonicalTerms,bostonPickupTime,stable};
