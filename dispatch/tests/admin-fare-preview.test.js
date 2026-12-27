@@ -127,3 +127,13 @@ test('round-trip quote sends reversed default or explicit return stops and addre
  assert.equal(requests[1].returnFrom,'Newton');
  assert.equal(requests[1].returnTo,'Back Bay');
 });
+
+test('custom returns do not discount a Logan leg over the 12 road-mile flat cap',async()=>{
+ for(const tier of ['luxury','sedan','cadillac']){
+  const preview=createAdminFarePreview({request:async(url,options)=>{
+   const outbound=JSON.parse(options.body).from===base.pickupAddress;
+   return {ok:true,json:async()=>outbound?{outboundFareCents:10558,outbound:{amount:10558,pricingRule:'logan_road_mileage'},discountPercent:0}:{outboundFareCents:12000,outbound:{amount:12000},discountPercent:10}};
+  }});
+  assert.deepEqual(await preview({...base,tier,serviceType:'round_trip',returnPickupAddress:'Worcester',returnDestinationAddress:'Boston'}),{fareCents:22558,discountCents:0,currency:'usd'});
+ }
+});
