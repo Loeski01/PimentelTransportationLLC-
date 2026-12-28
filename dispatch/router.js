@@ -13,7 +13,7 @@ const { createAdminFarePreview, FareInputError, parseFareCents } = require('./ad
 const editableTripStatuses = ['pending', 'approved', 'assigned', 'accepted'];
 const validTripText = text => typeof text === 'string' && text.trim().length > 0 && text.trim().length <= 250;
 const validTripPhone = phone => !phone || /^\+[1-9][0-9]{7,14}$/.test(phone);
-function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, previewFare=createAdminFarePreview()}) {
+function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, liveGps, previewFare=createAdminFarePreview()}) {
   if (!db || !requireAdmin || !requireDriver) throw new Error('Missing dispatch security dependencies');
   const router = express.Router();
   router.get('/website-promotion',async(req,res,next)=>{
@@ -441,10 +441,17 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
   // Requires migration 003 on the isolated dispatch database before deployment.
   router.post('/driver/trips/:id/on-my-way',requireDriver,async(req,res,next)=>{
     try {
+      const gps=liveGps?.prepareDeparture(req);
       const client=await db.connect();
       let q;
       try {
         await client.query('BEGIN');
+        if(gps){
+          // Serialize concurrent departures for this driver; one GPS share per active trip.
+          await client.query('SELECT id FROM dispatch_drivers WHERE id=$1 AND active=TRUE FOR UPDATE',[req.driver.id]);
+          const active=await client.query("SELECT id FROM dispatch_trips WHERE driver_id=$1 AND id<>$2 AND (status='started' OR (status='accepted' AND on_my_way_at IS NOT NULL)) LIMIT 1",[req.driver.id,req.params.id]);
+          if(active.rows.length)throw Object.assign(Error('Termina el viaje activo antes de salir hacia otro.'),{code:'GPS_ACTIVE_TRIP'});
+        }
         q=await client.query("UPDATE dispatch_trips SET on_my_way_at=NOW(),updated_at=NOW() WHERE id=$1 AND driver_id=$2 AND status='accepted' AND on_my_way_at IS NULL AND arrived_at IS NULL AND EXISTS (SELECT 1 FROM dispatch_drivers WHERE id=$2 AND active=TRUE) RETURNING id,on_my_way_at",[req.params.id,req.driver.id]);
         if(q.rowCount){
           await client.query('INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,$2,$3,$4)',[q.rows[0].id,'driver',String(req.driver.id),'on_my_way']);
@@ -453,8 +460,13 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
         await client.query('COMMIT');
       }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
       if(!q.rowCount)return res.status(409).json({error:'Departure already recorded or trip not eligible'});
-      res.json(q.rows[0]);
-    }catch(e){next(e)}
+      const share=gps?liveGps.departureCommitted(gps):null;
+      res.json({...q.rows[0],...(share?{gpsShare:share}:{})});
+    }catch(e){
+      if(e.code==='GPS_DEPARTURE_REQUIRED')return res.status(422).json({error:e.message});
+      if(e.code==='GPS_ACTIVE_TRIP')return res.status(409).json({error:e.message});
+      next(e)
+    }
   });
   router.post('/driver/trips/:id/arrive',requireDriver,async(req,res,next)=>{
     try {

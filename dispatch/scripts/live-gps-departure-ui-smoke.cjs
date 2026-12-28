@@ -1,0 +1,58 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const root=require('node:path').resolve(__dirname,'..');
+const express=require(root+'/node_modules/express');
+if(!process.env.DISPATCH_GPS_PGLITE_MODULE)throw Error('Set DISPATCH_GPS_PGLITE_MODULE to an isolated PGlite installation');
+const {PGlite}=require(process.env.DISPATCH_GPS_PGLITE_MODULE);
+const {chromium}=require(process.env.GPS_TEST_PLAYWRIGHT_MODULE||'playwright');
+const {createLiveGpsRouter}=require(root+'/live-gps');
+const {createDispatchRouter}=require(root+'/router');
+(async()=>{
+ const pg=new PGlite();await pg.exec(fs.readFileSync(root+'/schema.sql','utf8'));await pg.exec("CREATE TABLE dispatch_arrival_sms (trip_id BIGINT PRIMARY KEY REFERENCES dispatch_trips(id),status TEXT NOT NULL,message_id TEXT,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+ await pg.exec("INSERT INTO dispatch_drivers(id,display_name,pin_hash) VALUES(7,'Fixture driver','fixture'); INSERT INTO dispatch_trips(id,passenger_surname,pickup_address,destination_address,pickup_at,driver_id,status) VALUES(31,'Fixture only','Origin','Destination',NOW()+INTERVAL '1 hour',7,'assigned')");
+ const query=async(sql,params)=>{const r=await pg.query(sql,params);return {...r,rowCount:r.affectedRows||r.rows.length}};
+ const db={query,connect:async()=>({query,release(){}})};
+ const role=expected=>(req,res,next)=>{if(req.get('x-role')!==expected)return res.sendStatus(403);req.driver={id:7};req.sessionID='test-session';req.session={userId:7};next()};
+ const gps=createLiveGpsRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),enabled:true,pilotDriverIds:'7',requireOnDeparture:true});
+ const app=express();app.use(express.json());
+ app.get('/panel',(req,res)=>res.sendFile(root+'/private-panel.html'));
+ app.get('/live-gps-client.js',(req,res)=>res.sendFile(root+'/live-gps-client.js'));
+ app.get('/live-gps-map.json',(req,res)=>res.sendFile(root+'/live-gps-map.json'));
+ app.get('/auth/session',(req,res)=>res.json({authenticated:true,role:req.get('x-role')}));
+ app.use('/dispatch',createDispatchRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),liveGps:gps}));
+ app.use('/dispatch',gps);app.use((req,res)=>res.json([]));
+ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+ let browser;
+ try{
+ browser=await chromium.launch({...(process.env.GPS_TEST_CHROMIUM?{executablePath:process.env.GPS_TEST_CHROMIUM}:{}),headless:true,args:['--no-sandbox']});
+ const adminCtx=await browser.newContext({extraHTTPHeaders:{'x-role':'admin'},viewport:{width:430,height:932}});
+ const driverCtx=await browser.newContext({extraHTTPHeaders:{'x-role':'driver'},viewport:{width:390,height:844},permissions:['geolocation'],geolocation:{latitude:42.36,longitude:-71.05,accuracy:8}});
+ const admin=await adminCtx.newPage(),driver=await driverCtx.newPage();const errors=[],dialogs=[];
+ for(const p of [admin,driver])p.on('pageerror',e=>errors.push(e.message));
+ let decline=true;
+ driver.on('dialog',async d=>{dialogs.push(d.message());if(decline){decline=false;await d.dismiss()}else await d.accept()});
+ const url='http://127.0.0.1:'+server.address().port+'/panel';
+ await driver.goto(url);await driver.locator('#gpsDeparturePolicy').waitFor({state:'visible'});
+ const accept=driver.getByRole('button',{name:'Aceptar viaje',exact:true});
+ await accept.click();assert.match(dialogs[0],/compartir la ubicación/);
+ await accept.waitFor();assert.equal((await pg.query('SELECT status FROM dispatch_trips WHERE id=31')).rows[0].status,'assigned');
+ await accept.click();await driver.getByRole('button',{name:'En camino',exact:true}).waitFor();assert.equal(dialogs.length,2);
+ await admin.goto(url);await admin.locator('#gpsDriverRows').getByText('esperando En camino y GPS',{exact:false}).waitFor();
+ await driver.getByRole('button',{name:'En camino',exact:true}).click();
+ await driver.locator('#gpsDriverStatus').getByText('GPS activo desde En camino',{exact:false}).waitFor();
+ assert.equal(dialogs.length,2,'No additional consent click for driver who accepted it');
+ assert.equal(await driver.locator('#gpsStart').isVisible(),false);assert.equal(await driver.locator('#gpsConsentLabel').isVisible(),false);
+ await admin.locator('#gpsRefresh').click();await admin.locator('#gpsDriverRows').getByText('En vivo',{exact:false}).waitFor();
+ await driver.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));});
+ await admin.locator('#gpsRefresh').click();await admin.locator('#gpsDriverRows').getByText('GPS en pausa',{exact:false}).waitFor();
+ await driver.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'visible'});document.dispatchEvent(new Event('visibilitychange'));});
+ await driver.locator('#gpsDriverStatus').getByText('Ubicación compartida',{exact:false}).waitFor({timeout:20000});
+ await admin.locator('#gpsRefresh').click();await admin.locator('#gpsDriverRows').getByText('En vivo',{exact:false}).waitFor();
+ await driver.getByRole('button',{name:'Llegué al punto de recogida',exact:true}).click();
+ await driver.getByRole('button',{name:'Iniciar viaje',exact:true}).click();
+ await driver.getByRole('button',{name:'Finalizar viaje',exact:true}).click();
+ await admin.locator('#gpsRefresh').click();await admin.locator('#gpsDriverRows').getByText('No hay conductores piloto',{exact:false}).waitFor();
+ assert.equal((await pg.query('SELECT status FROM dispatch_trips WHERE id=31')).rows[0].status,'completed');
+ assert.deepEqual(errors,[]);console.log('PASS synthetic iPhone viewport: decline, accept, one-tap departure with live point, hide/resume, finish; no additional activation button.');
+ }finally{await browser?.close();server.closeAllConnections();server.close();await pg.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
