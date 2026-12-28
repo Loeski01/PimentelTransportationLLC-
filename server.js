@@ -17,9 +17,10 @@ app.use((req, res, next) => {
 });
 
 const stripeKey = process.env.STRIPE_SECRET_KEY;
+const {stripeKeyMatchesMode}=require("./booking/stripe-key-mode");
 const stripeSandbox = process.env.STRIPE_BOOKING_SANDBOX === 'true';
 const approvalPaymentEnabled=process.env.APPROVAL_PAYMENT_ENABLED==='true';
-if(stripeSandbox && (!stripeKey?.startsWith('sk_test_') || process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED === 'true' || process.env.ROUND_TRIP_PRODUCTION_ENABLED === 'true' || process.env.BREVO_API_KEY || process.env.SMTP_APP_PASSWORD)) throw Error('Unsafe sandbox configuration');
+if(stripeSandbox && (!stripeKeyMatchesMode(stripeKey,false) || process.env.BOOKING_DISPATCH_PRODUCTION_ENABLED === 'true' || process.env.ROUND_TRIP_PRODUCTION_ENABLED === 'true' || process.env.BREVO_API_KEY || process.env.SMTP_APP_PASSWORD)) throw Error('Unsafe sandbox configuration');
 const stripe = stripeKey ? new Stripe(stripeKey, { timeout: 12000, maxNetworkRetries: 0 }) : null;
 // The preflight host never accepts other routes that could create or send a commercial booking.
 if(stripeSandbox){
@@ -78,10 +79,9 @@ const stripeBookingSecret=process.env.STRIPE_BOOKING_WEBHOOK_SECRET;
 // Opt-in only once both exact service hosts and isolated E2E verification are ready.
 const approvalComponents=approvalPaymentEnabled?(()=>{
  const expectedLivemode=!stripeSandbox;
- const keyPrefix=expectedLivemode?'sk_live_':'sk_test_';
  const serviceSecret=process.env.APPROVAL_PAYMENT_SERVICE_SECRET,referenceSecret=process.env.APPROVAL_PAYMENT_REFERENCE_SECRET,
    cancellationSecret=process.env.APPROVAL_PAYMENT_CANCELLATION_SECRET,webhookSecret=process.env.APPROVAL_PAYMENT_WEBHOOK_SECRET;
- if(!stripe||!stripeKey.startsWith(keyPrefix)||[serviceSecret,referenceSecret,cancellationSecret].some(s=>typeof s!=='string'||Buffer.byteLength(s)<32)||
+ if(!stripe||!stripeKeyMatchesMode(stripeKey,expectedLivemode)||[serviceSecret,referenceSecret,cancellationSecret].some(s=>typeof s!=='string'||Buffer.byteLength(s)<32)||
   new Set([serviceSecret,referenceSecret,cancellationSecret]).size!==3||!webhookSecret||
   (!stripeSandbox&&(!process.env.BREVO_API_KEY||!process.env.BREVO_SENDER_EMAIL)))throw Error('Required isolated approval payment configuration missing');
  const remoteOpts={expectedLivemode,base:expectedLivemode?'https://pimentel-dispatch-production.onrender.com/':'https://pimentel-dispatch-qa-isolated.onrender.com/',secret:serviceSecret};
