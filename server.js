@@ -217,6 +217,7 @@ async function getJSON(url, signal, options = {}) {
 const WESTWOOD_STATION = "50 University Ave, Westwood, MA 02090";
 const WESTWOOD_STATION_ALIAS = /^route 128(?: (?:train )?station)?(?: university (?:ave|avenue))? westwood (?:ma|massachusetts)(?: 02090)?(?: (?:usa|us|united states))?$/i;
 const {alternateBostonStreet, BOSTON_PLACES, knownBostonStreetZipConflict} = require("./assets/address-suggestions");
+const {canonicalCompleteAddress}=require("./booking/census-geocoder");
 async function locate(address, signal) {
   if (knownBostonStreetZipConflict(address))
     throw new QuoteError(422,"BOSTON_STREET_ZIP","El código postal de 8 Boston St en South Boston es 02127.");
@@ -224,6 +225,7 @@ async function locate(address, signal) {
   // Match only this station in Westwood, not arbitrary Route 128 addresses.
   const alias = address.trim().replace(/[,.]/g, " ").replace(/\s+/g, " ").trim();
   if (WESTWOOD_STATION_ALIAS.test(alias)) address = WESTWOOD_STATION;
+  address=canonicalCompleteAddress(address);
   const key = address.trim().replace(/\s+/g, " ").toLowerCase();
   const cached = addressCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.place;
@@ -442,7 +444,10 @@ function loganAirportEndpoint(address, location) {
 
 function isLoganLodging(address, location) {
   return [address, location.display_name || ''].some(value =>
-    /\blogan\b/i.test(value) && /\b(?:hotel|hilton|hyatt|marriott|inn|suites|lodging)\b/i.test(value));
+    (/\blogan\b/i.test(value) && /\b(?:hotel|hilton|hyatt|marriott|inn|suites|lodging)\b/i.test(value)) ||
+    /\bhyatt regency boston harbor\b/i.test(value) ||
+    (/^101\s+harborside\s+(?:dr\.?|drive)(?=[,\s]|$)/i.test(value.trim()) && /\b(?:boston|02128)\b/i.test(value)) ||
+    (/^1\s+hotel\s+(?:dr\.?|drive)(?=[,\s]|$)/i.test(value.trim()) && /\b(?:boston|02128)\b/i.test(value)));
 }
 
 function insideLoganRadius(location, radiusMiles) {
@@ -466,7 +471,7 @@ const serviceTierName = tier => ({comfort:'Comfort Private Ride',luxury:'Executi
 const validTier = tier => Object.prototype.hasOwnProperty.call(SERVICE_RATES, tier);
 async function getRoute(from, to, stops = []) {
   // Route distance and duration don't depend on the selected vehicle.
-  const key = JSON.stringify([from, ...stops, to]);
+  const key = JSON.stringify([from, ...stops, to].map(canonicalCompleteAddress));
   const cached = routeCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.value;
   return shareMapRequest(routeInFlight, key, async () => {

@@ -5,7 +5,7 @@ const express=()=>({get(){},post(){},use(){},listen(){}});express.json=()=>()=>{
 const logan='1 Harborside Dr, Boston, MA 02128',city='Boston, MA',inside='Inside six miles, MA',outside='Outside six miles, MA',nearTen='Inside ten miles, MA',atTen='At ten miles, MA',pastTen='Outside ten miles, MA',airport='Boston Logan International Airport',terminal='Logan Terminal E',street='Logan Street, Boston, MA',green='T. F. Green Airport',hotel='Hilton Boston Logan Airport Hotel';
 const locations={
  [logan]:[42.3656,-71.0096],[airport]:[42.3656,-71.0096],[terminal]:[42.3656,-71.0096,'Terminal access road'],
- [hotel]:[42.3676,-71.0206],[city]:[42.35,-71.07],[street]:[42.35,-71.07],[green]:[41.724,-71.428],
+ [hotel]:[42.3676,-71.0206],['Hyatt Regency Boston Harbor']:[42.3676,-71.0206,'Hyatt Regency Boston Harbor'],['101 Harborside Dr, Boston, MA 02128']:[42.3676,-71.0206,'101 Harborside Drive, Boston MA 02128'],[city]:[42.35,-71.07],[street]:[42.35,-71.07],[green]:[41.724,-71.428],
  [inside]:[42.36294444+5.99/3958.7613*180/Math.PI,-71.00638889],
  [outside]:[42.36294444+6.01/3958.7613*180/Math.PI,-71.00638889],
  ...Object.fromEntries([[nearTen,9.99],[atTen,10],[pastTen,10.01]].map(([name,miles])=>[name,[42.36294444+miles/3958.7613*180/Math.PI,-71.00638889]]))
@@ -161,4 +161,16 @@ test('Logan flat requires both caps; 12.01 real miles use regular rates and loca
  const comfort=await server({miles:15.786183687266364,minutes:30.66,promotion:true}).calculateRegularFare(inside,logan,'comfort');
  assert.equal(comfort.amount,Math.round((30+15.786183687266364*2.75+30.66*.35)*100));
  assert.equal(comfort.pricingRule,undefined);
+});
+
+test('known lodging on Logan property is not a flat airport terminal pickup or dropoff for executive categories',async()=>{
+ for(const lodging of ['Hyatt Regency Boston Harbor','101 Harborside Dr, Boston, MA 02128']){
+  const app=server({miles:2,minutes:5,promotion:true});
+  for(const [tier,minimum] of [['luxury',7500],['sedan',7500],['cadillac',9000]]){
+   for(const [from,to] of [[lodging,city],[city,lodging]]){
+    const q=await app.calculateRegularFare(from,to,tier);
+    assert.equal(q.pricingRule,undefined);assert.equal(q.airportFee,0);assert.equal(q.amount,minimum);
+   }
+  }
+ }
 });

@@ -61,3 +61,20 @@ test('website displays ambiguity guidance, not an automatic or manual-booking pr
  assert.match(src.slice(0,1000),/Añade el ZIP correcto/);
  assert.match(src.slice(0,1000),/zips.join/);
 });
+test('complete street input normalizes commas, suffix and state without changing original ZIP or ambiguous partial inputs',()=>{
+ const {canonicalCompleteAddress}=require('./census-geocoder');
+ const expected='800 Boylston St, Boston, MA 02199';
+ for(const input of [expected,'800 Boylston Street Boston Massachusetts 02199','800 Boylston St Boston MA 02199','800 Boylston Street, Boston, Massachusetts 02199'])
+   assert.equal(canonicalCompleteAddress(input),expected);
+ for(const partial of ['100 Cambridge St, Boston','800 Boylston St 02199','Logan Terminal A','Hyatt Regency Boston Harbor'])
+   assert.equal(canonicalCompleteAddress(partial),partial);
+ assert.equal(canonicalCompleteAddress('800 Boylston St Boston MA 02116'),'800 Boylston St, Boston, MA 02116');
+});
+test('equivalent complete addresses share exactly one driving route and identical fare',async()=>{
+ const a=harness();
+ const from='800 Boylston St, Boston, MA 02199',to='1961 Centre St, West Roxbury, MA 02132';
+ const first=await a.quote(from,to);
+ const second=await a.quote('800 Boylston Street Boston Massachusetts 02199',to);
+ assert.equal(first.code,200);assert.deepEqual(first,second);
+ assert.equal(a.seen.filter(u=>u.hostname==='router.project-osrm.org').length,1);
+});

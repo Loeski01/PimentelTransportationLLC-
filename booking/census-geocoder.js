@@ -39,7 +39,7 @@ function structuredAddress(address) {
   if (parts.length === 1) {
     // Accept a common comma-free address only if exactly one street/city split fits.
     // Use an explicit state abbreviation and do not accept unit data in this form.
-    const singleLine = clean.match(/^(.+?)\s+(ma|nh|ri|ct|me|vt|ny|nj)(?:\s+\d{5}(?:-\d{4})?)?$/i);
+    const singleLine = clean.match(/^(.+?)\s+(massachusetts|new hampshire|rhode island|connecticut|maine|vermont|new york|new jersey|ma|nh|ri|ct|me|vt|ny|nj)(?:\s+\d{5}(?:-\d{4})?)?$/i);
     if (!singleLine || /\b(?:apt|suite|unit|ste|at)\b|#/i.test(singleLine[1])) return null;
     const tokens = singleLine[1].trim().split(/\s+/);
     const candidates = [];
@@ -66,6 +66,19 @@ function structuredAddress(address) {
   return {street,city,state:state.toUpperCase(),zip:suffix[2]||""};
 }
 
+// Standardize only verified-shaped full street/city/state/ZIP inputs.
+// Preserve house number, street name and city; incomplete or named POI queries
+// continue through their established ambiguity/fallback logic.
+function canonicalCompleteAddress(address) {
+  const fields=structuredAddress(address);
+  if(!fields?.city||!fields.state||!fields.zip)return address;
+  // Keep the actual address text and shorten only its recognized street suffix.
+  const suffixes={street:'St',st:'St',avenue:'Ave',ave:'Ave',road:'Rd',rd:'Rd',drive:'Dr',dr:'Dr',
+    boulevard:'Blvd',blvd:'Blvd',lane:'Ln',ln:'Ln',court:'Ct',ct:'Ct',place:'Pl',pl:'Pl',
+    parkway:'Pkwy',pkwy:'Pkwy',terrace:'Ter',ter:'Ter',square:'Sq',sq:'Sq',circle:'Cir',cir:'Cir',highway:'Hwy',hwy:'Hwy'};
+  const street=fields.street.replace(/\s+/g,' ').replace(/\b(street|st|avenue|ave|road|rd|drive|dr|boulevard|blvd|lane|ln|court|ct|place|pl|parkway|pkwy|terrace|ter|square|sq|circle|cir|highway|hwy)\.?(?=(?: [nsew]{1,2})?$)/i,m=>suffixes[m.toLowerCase().replace(/\.$/,'')]||m);
+  return street+', '+fields.city.replace(/\s+/g,' ')+', '+fields.state+' '+fields.zip;
+}
 async function locateWithCensus(address, signal, getJSON, {disambiguate=false}={}) {
   const fields = structuredAddress(address);
   if (!fields) return null;
@@ -100,4 +113,4 @@ async function locateWithCensus(address, signal, getJSON, {disambiguate=false}={
   const match = candidates[0];
   return {lon:match.coordinates.x,lat:match.coordinates.y,display_name:match.matchedAddress};
 }
-module.exports = {locateWithCensus,structuredAddress};
+module.exports = {locateWithCensus,structuredAddress,canonicalCompleteAddress};
