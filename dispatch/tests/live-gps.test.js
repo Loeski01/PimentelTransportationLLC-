@@ -84,3 +84,21 @@ test('reject out-of-range or stale GPS readings',()=>{
   assert.equal(validPosition(p,now),true);
   for(const patch of [{latitude:91},{longitude:-181},{longitude:'-71'},{accuracy:-1},{observedAt:now-60_000},{observedAt:now+10_000}])assert.equal(validPosition({...p,...patch},now),false);
 });
+test('v2 pause labels the last point, rejects hidden updates, and expires without storing history',()=>fixture(async({request,start,point,tick})=>{
+  const s=await start();const token=s.data.token;
+  assert.equal((await request('/driver/live-gps/position',point(token))).status,204);
+  tick(20_000);
+  assert.equal((await request('/driver/live-gps/pause',{token},'driver','7','session-b')).status,204);
+  assert.equal((await request('/admin/live-gps',null,'admin')).data.drivers[0].state,'live');
+  assert.equal((await request('/driver/live-gps/pause',{token})).status,204);
+  const paused=(await request('/admin/live-gps',null,'admin')).data.drivers[0];
+  assert.equal(paused.state,'paused');assert.ok(paused.point);
+  assert.equal((await request('/driver/live-gps/position',point(token))).status,409);
+  tick(101_000);const expired=(await request('/admin/live-gps',null,'admin')).data.drivers[0];assert.equal(expired.point,null);
+  const resumed=await start();assert.equal(resumed.status,200);assert.notEqual(resumed.data.token,token);
+  assert.equal((await request('/driver/live-gps/position',point(resumed.data.token))).status,204);
+}));
+test('v2 paused point disappears immediately on explicit stop',()=>fixture(async({request,start,point})=>{
+  const {data:{token}}=await start();await request('/driver/live-gps/position',point(token));await request('/driver/live-gps/pause',{token});
+  await request('/driver/live-gps/stop',{token});const row=(await request('/admin/live-gps',null,'admin')).data.drivers[0];assert.equal(row.point,null);assert.equal(row.state,'not-sharing');
+}));

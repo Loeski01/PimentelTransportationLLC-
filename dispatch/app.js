@@ -90,8 +90,9 @@ if(process.env.BOOKING_INTAKE_PRODUCTION_ENABLED==='true'){
 // Match the VIP entry point before the legacy single-file allowlist catches /vip/.
 app.use(require('./passenger/vip/router').createVipRouter({db,requireAdmin:role('admin')}));
 app.use(require('./passenger/router').createPassengerRouter({db,requireAdmin:role('admin')}));
-app.use('/dispatch',createDispatchRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),sendArrivalSms}));
-app.use('/dispatch',require('./live-gps').createLiveGpsRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),enabled:process.env.DRIVER_LIVE_GPS_ENABLED==='true',pilotDriverIds:process.env.DRIVER_LIVE_GPS_PILOT_IDS}));
+const liveGps=require('./live-gps').createLiveGpsRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),enabled:process.env.DRIVER_LIVE_GPS_ENABLED==='true',pilotDriverIds:process.env.DRIVER_LIVE_GPS_PILOT_IDS,requireOnDeparture:process.env.DRIVER_LIVE_GPS_REQUIRED_ON_DEPARTURE==='true'});
+app.use('/dispatch',createDispatchRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),sendArrivalSms,liveGps}));
+app.use('/dispatch',liveGps);
 app.use((err,req,res,next)=>{console.error(err.code||err.name);res.status(500).json({error:'Server error'});});
 async function startDispatch(){
  const fs=require('node:fs');
