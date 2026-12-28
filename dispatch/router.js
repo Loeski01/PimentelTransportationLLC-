@@ -11,6 +11,7 @@ const { normalizeUsPhone } = require('./arrival-sms');
 const { pickupWaitMinutesSql } = require('./no-show-policy');
 const { createAdminFarePreview, FareInputError, parseFareCents } = require('./admin-fare-preview');
 const editableTripStatuses = ['pending', 'approved', 'assigned', 'accepted'];
+const validRequestedTier=tier=>['luxury','comfort','cadillac','sedan'].includes(tier);
 const validTripText = text => typeof text === 'string' && text.trim().length > 0 && text.trim().length <= 250;
 const validTripPhone = phone => !phone || /^\+[1-9][0-9]{7,14}$/.test(phone);
 function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, liveGps, previewFare=createAdminFarePreview()}) {
@@ -176,6 +177,8 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
       stops=tripStops(body.stops);
       returnStops=body.returnStops===undefined?[...stops].reverse():tripStops(body.returnStops);
     }catch{return bad('Revisa las paradas: hasta cinco direcciones completas por trayecto.');}
+    const requestedTier=body.requestedVehicleTier??null;
+    if(requestedTier!==null&&!validRequestedTier(requestedTier))return bad('Elige una categoría válida.');
     const fare=body.fareCents??null;
     if(fare!==null&&!parseFareCents(fare))return bad('Escribe una tarifa válida en dólares y centavos.');
     if(!['transfer','round_trip','hourly'].includes(serviceType))return bad('Elige un tipo de servicio válido.');
@@ -225,9 +228,9 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
       const trips=[];
       for(const [index,leg] of legs.entries()){
         const {rows:[trip]}=await client.query(`INSERT INTO dispatch_trips
-          (passenger_surname,pickup_address,destination_address,pickup_at,passenger_phone,manual_service_type,manual_group,manual_duration_minutes,fare_cents,status,arrival_sms_consent_phone,arrival_sms_consented_at,driver_operational_details,stops)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10,CASE WHEN $10::text IS NULL THEN NULL ELSE NOW() END,$11::jsonb,$12::text[]) RETURNING id,status`,
-          [passengerSurname.trim(),leg.from,leg.to,leg.at,phone||null,leg.type,group,leg.minutes,index===0?fare:null,smsOptIn===true?normalizeUsPhone(phone):null,JSON.stringify(index===0?notes:returnNotes),index===0?stops:returnStops]);
+          (passenger_surname,pickup_address,destination_address,pickup_at,passenger_phone,manual_service_type,manual_group,manual_duration_minutes,fare_cents,status,arrival_sms_consent_phone,arrival_sms_consented_at,driver_operational_details,stops,requested_vehicle_tier)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10,CASE WHEN $10::text IS NULL THEN NULL ELSE NOW() END,$11::jsonb,$12::text[],$13::text) RETURNING id,status`,
+          [passengerSurname.trim(),leg.from,leg.to,leg.at,phone||null,leg.type,group,leg.minutes,index===0?fare:null,smsOptIn===true?normalizeUsPhone(phone):null,JSON.stringify(index===0?notes:returnNotes),index===0?stops:returnStops,requestedTier]);
         await client.query('INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,$2,$3,$4)',
           [trip.id,'admin',String(req.session?.userId||'admin'),'created']);
         trips.push(trip);
@@ -252,7 +255,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
 
     // No amount may change implicitly; the administrator must choose a quote or manual amount.
     if(fareEdit!==undefined&&(!fareEdit||!['manual','quote'].includes(fareEdit.mode)||
-        !parseFareCents(fareEdit.cents)||typeof fareEdit.targetId!=='string'||
+        !parseFareCents(fareEdit.cents)||(fareEdit.tier!==undefined&&!validRequestedTier(fareEdit.tier))||typeof fareEdit.targetId!=='string'||
         !/^[1-9]\d{0,18}$/.test(fareEdit.targetId)||typeof fareEdit.targetVersion!=='string'||
         !fareEdit.targetVersion||fareEdit.targetVersion.length>64||
         (fareEdit.otherVersion!==undefined&&(typeof fareEdit.otherVersion!=='string'||!fareEdit.otherVersion||fareEdit.otherVersion.length>64))))
@@ -286,11 +289,12 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
              arrival_sms_consented_at=CASE WHEN $9::boolean IS TRUE THEN CASE WHEN arrival_sms_consent_phone=$2 THEN COALESCE(arrival_sms_consented_at,NOW()) ELSE NOW() END WHEN $9 IS FALSE OR passenger_phone IS DISTINCT FROM $2 THEN NULL ELSE arrival_sms_consented_at END,
              driver_operational_details=CASE WHEN $10::boolean THEN $11::jsonb ELSE driver_operational_details END,
              stops=COALESCE($12::text[],stops),
-             fare_cents=CASE WHEN $13::boolean THEN $14::integer ELSE fare_cents END
+             fare_cents=CASE WHEN $13::boolean THEN $14::integer ELSE fare_cents END,
+             requested_vehicle_tier=COALESCE($15::text,requested_vehicle_tier)
          WHERE id=$6 AND status=ANY($7::text[]) AND arrived_at IS NULL AND updated_at::text=$8
          RETURNING id`,
         [passengerSurname.trim(), passengerPhone.trim() || null, pickupAddress.trim(),
-         destinationAddress.trim(), pickupAt, id, editableTripStatuses, version, arrivalSmsOptIn??null, driverDetails!==undefined, JSON.stringify(notes), stops, Boolean(fareEdit&&fareEdit.targetId===id), fareEdit?.cents??null],
+         destinationAddress.trim(), pickupAt, id, editableTripStatuses, version, arrivalSmsOptIn??null, driverDetails!==undefined, JSON.stringify(notes), stops, Boolean(fareEdit&&fareEdit.targetId===id), fareEdit?.cents??null, fareEdit?.tier??null],
         'admin', req.session?.userId || 'admin', 'edited',
         (pickupAt||fareEdit) ? async client => {
           // Lock both legs in stable order; a round trip stores its total only on the outbound leg.
@@ -327,13 +331,18 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
           if(String(target.id)!==fareEdit.targetId||target.edit_version!==fareEdit.targetVersion||
               (group&&sibling.edit_version!==fareEdit.otherVersion))
             throw fareError('La tarifa cambió. Actualiza el panel.');
-          changedFare={id:target.id,previous:target.fare_cents};
+          changedFare={id:target.id,previous:target.fare_cents,siblingId:sibling?.id};
         } : undefined,
         fareEdit ? async client => {
           if(!changedFare)throw fareError('No se pudo verificar la tarifa.');
           if(String(changedFare.id)!==id){
-            const updated=await client.query('UPDATE dispatch_trips SET fare_cents=$2,updated_at=NOW() WHERE id=$1 RETURNING id',[changedFare.id,fareEdit.cents]);
+            const updated=await client.query('UPDATE dispatch_trips SET fare_cents=$2,requested_vehicle_tier=COALESCE($3::text,requested_vehicle_tier),updated_at=NOW() WHERE id=$1 RETURNING id',[changedFare.id,fareEdit.cents,fareEdit.tier??null]);
             if(!updated.rowCount)throw fareError('No se pudo actualizar el total.');
+          }
+          if(fareEdit.tier&&changedFare.siblingId&&String(changedFare.id)===id){
+            // The two legs have one selected vehicle tariff; update them atomically.
+            const paired=await client.query('UPDATE dispatch_trips SET requested_vehicle_tier=$2,updated_at=NOW() WHERE id=$1 RETURNING id',[changedFare.siblingId,fareEdit.tier]);
+            if(!paired.rowCount)throw fareError('No se pudo conservar la categoría del regreso.');
           }
           await client.query('INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,$2,$3,$4)',
             [changedFare.id,'admin',String(req.session?.userId||'admin'), 'fare:'+fareEdit.mode+':'+(changedFare.previous??'unset')+':'+fareEdit.cents]);
