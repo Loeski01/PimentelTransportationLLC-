@@ -205,7 +205,7 @@ test('tertiary backup independently quotes both directions, without forwarding c
   if(u.hostname==='photon.komoot.io')throw new TypeError('connect failed',{cause:{code:'ECONNREFUSED'}});
   if(u.hostname==='geocoding.geo.census.gov'){
    assert.equal(options.redirect,'error');
-   assert.deepEqual(Object.fromEntries(u.searchParams),{street:'1 Newbury Street',city:'Boston',state:'MA',benchmark:'Public_AR_Current',format:'json',zip:'02116'});
+   assert.deepEqual(Object.fromEntries(u.searchParams),{street:'1 Newbury St',city:'Boston',state:'MA',benchmark:'Public_AR_Current',format:'json',zip:'02116'});
    return {ok:true,json:async()=>({result:{addressMatches:[censusMatch()]}})};
   }
   assert.equal(u.hostname,'router.project-osrm.org');
