@@ -14,7 +14,7 @@ app.get('/live-gps-client.js',(req,res)=>res.sendFile(root+'/live-gps-client.js'
 app.get('/live-gps-map.json',(req,res)=>res.sendFile(root+'/live-gps-map.json'));
 app.get('/auth/session',(req,res)=>res.json({authenticated:true,role:req.get('x-role')}));
 app.post('/auth/logout',(req,res)=>res.sendStatus(204));
-app.use('/dispatch',createLiveGpsRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),enabled:true,pilotDriverIds:'7'}));
+app.use('/dispatch',createLiveGpsRouter({db,requireAdmin:role('admin'),requireDriver:role('driver'),enabled:true,pilotDriverIds:'7',traccarEnabled:true,externalSessionIsActive:async()=>true}));
 app.get('/dispatch/driver/trips',(req,res)=>res.json(active?[trip]:[]));
 app.get('/dispatch/admin/trips',(req,res)=>res.json(active?[trip]:[]));
 app.get('/dispatch/admin/drivers',(req,res)=>res.json([{id:'7',display_name:'Conductor de prueba',active:true}]));
@@ -42,6 +42,26 @@ try{
  if(process.env.GPS_TEST_SCREENSHOT)await admin.locator('#gpsAdmin').screenshot({path:process.env.GPS_TEST_SCREENSHOT});
  await driver.locator('#gpsStop').click();await admin.locator('#gpsRefresh').click();await admin.locator('#gpsDriverRows').getByText('No comparte ubicación',{exact:false}).waitFor();
  assert.equal(await admin.locator('#gpsMap').getByText('Conductor de prueba',{exact:true}).count(),0);
+ // Explicit separate Traccar consent and endpoint simulation (no phone or real data).
+ await driver.locator('#gpsTraccar').waitFor({state:'visible'});
+ assert.equal(await driver.locator('#gpsTraccarStart').isDisabled(),true);
+ await driver.locator('#gpsTraccarConsent').check();
+ await driver.locator('#gpsTraccarStart').click();
+ await driver.locator('#gpsTraccarSetup').waitFor({state:'visible'});
+ const privateCode=await driver.locator('#gpsTraccarCode').inputValue();
+ const ingest=await driver.locator('#gpsTraccarUrl').inputValue();
+ assert.match(privateCode,/^[a-f0-9]{48}$/);assert.equal(new URL(ingest).pathname,'/dispatch/live-gps/traccar');
+ await driver.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));});
+ const fakePacket=()=>({device_id:privateCode,location:{coords:{latitude:42.3601,longitude:-71.0589,accuracy:10},timestamp:new Date().toISOString()}});
+ const received=await fetch(ingest,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(fakePacket())});assert.equal(received.status,200);
+ await admin.locator('#gpsRefresh').click();await admin.locator('#gpsDriverRows').getByText('En vivo',{exact:false}).waitFor();
+ await admin.locator('#gpsDriverRows').getByText('Traccar',{exact:false}).waitFor();
+ await admin.locator('#gpsMap').getByText('Conductor de prueba',{exact:true}).waitFor();
+ await driver.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'visible'});document.dispatchEvent(new Event('visibilitychange'));});
+ await driver.locator('#gpsTraccarStop').click();await driver.locator('#gpsTraccarStatus').getByText('ya no acepta',{exact:false}).waitFor();
+ assert.equal((await fetch(ingest,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(fakePacket())})).status,403);
+ await admin.locator('#gpsRefresh').click();await admin.locator('#gpsDriverRows').getByText('No comparte ubicación',{exact:false}).waitFor();
+
  await driver.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'visible'});document.dispatchEvent(new Event('visibilitychange'));});
  assert.equal(await driver.locator('#gpsStart').isDisabled(),true);
  await driver.locator('#gpsConsent').check();await driver.locator('#gpsStart').click();await driver.locator('#gpsDriverStatus').getByText('Ubicación compartida',{exact:false}).waitFor();
@@ -60,6 +80,6 @@ try{
  assert.equal(await admin.locator('#gpsMap').getByText('Conductor de prueba',{exact:true}).count(),0);
  assert.equal(await driver.locator('#gpsAdmin').isVisible(),false);
  assert.deepEqual(errors,[]);
- console.log('UI smoke: opt-in, fictitious GPS, admin map, stop, finalization and role isolation passed.');
+ console.log('UI smoke: opt-in, fictitious GPS, admin map, stop, finalization, Traccar background packet, revoke and role isolation passed.');
 }finally{if(browser) await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1});
