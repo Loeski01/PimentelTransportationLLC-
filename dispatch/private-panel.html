@@ -440,7 +440,7 @@ el('createTripForm').onsubmit=async event=>{
   const input=id=>el(id).value.trim();
   const serviceType=manualServiceType.value;
   const body={serviceType,passengerSurname:input('surname'),passengerPhone:input('passengerPhone'),arrivalSmsOptIn:el('manualArrivalSmsOptIn').checked,
-    pickupAddress:input('pickup'),destinationAddress:input('destination'),pickupLocal:input('pickupAt'),driverDetails:createDriverDetails(),stops:createStops.read()};
+    pickupAddress:input('pickup'),destinationAddress:input('destination'),pickupLocal:input('pickupAt'),driverDetails:createDriverDetails(),stops:createStops.read(),requestedVehicleTier:input('manualFareTier')};
   if(serviceType==='round_trip')Object.assign(body,{
     returnLocal:input('manualReturnAt'),returnPickupAddress:input('manualReturnPickup'),returnDestinationAddress:input('manualReturnDestination'),returnDriverDetails:returnDriverDetails(),
     ...(el('manualCustomReturnStops').checked?{returnStops:returnStops.read()}:{})
@@ -990,6 +990,7 @@ tripEditForm.onsubmit = async event => {
         if(!confirm('¿Guardar la nueva tarifa de '+fareFormat.format(cents/100)+
           (original==null?'':' (antes '+fareFormat.format(Number(original)/100)+')')+'? No se cobrará al pasajero.'))return;
         fareEdit={mode:editFareMode,cents,targetId:String(tripEdit.target.id),targetVersion:tripEdit.target.edit_version,
+          ...(el('editRouteTier').value?{tier:el('editRouteTier').value}:{}),
           ...(tripEdit.other?{otherVersion:tripEdit.other.edit_version}:{})};
       }else if(currentEditRoute()!==tripEdit.originalRoute){
         throw Error('La ruta cambió. Usa la tarifa calculada o escribe una tarifa manual antes de guardar.');

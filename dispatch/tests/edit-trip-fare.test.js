@@ -34,16 +34,16 @@ test('isolated PostgreSQL: admin fare edits save route and confirmed amount atom
   const txt=await r.text();assert.equal(r.status,expect,txt);return r.headers.get('content-type')?.includes('json')?JSON.parse(txt):txt;
  }
  const base={passengerSurname:'Fixture',passengerPhone:'',pickupAddress:'Fixture Logan',destinationAddress:'Old destination',pickupLocal:'2027-01-10T10:00'};
- const row=await call('/admin/trips','POST',{...base,fareCents:11000},201);
+ const row=await call('/admin/trips','POST',{...base,requestedVehicleTier:'luxury',fareCents:11000},201);
  const get=async id=>(await call('/admin/trips')).find(r=>String(r.id)===String(id));
  const editPath='/admin/trips/'+row.id;
- let current=await get(row.id);assert.equal(current.admin_fare_editable,true);assert.equal(current.admin_total_cents,11000);
+ let current=await get(row.id);assert.equal(current.admin_fare_editable,true);assert.equal(current.admin_total_cents,11000);assert.equal(current.requested_vehicle_tier,'luxury');
  const quoted=await call('/admin/fare-preview','POST',{serviceType:'transfer',tier:'luxury',pickupAddress:base.pickupAddress,destinationAddress:'New destination'});
- const change={...base,destinationAddress:'New destination',version:current.edit_version,fareEdit:{mode:'quote',cents:quoted.fareCents,targetId:String(row.id),targetVersion:current.edit_version}};
+ const change={...base,destinationAddress:'New destination',version:current.edit_version,fareEdit:{mode:'quote',tier:'cadillac',cents:quoted.fareCents,targetId:String(row.id),targetVersion:current.edit_version}};
  await call(editPath,'PATCH',change,403,'driver');
  await call(editPath,'PATCH',{...change,fareEdit:{...change.fareEdit,cents:-1}},400);
  await call(editPath,'PATCH',change);
- current=await get(row.id);assert.equal(current.destination_address,'New destination');assert.equal(current.admin_total_cents,8000);
+ current=await get(row.id);assert.equal(current.destination_address,'New destination');assert.equal(current.admin_total_cents,8000);assert.equal(current.requested_vehicle_tier,'cadillac');
  await call(editPath,'PATCH',change,409);
  await call(editPath,'PATCH',{...change,version:current.edit_version,destinationAddress:'Second new destination',fareEdit:{mode:'manual',cents:9500,targetId:String(row.id),targetVersion:current.edit_version}});
  current=await get(row.id);assert.equal(current.admin_total_cents,9500);assert.equal(current.destination_address,'Second new destination');
@@ -56,10 +56,11 @@ test('isolated PostgreSQL: admin fare edits save route and confirmed amount atom
  const out=await get(pair.trips[0].id),back=await get(pair.trips[1].id);
  // Make requests sequential; PGlite executes on one isolated connection.
  const returned={...base,pickupAddress:'New return pickup',destinationAddress:back.destination_address,pickupLocal:undefined,version:back.edit_version,
-  fareEdit:{mode:'manual',cents:21000,targetId:String(out.id),targetVersion:out.edit_version,otherVersion:out.edit_version}};
+  fareEdit:{mode:'manual',tier:'comfort',cents:21000,targetId:String(out.id),targetVersion:out.edit_version,otherVersion:out.edit_version}};
  await call('/admin/trips/'+back.id,'PATCH',returned);
  assert.equal((await get(back.id)).pickup_address,'New return pickup');
  assert.equal((await get(back.id)).admin_total_cents,null);
  assert.equal((await get(out.id)).admin_total_cents,21000);
+ assert.equal((await get(out.id)).requested_vehicle_tier,'comfort');assert.equal((await get(back.id)).requested_vehicle_tier,'comfort');
  await call('/admin/trips/'+back.id,'PATCH',returned,409);
 });
