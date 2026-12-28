@@ -32,13 +32,14 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
     } catch(e){next(e)}
   });
   // A trip update and its audit record must commit together.
-  async function updateAndAudit(sql,params,actorRole,actorId,action,beforeUpdate){
+  async function updateAndAudit(sql,params,actorRole,actorId,action,beforeUpdate,afterUpdate){
     const client=await db.connect();
     try {
       await client.query('BEGIN');
       if(beforeUpdate)await beforeUpdate(client);
       const q=await client.query(sql,params);
       if(q.rowCount)await client.query('INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,$2,$3,$4)',[q.rows[0].id,actorRole,String(actorId),action]);
+      if(q.rowCount&&afterUpdate)await afterUpdate(client);
       await client.query('COMMIT');
       return q;
     }catch(e){await client.query('ROLLBACK');throw e}
@@ -47,7 +48,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
   // Admin-only queue; fare data is deliberately never exposed in driver endpoints.
   router.get('/admin/trips',requireAdmin,async(req,res,next)=>{
     try {
-      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,fare_cents,fare_cents AS admin_total_cents,requested_vehicle_tier,driver_id,status,manual_service_type,manual_group,manual_duration_minutes,stops,driver_operational_details,(arrival_sms_consented_at IS NOT NULL AND COALESCE(arrival_sms_consent_phone=passenger_phone,FALSE)) AS arrival_sms_opt_in,updated_at::text AS edit_version,(status='rejected' AND driver_id IS NOT NULL AND (SELECT a.actor_role='driver' AND a.action='driver:rejected' AND a.actor_id=dispatch_trips.driver_id::text FROM dispatch_trip_audit AS a WHERE a.trip_id=dispatch_trips.id ORDER BY a.id DESC LIMIT 1) IS TRUE) AS can_return_decline_to_dispatch FROM dispatch_trips ORDER BY pickup_at DESC LIMIT 100");
+      const q=await db.query("SELECT id,passenger_surname,passenger_phone,pickup_address,destination_address,pickup_at,on_my_way_at,arrived_at,fare_cents,fare_cents AS admin_total_cents,(booking_reference IS NULL) AS admin_fare_editable,requested_vehicle_tier,driver_id,status,manual_service_type,manual_group,manual_duration_minutes,stops,driver_operational_details,(arrival_sms_consented_at IS NOT NULL AND COALESCE(arrival_sms_consent_phone=passenger_phone,FALSE)) AS arrival_sms_opt_in,updated_at::text AS edit_version,(status='rejected' AND driver_id IS NOT NULL AND (SELECT a.actor_role='driver' AND a.action='driver:rejected' AND a.actor_id=dispatch_trips.driver_id::text FROM dispatch_trip_audit AS a WHERE a.trip_id=dispatch_trips.id ORDER BY a.id DESC LIMIT 1) IS TRUE) AS can_return_decline_to_dispatch FROM dispatch_trips ORDER BY pickup_at DESC LIMIT 100");
       res.json(q.rows);
     } catch(e){next(e)}
   });
@@ -238,7 +239,7 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
   });
   // Admin can cancel a trip that has not yet started; assigned drivers lose access immediately.
   router.patch('/admin/trips/:id', requireAdmin, async (req, res, next) => {
-    const { passengerSurname, passengerPhone, pickupAddress, destinationAddress, pickupLocal, version, arrivalSmsOptIn, driverDetails, stops: rawStops } = req.body || {};
+    const { passengerSurname, passengerPhone, pickupAddress, destinationAddress, pickupLocal, version, arrivalSmsOptIn, driverDetails, stops: rawStops, fareEdit } = req.body || {};
     const id = req.params.id;
     if (!/^[1-9]\d{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n ||
         typeof version !== 'string' || !version || version.length > 64 ||
@@ -248,6 +249,14 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
         (arrivalSmsOptIn===true&&!normalizeUsPhone(passengerPhone))) {
       return res.status(400).json({error:'Invalid trip fields'});
     }
+
+    // No amount may change implicitly; the administrator must choose a quote or manual amount.
+    if(fareEdit!==undefined&&(!fareEdit||!['manual','quote'].includes(fareEdit.mode)||
+        !parseFareCents(fareEdit.cents)||typeof fareEdit.targetId!=='string'||
+        !/^[1-9]\d{0,18}$/.test(fareEdit.targetId)||typeof fareEdit.targetVersion!=='string'||
+        !fareEdit.targetVersion||fareEdit.targetVersion.length>64||
+        (fareEdit.otherVersion!==undefined&&(typeof fareEdit.otherVersion!=='string'||!fareEdit.otherVersion||fareEdit.otherVersion.length>64))))
+      return res.status(400).json({error:'Invalid fare edit'});
 
     let notes;
     try{notes=operationalDetails(driverDetails);}catch{return res.status(400).json({error:'Invalid driver operational details'});}
@@ -266,6 +275,8 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
       }
     }
 
+    let changedFare=null;
+    const fareError=message=>Object.assign(Error(message),{code:'FARE_EDIT_CONFLICT'});
     try {
       const q = await updateAndAudit(
         `UPDATE dispatch_trips
@@ -274,35 +285,64 @@ function createDispatchRouter({db, requireAdmin, requireDriver, sendArrivalSms, 
              arrival_sms_consent_phone=CASE WHEN $9::boolean IS TRUE THEN $2 WHEN $9 IS FALSE OR passenger_phone IS DISTINCT FROM $2 THEN NULL ELSE arrival_sms_consent_phone END,
              arrival_sms_consented_at=CASE WHEN $9::boolean IS TRUE THEN CASE WHEN arrival_sms_consent_phone=$2 THEN COALESCE(arrival_sms_consented_at,NOW()) ELSE NOW() END WHEN $9 IS FALSE OR passenger_phone IS DISTINCT FROM $2 THEN NULL ELSE arrival_sms_consented_at END,
              driver_operational_details=CASE WHEN $10::boolean THEN $11::jsonb ELSE driver_operational_details END,
-             stops=COALESCE($12::text[],stops)
+             stops=COALESCE($12::text[],stops),
+             fare_cents=CASE WHEN $13::boolean THEN $14::integer ELSE fare_cents END
          WHERE id=$6 AND status=ANY($7::text[]) AND arrived_at IS NULL AND updated_at::text=$8
          RETURNING id`,
         [passengerSurname.trim(), passengerPhone.trim() || null, pickupAddress.trim(),
-         destinationAddress.trim(), pickupAt, id, editableTripStatuses, version, arrivalSmsOptIn??null, driverDetails!==undefined, JSON.stringify(notes), stops],
+         destinationAddress.trim(), pickupAt, id, editableTripStatuses, version, arrivalSmsOptIn??null, driverDetails!==undefined, JSON.stringify(notes), stops, Boolean(fareEdit&&fareEdit.targetId===id), fareEdit?.cents??null],
         'admin', req.session?.userId || 'admin', 'edited',
-        pickupAt ? async client => {
-          // Both edits lock the pair in the same order; validate against the current sibling.
+        (pickupAt||fareEdit) ? async client => {
+          // Lock both legs in stable order; a round trip stores its total only on the outbound leg.
           const {rows}=await client.query(
-            `SELECT id,manual_service_type,pickup_at FROM dispatch_trips
-             WHERE manual_group=(SELECT manual_group FROM dispatch_trips WHERE id=$1)
-             ORDER BY id FOR UPDATE`,[id]);
+            `SELECT id,manual_service_type,manual_group,pickup_at,status,arrived_at,booking_reference,
+              fare_cents,updated_at::text AS edit_version FROM dispatch_trips
+              WHERE id=$1 OR manual_group=(SELECT manual_group FROM dispatch_trips WHERE id=$1)
+              ORDER BY id FOR UPDATE`,[id]);
           const current=rows.find(trip=>String(trip.id)===id);
           if(!current)return;
           const sibling=rows.find(trip=>String(trip.id)!==id);
-          if(!sibling)return;
-          const delta=Date.parse(pickupAt)-new Date(sibling.pickup_at).getTime();
-          if((current.manual_service_type==='round_outbound'&&delta>=0)||
-             (current.manual_service_type==='round_return'&&delta<=0)){
-            const error=Error('La vuelta debe programarse después de la ida.');
-            error.code='ROUND_TRIP_ORDER';
-            throw error;
+          if(pickupAt&&sibling){
+            const delta=Date.parse(pickupAt)-new Date(sibling.pickup_at).getTime();
+            if((current.manual_service_type==='round_outbound'&&delta>=0)||
+               (current.manual_service_type==='round_return'&&delta<=0)){
+              const error=Error('La vuelta debe programarse después de la ida.');
+              error.code='ROUND_TRIP_ORDER';throw error;
+            }
           }
+          if(!fareEdit)return;
+          if(!editableTripStatuses.includes(current.status)||current.arrived_at||current.edit_version!==version)
+            throw fareError('El viaje cambió. Actualiza el panel.');
+          // Website and Stripe bookings must retain the authorized amount.
+          if(rows.some(trip=>trip.booking_reference!==null))
+            throw fareError('La reserva está vinculada al website. Revisa el pago antes de modificar la tarifa.');
+          const group=Boolean(current.manual_group);
+          if(group&&(rows.length!==2||!rows.some(trip=>trip.manual_service_type==='round_outbound')||
+              !rows.some(trip=>trip.manual_service_type==='round_return')))
+            throw fareError('No se pudo verificar la ida y el regreso.');
+          // A trip already underway cannot be repriced by editing its other leg.
+          if(rows.some(trip=>!editableTripStatuses.includes(trip.status)||trip.arrived_at))
+            throw fareError('Un trayecto ya comenzó. Revisa el total antes de cambiarlo.');
+          const target=group?rows.find(trip=>trip.manual_service_type==='round_outbound'):current;
+          if(String(target.id)!==fareEdit.targetId||target.edit_version!==fareEdit.targetVersion||
+              (group&&sibling.edit_version!==fareEdit.otherVersion))
+            throw fareError('La tarifa cambió. Actualiza el panel.');
+          changedFare={id:target.id,previous:target.fare_cents};
+        } : undefined,
+        fareEdit ? async client => {
+          if(!changedFare)throw fareError('No se pudo verificar la tarifa.');
+          if(String(changedFare.id)!==id){
+            const updated=await client.query('UPDATE dispatch_trips SET fare_cents=$2,updated_at=NOW() WHERE id=$1 RETURNING id',[changedFare.id,fareEdit.cents]);
+            if(!updated.rowCount)throw fareError('No se pudo actualizar el total.');
+          }
+          await client.query('INSERT INTO dispatch_trip_audit(trip_id,actor_role,actor_id,action) VALUES($1,$2,$3,$4)',
+            [changedFare.id,'admin',String(req.session?.userId||'admin'), 'fare:'+fareEdit.mode+':'+(changedFare.previous??'unset')+':'+fareEdit.cents]);
         } : undefined
       );
       if (!q.rowCount) return res.status(409).json({error:'Trip changed or can no longer be edited'});
       res.json(q.rows[0]);
     } catch (error) {
-      if(error.code==='ROUND_TRIP_ORDER')return res.status(409).json({error:error.message});
+      if(['ROUND_TRIP_ORDER','FARE_EDIT_CONFLICT'].includes(error.code))return res.status(409).json({error:error.message});
       next(error);
     }
   });

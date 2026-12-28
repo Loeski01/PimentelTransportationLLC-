@@ -209,9 +209,16 @@
         <option value="comfort">Comfort</option><option value="cadillac">Cadillac Premium</option>
         <option value="sedan">Sedán de lujo</option>
       </select></label>
-      <button id="calculateEditFare" type="button">Ver tarifa estimada del trayecto</button>
-      <small>Guardar la ruta no modifica la tarifa ni cobra al pasajero.</small>
-      <p id="editRouteFareStatus" role="status"></p>
+      <p id="editCurrentFare"></p>
+      <button id="calculateEditFare" type="button">Calcular nueva tarifa</button>
+      <p id="editRouteFareStatus" role="status" aria-live="polite"></p>
+      <div id="editFareControls" hidden>
+        <button id="applyEditFare" type="button" disabled>Usar tarifa calculada</button>
+        <label>O escribe una tarifa manual (USD)<input id="editFareManual" type="text" inputmode="decimal" maxlength="10" placeholder="Ej.: 85.00"></label>
+        <p id="editFareChoice" role="status" aria-live="polite"></p>
+        <small>La tarifa elegida se guarda al confirmar. No realiza ningún cobro al pasajero.</small>
+      </div>
+      <small id="editFareLocked" hidden>No se puede actualizar aquí la tarifa de una reserva vinculada al website o de una ida y vuelta que ya comenzó. Revisa su pago o total primero.</small>
     </div>
     <p id="tripEditorError" role="alert"></p>
     <button id="saveTripEdit" type="submit">Guardar cambios</button>
@@ -775,12 +782,15 @@ function appendTripHistory(box, trip, drivers) {
       if (!entries.length) history.append(node('p', 'Todavía no hay movimientos.'));
       for (const entry of entries) {
         const change = /^reassigned:([0-9]+):([0-9]+)$/.exec(entry.action);
+        const priceChange = /^fare:(manual|quote):(unset|[0-9]+):([0-9]+)$/.exec(entry.action);
         const labels = {reassigned:'Conductor reasignado', assigned:'Conductor asignado', edited:'Viaje editado',
           approved:'Viaje aprobado', rejected:'Viaje rechazado', cancelled:'Viaje cancelado',
           'driver:accepted':'Viaje aceptado', 'driver:rejected':'Viaje rechazado', returned_driver_decline_to_dispatch:'Devuelto a despacho para asignar', on_my_way:'En camino',
           arrived_at_pickup:'Llegó a la recogida', 'driver:started':'Viaje iniciado',
           'driver:completed':'Viaje finalizado', 'driver:no_show':'NO-SHOW registrado'};
         const label = change ? 'Conductor reasignado: ' + driverName(change[1]) + ' → ' + driverName(change[2])
+          : priceChange ? 'Tarifa '+(priceChange[1]==='manual'?'manual':'calculada')+': '+
+            (priceChange[2]==='unset'?'Sin definir':fareFormat.format(Number(priceChange[2])/100))+' → '+fareFormat.format(Number(priceChange[3])/100)
           : (labels[entry.action] || entry.action);
         history.append(node('p', label + ' · ' + new Date(entry.created_at).toLocaleString('es-US', {timeZone:'America/New_York'})));
       }
@@ -843,37 +853,98 @@ const bostonWallClock = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric',
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
 });
-let tripEdit,editQuoteSequence=0;
-function clearEditQuote(){
-  editQuoteSequence++;
-  el('calculateEditFare').disabled=false;
-  el('editRouteFareStatus').textContent='';
+let tripEdit,editQuoteSequence=0,editQuoteTimer=null,editQuote=null,editFareMode=null;
+const editField=name=>tripEditForm.elements.namedItem(name).value.trim();
+const currentEditRoute=()=>JSON.stringify([editField('pickupAddress'),editField('destinationAddress'),editStops.read()]);
+function editLocal(when){
+  const time=new Date(when);
+  if(!when||!Number.isFinite(time.getTime()))return '';
+  const parts=Object.fromEntries(bostonWallClock.formatToParts(time).map(({type,value})=>[type,value]));
+  return parts.year+'-'+parts.month+'-'+parts.day+'T'+parts.hour+':'+parts.minute;
 }
-el('calculateEditFare').onclick=async()=>{
-  const sequence=++editQuoteSequence;
-  const status=el('editRouteFareStatus'),calculate=el('calculateEditFare');
-  calculate.disabled=true;
-  status.textContent='Calculando…';
-  const field=name=>tripEditForm.elements.namedItem(name).value.trim();
-  const payload={serviceType:'transfer',tier:el('editRouteTier').value,
-    pickupAddress:field('pickupAddress'),destinationAddress:field('destinationAddress'),stops:editStops.read()};
+function editQuotePayload(){
+  const current=tripEdit.current;
+  const tier=el('editRouteTier').value;
+  if(current.manual_service_type==='hourly')return {serviceType:'hourly',tier,durationMinutes:current.manual_duration_minutes};
+  const currentLeg={pickupAddress:editField('pickupAddress'),destinationAddress:editField('destinationAddress'),
+    pickupLocal:editField('pickupLocal'),stops:editStops.read()};
+  if(tripEdit.other){
+    const other=tripEdit.other;
+    const otherLeg={pickupAddress:other.pickup_address,destinationAddress:other.destination_address,
+      pickupLocal:editLocal(other.pickup_at),stops:other.stops??[]};
+    const [out,back]=current.manual_service_type==='round_outbound'?[currentLeg,otherLeg]:[otherLeg,currentLeg];
+    return {serviceType:'round_trip',tier,...out,returnPickupAddress:back.pickupAddress,
+      returnDestinationAddress:back.destinationAddress,returnLocal:back.pickupLocal,returnStops:back.stops};
+  }
+  return {serviceType:'transfer',tier,...currentLeg};
+}
+function editFareChoice(){
+  el('editFareChoice').textContent=editFareMode==='quote'&&editQuote?
+    'Tarifa seleccionada: '+fareFormat.format(editQuote.cents/100):
+    editFareMode==='manual'?'Se guardará el importe manual.':
+    currentEditRoute()!==tripEdit.originalRoute?'Cambió la ruta. Selecciona la tarifa calculada o escribe un nuevo importe.':'Sin cambio de tarifa.';
+}
+function clearEditQuote(auto=false){
+  editQuoteSequence++;clearTimeout(editQuoteTimer);editQuote=null;
+  el('calculateEditFare').disabled=false;el('applyEditFare').disabled=true;
+  el('editRouteFareStatus').textContent='';
+  editFareMode=null;el('editFareManual').value='';
+  if(tripEdit?.editable){
+    editFareChoice();
+    if(auto&&el('editRouteTier').value&&editField('pickupAddress')&&editField('destinationAddress')&&editStops.read().every(Boolean))
+      editQuoteTimer=setTimeout(()=>{if(tripEditor.open)calculateEditQuote();},400);
+  }
+}
+async function calculateEditQuote(){
+  clearTimeout(editQuoteTimer);
+  const sequence=++editQuoteSequence, status=el('editRouteFareStatus'),calculate=el('calculateEditFare');
+  const payload=editQuotePayload(), key=JSON.stringify(payload);
+  editQuote=null;el('applyEditFare').disabled=true;
+  if(editFareMode==='quote'){editFareMode=null;editFareChoice();}
+  calculate.disabled=true;status.textContent='Calculando…';
   try{
     const response=await fetch('/dispatch/admin/fare-preview',{method:'POST',credentials:'same-origin',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const quote=await response.json();
-    if(sequence!==editQuoteSequence)return;
-    if(!response.ok||!Number.isSafeInteger(quote.fareCents))throw Error(quote.error||'No se pudo cotizar el trayecto.');
-    status.textContent='Estimado del trayecto: '+fareFormat.format(quote.fareCents/100)+routeDistance(quote)+'. No modifica el total guardado.';
+    if(sequence!==editQuoteSequence||key!==JSON.stringify(editQuotePayload())||!tripEditor.open)return;
+    if(!response.ok||!Number.isSafeInteger(quote.fareCents)||quote.fareCents<0||quote.fareCents>10000000)
+      throw Error(quote.error||'No se pudo cotizar el trayecto.');
+    editQuote={cents:quote.fareCents,key};
+    status.textContent='Nueva tarifa '+(tripEdit.other?'total de ida y vuelta':'del viaje')+': '+fareFormat.format(quote.fareCents/100)+routeDistance(quote)+'.';
+    if(tripEdit.editable)el('applyEditFare').disabled=false;
   }catch(error){if(sequence===editQuoteSequence)status.textContent=error.message;}
   finally{if(sequence===editQuoteSequence)calculate.disabled=false;}
+}
+el('calculateEditFare').onclick=calculateEditQuote;
+el('applyEditFare').onclick=()=>{
+  if(!tripEdit.editable||!editQuote||editQuote.key!==JSON.stringify(editQuotePayload()))return;
+  editFareMode='quote';el('editFareManual').value='';editFareChoice();
 };
+el('editFareManual').oninput=()=>{
+  if(!tripEdit?.editable)return;
+  editFareMode=el('editFareManual').value.trim()?'manual':null;editFareChoice();
+};
+function enteredEditFare(){
+  const value=el('editFareManual').value.trim().replace(',','.');
+  if(!/^\d{1,6}(?:\.\d{1,2})?$/.test(value))throw Error('Escribe una tarifa válida, por ejemplo 85.00.');
+  const [d,c='']=value.split('.');
+  const cents=Number(d)*100+Number(c.padEnd(2,'0'));
+  if(cents>10000000)throw Error('La tarifa máxima es $100,000.00.');
+  return cents;
+}
 function openTripEditor(trip,focusArrivalSms=false) {
   const time = new Date(trip.pickup_at);
   const parts = trip.pickup_at && Number.isFinite(time.getTime())
     ? Object.fromEntries(bostonWallClock.formatToParts(time).map(({type, value}) => [type, value]))
     : null;
   const pickupLocal = parts ? parts.year+'-'+parts.month+'-'+parts.day+'T'+parts.hour+':'+parts.minute : '';
-  tripEdit = {id: trip.id, version: trip.edit_version, pickupLocal};
+  const group=trip.manual_group?(manualTripGroups.get(trip.manual_group)||[]):[];
+  const other=group.find(row=>String(row.id)!==String(trip.id));
+  const target=trip.manual_group?group.find(row=>row.manual_service_type==='round_outbound'):trip;
+  const editable=Boolean(target&&trip.admin_fare_editable===true&&(!trip.manual_group||
+    (group.length===2&&other&&group.every(row=>row.admin_fare_editable===true&&
+      ['pending','approved','assigned','accepted'].includes(row.status)&&!row.arrived_at))));
+  tripEdit = {id: trip.id, version: trip.edit_version, pickupLocal,current:trip,other,target,editable};
   for (const [key, value] of Object.entries({
     passengerSurname: trip.passenger_surname, passengerPhone: trip.passenger_phone,
     pickupAddress: trip.pickup_address, destinationAddress: trip.destination_address, pickupLocal
@@ -882,9 +953,13 @@ function openTripEditor(trip,focusArrivalSms=false) {
   }
   tripEditForm.elements.namedItem('arrivalSmsOptIn').checked = trip.arrival_sms_opt_in === true;
   editDriverDetails=driverOpsEditor(el('editDriverDetails'),'Datos para el conductor (vuelo y sillas)',trip.driver_operational_details);
-  editStops=stopsEditor(el('editTripStops'),'Paradas intermedias (opcionales)',trip.stops,clearEditQuote);
-  el('editRouteFare').hidden=trip.manual_service_type==='hourly';
-  el('editRouteTier').value=trip.requested_vehicle_tier??'';
+  editStops=stopsEditor(el('editTripStops'),'Paradas intermedias (opcionales)',trip.stops,()=>clearEditQuote(true));
+  tripEdit.originalRoute=currentEditRoute();
+  el('editRouteFare').hidden=false;
+  el('editFareControls').hidden=!editable;
+  el('editFareLocked').hidden=editable;
+  el('editCurrentFare').textContent='Tarifa '+(trip.manual_group?'total de ida y vuelta ':'')+'actual: '+(target?.admin_total_cents==null?'Sin definir':fareFormat.format(Number(target.admin_total_cents)/100));
+  el('editRouteTier').value=trip.requested_vehicle_tier??other?.requested_vehicle_tier??'';
   clearEditQuote();
   el('tripEditorTitle').textContent = 'Editar viaje #' + trip.id;
   tripEditorError.textContent = '';
@@ -893,18 +968,36 @@ function openTripEditor(trip,focusArrivalSms=false) {
   if(focusArrivalSms)tripEditForm.elements.namedItem('arrivalSmsOptIn').focus();
 }
 closeTripEditor.onclick = () => tripEditor.close();
+tripEditor.addEventListener('close',()=>{editQuoteSequence++;clearTimeout(editQuoteTimer);});
 tripEditor.addEventListener('cancel', event => {
   if (closeTripEditor.disabled) event.preventDefault();
 });
 tripEditForm.addEventListener('input',event=>{
   if(event.target.name==='passengerPhone')tripEditForm.elements.namedItem('arrivalSmsOptIn').checked=false;
-  if(['pickupAddress','destinationAddress'].includes(event.target.name)||event.target.id==='editRouteTier')clearEditQuote();
+  if(['pickupAddress','destinationAddress','pickupLocal'].includes(event.target.name)||event.target.id==='editRouteTier')clearEditQuote(true);
 });
 tripEditForm.onsubmit = async event => {
   event.preventDefault();
+  tripEditorError.textContent = '';
+  let fareEdit;
+  if(tripEdit.editable){
+    try{
+      if(editFareMode==='manual'||editFareMode==='quote'){
+        const cents=editFareMode==='manual'?enteredEditFare():
+          (editQuote&&editQuote.key===JSON.stringify(editQuotePayload())?editQuote.cents:null);
+        if(cents===null)throw Error('Vuelve a calcular la tarifa para la ruta actual.');
+        const original=tripEdit.target.admin_total_cents;
+        if(!confirm('¿Guardar la nueva tarifa de '+fareFormat.format(cents/100)+
+          (original==null?'':' (antes '+fareFormat.format(Number(original)/100)+')')+'? No se cobrará al pasajero.'))return;
+        fareEdit={mode:editFareMode,cents,targetId:String(tripEdit.target.id),targetVersion:tripEdit.target.edit_version,
+          ...(tripEdit.other?{otherVersion:tripEdit.other.edit_version}:{})};
+      }else if(currentEditRoute()!==tripEdit.originalRoute){
+        throw Error('La ruta cambió. Usa la tarifa calculada o escribe una tarifa manual antes de guardar.');
+      }
+    }catch(error){tripEditorError.textContent=error.message;return;}
+  }
   saveTripEdit.disabled = true;
   closeTripEditor.disabled = true;
-  tripEditorError.textContent = '';
   const {id, version, pickupLocal} = tripEdit;
   const fields = Object.fromEntries(new FormData(tripEditForm));
   fields.arrivalSmsOptIn=tripEditForm.elements.namedItem('arrivalSmsOptIn').checked;
@@ -912,7 +1005,7 @@ tripEditForm.onsubmit = async event => {
   fields.stops=editStops.read();
   if (fields.pickupLocal === pickupLocal) delete fields.pickupLocal;
   try {
-    await api('/dispatch/admin/trips/' + encodeURIComponent(id), 'PATCH', {...fields, version});
+    await api('/dispatch/admin/trips/' + encodeURIComponent(id), 'PATCH', {...fields, version,...(fareEdit?{fareEdit}:{})});
   } catch (error) {
     closeTripEditor.disabled = false;
     if (error.message.includes('(409)')) {
@@ -927,7 +1020,7 @@ tripEditForm.onsubmit = async event => {
   }
   closeTripEditor.disabled = false;
   tripEditor.close();
-  msg('Viaje #' + id + ' actualizado.');
+  msg('Viaje #' + id + ' actualizado.'+(fareEdit?' Nueva tarifa: '+fareFormat.format(fareEdit.cents/100)+'.':''));
   try {
     await loadAdmin();
   } catch {
