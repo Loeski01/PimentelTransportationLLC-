@@ -35,7 +35,7 @@ for(const [from,to,discount,extras,total,tier='luxury'] of [
  [logan,nearTen,0,0,16000],[nearTen,logan,0,0,16000],
  [logan,pastTen,1000,0,15000],[pastTen,logan,1000,0,15000],
  [city,nearTen,1000,0,15000],
- [logan,inside,0,1000,13900,'comfort'],[outside,logan,1290,1000,12610,'comfort']
+ [logan,inside,0,1000,13900,'comfort'],[outside,logan,0,1000,13900,'comfort']
 ])test('round trip '+tier+': '+from+' to '+to,async()=>{
  const q=await server().calculateRoundTrip({from,to,...timing,tier});
  assert.equal(q.discountCents,discount);assert.equal(q.discountPercent,discount?10:0);
@@ -61,7 +61,7 @@ for(const [miles,mileageCents,total,tier='luxury'] of [
  assert.equal(Math.round(q.mileage*100),mileageCents);assert.equal(q.amount,total);
 });
 for(const [miles,tier,expectedDiscount,expectedTotal,excluded] of [
- [100,'luxury',3600,32400,false],[100.02,'luxury',0,36007,true],[110,'comfort',3395,30555,false],
+ [100,'luxury',3600,32400,false],[100.02,'luxury',0,36007,true],[110,'comfort',0,33950,false],
  [211.6553701383918,'luxury',0,87641,true]
 ])test('long-distance promotion '+tier+' at '+miles+' road miles',async()=>{
  const minutes=miles>200?271.2316666666667:20;
@@ -173,4 +173,34 @@ test('known lodging on Logan property is not a flat airport terminal pickup or d
    }
   }
  }
+});
+
+test('Comfort short Logan pickup adds $10 after minimum and never discounts hotels or dropoffs',async()=>{
+ const app=()=>server({miles:0.5,minutes:2,promotion:true});
+ for (const from of [logan,airport,terminal]) {
+  const q=await app().calculateRegularFare(from,city,'comfort');
+  assert.equal(q.amount,6500);assert.equal(q.airportFee,10);assert.equal(q.discountCents,0);
+  const inbound=await app().calculateRegularFare(city,from,'comfort');
+  assert.equal(inbound.amount,5500);assert.equal(inbound.airportFee,0);assert.equal(inbound.discountCents,0);
+ }
+ for(const from of [hotel,'Hyatt Regency Boston Harbor','101 Harborside Dr, Boston, MA 02128', green, street]){
+  const q=await app().calculateRegularFare(from,city,'comfort');
+  assert.equal(q.airportFee,0);assert.equal(q.amount,5500);assert.equal(q.discountCents,0);
+ }
+ for(const [from,to] of [[logan,city],[city,logan]]){
+  const q=await app().calculateRoundTrip({from,to,...timing,tier:'comfort'});
+  assert.equal(q.totalCents,12000);assert.equal(q.extrasCents,1000);
+  assert.equal(q.discountPercent,0);assert.equal(q.discountCents,0);
+ }
+});
+test('Comfort no promotion inside or outside old Logan radius even when promotion is active',async()=>{
+ for(const other of [inside,outside,pastTen]){
+  const app=server({promotion:true});
+  const out=await app.calculateRegularFare(logan,other,'comfort');
+  const back=await app.calculateRegularFare(other,logan,'comfort');
+  assert.equal(out.amount,7450);assert.equal(out.discountCents,0);
+  assert.equal(back.amount,6450);assert.equal(back.discountCents,0);
+ }
+ const q=await server({promotion:true}).calculateRegularFare(city,street,'comfort');
+ assert.equal(q.amount,6450);assert.equal(q.discountCents,0);
 });

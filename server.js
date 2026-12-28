@@ -515,9 +515,9 @@ async function calculateFare(from, to, tier = 'luxury', stops = []) {
   const suv = tier !== 'comfort';
   const cadillac = tier === 'cadillac';
   const loganFlatFare = cadillac ? 100 : tier==='sedan' ? 85 : LOGAN_SUV_FLAT_FARE;
-  const pickupLodging = suv && isLoganLodging(from, a);
+  const pickupLodging = isLoganLodging(from, a);
   const loganPickup = !pickupLodging && loganAirportEndpoint(from, a);
-  const loganDropoff = !(suv && isLoganLodging(to, b)) && loganAirportEndpoint(to, b);
+  const loganDropoff = !isLoganLodging(to, b) && loganAirportEndpoint(to, b);
   const radius = suv ? LOGAN_SUV_RADIUS_MILES : LOGAN_PROMOTION_RADIUS_MILES;
   const loganLocalTransfer = (loganPickup && insideLoganRadius(b, radius)) ||
     (loganDropoff && insideLoganRadius(a, radius));
@@ -530,7 +530,7 @@ async function calculateFare(from, to, tier = 'luxury', stops = []) {
     : distance * rates.mile;
   const minimum = (cadillac && (loganPickup || loganDropoff)) || (suv && loganLocalTransfer)
     ? loganFlatFare : rates.minimum;
-  const airportFee = loganPickup ? (suv ? 0 : 10) : (!pickupLodging && airportPickup(from, a) ? 10 : 0);
+  const airportFee = tier === 'comfort' ? (loganPickup ? 10 : 0) : (!loganPickup && !pickupLodging && airportPickup(from, a) ? 10 : 0);
   const longSuvTrip = suv && !flatLogan && miles > SUV_MID_TIER_LIMIT_MILES + 1e-9;
   const direct = flatLogan && stops.length ? (await getRoute(from,to)).route : null;
   const mileage = flatLogan
@@ -540,7 +540,7 @@ async function calculateFare(from, to, tier = 'luxury', stops = []) {
   const transportFare = (flatLogan ? loganFlatFare : rates.base) + mileage + time;
   const quote = { tier, miles, minutes, base: flatLogan ? loganFlatFare : rates.base,
     mileage, time, airportFee: flatLogan ? 0 : airportFee,
-    amount: Math.round((flatLogan ? transportFare : Math.max(minimum, transportFare + airportFee)) * 100),
+    amount: Math.round((flatLogan ? transportFare : (tier === 'comfort' ? Math.max(minimum, transportFare) + airportFee : Math.max(minimum, transportFare + airportFee))) * 100),
     currency: "usd", ...((cadillac || (suv && loganLocalTransfer)) ? { minimumFareCents: minimum * 100 } : {}),
     ...(flatLogan ? {pricingRule: stops.length ? 'logan_suv_flat_with_detour' : 'logan_suv_flat'} : suv && loganLocalTransfer ? {pricingRule:'logan_road_mileage'} : {}),
     ...(stops.length ? {stops} : {}),
@@ -578,8 +578,8 @@ function regularSavings(cents, enabled, tier, minimumFareCents = SERVICE_RATES[t
 }
 
 async function calculateRegularFare(from, to, tier, stops = []) {
-  const [fare, enabled] = await Promise.all([calculateFare(from, to, tier, stops), regularDiscountEnabled()]);
-  const discountCents = regularSavings(fare.amount, enabled && !fare.loganLocalTransfer && !fare.promotionExclusion, tier, fare.minimumFareCents);
+  const [fare, enabled] = await Promise.all([calculateFare(from, to, tier, stops), tier === 'comfort' ? false : regularDiscountEnabled()]);
+  const discountCents = regularSavings(fare.amount, enabled && tier !== 'comfort' && !fare.loganLocalTransfer && !fare.promotionExclusion, tier, fare.minimumFareCents);
   return {...fare, originalFareCents:fare.amount, discountCents, amount:fare.amount - discountCents};
 }
 
@@ -608,7 +608,7 @@ async function calculateRoundTrip(body, {allowReturnEndpoints = false} = {}) {
   const inbound = await calculateFare(returnFrom.trim(), returnTo.trim(), tier, returnStops);
   const airportExtrasCents = outbound.amount - outbound.transportOnlyCents + inbound.amount - inbound.transportOnlyCents;
   const promotionExclusion = outbound.promotionExclusion || inbound.promotionExclusion;
-  const discountPercent = outbound.loganLocalTransfer || inbound.loganLocalTransfer || promotionExclusion ||
+  const discountPercent = tier === 'comfort' || outbound.loganLocalTransfer || inbound.loganLocalTransfer || promotionExclusion ||
     (tier==='sedan' && !await regularDiscountEnabled()) ? 0 : 10;
   const totals = roundTripTotals(outbound.transportOnlyCents, inbound.transportOnlyCents, airportExtrasCents, discountPercent);
   if (usesFinalMinimum(tier)) {
