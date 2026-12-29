@@ -240,7 +240,9 @@ a.fleet-vehicle{border:1px solid var(--line);border-radius:12px;background:#211a
 .promo-copy small{font-size:clamp(.65rem,1vw,.78rem)}
 .promo-controls{display:flex;align-items:center;justify-content:space-between;gap:.25rem;font-size:.76rem;color:#dec79b}
  .promo-controls button{min-width:44px;min-height:44px;padding:.15rem .5rem;font-size:clamp(.68rem,1.1vw,.82rem)}
-#menu [data-split-toggle][aria-pressed="true"]{background:#634517;border-color:#eac06a;color:#fff}
+/* Layout is an action, not the selected section. Keep it visually neutral in both modes. */
+#menu [data-split-toggle]{background:#211a12;border-color:var(--line);color:var(--gold);box-shadow:none}
+#menu [data-split-toggle]:hover{border-color:var(--gold)}
 @media (min-width:660px) and (orientation:landscape){
  #shell.vip-split{grid-template: minmax(0,1fr) auto / minmax(0,1fr)}
  #shell.vip-split>aside{grid-row:2;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.4rem;border-right:0;border-top:1px solid var(--line);padding:.35rem max(.5rem,env(safe-area-inset-right)) max(.35rem,env(safe-area-inset-bottom)) max(.5rem,env(safe-area-inset-left))}
