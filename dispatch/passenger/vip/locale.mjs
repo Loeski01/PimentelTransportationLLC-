@@ -7,6 +7,13 @@ export const welcome={
  fr:'Bienvenue à bord',it:'Benvenuti a bordo','zh-Hans':'欢迎乘车'
 };
 const rows = `
+Split view|Tela dividida|Écran partagé|Schermo diviso|分屏
+Full view|Tela cheia|Plein écran|Schermo intero|全屏
+Passenger information|Informações ao passageiro|Informations passagers|Informazioni passeggeri|乘客信息
+Private chauffeur service|Motorista particular|Chauffeur privé|Autista privato|私人司机服务
+Your next journey starts here|Sua próxima viagem começa aqui|Votre prochain voyage commence ici|Il tuo prossimo viaggio inizia qui|您的下一段旅程从这里开始
+Private transportation|Transporte privado|Transport privé|Trasporto privato|私人交通
+Scan to book|Escaneie para reservar|Scannez pour réserver|Scansiona per prenotare|扫码预订
 Choose a service|Escolha um serviço|Choisissez un service|Scegli un servizio|选择服务
 Open the booking website with this vehicle selected|Abra o site de reservas com este veículo selecionado|Ouvrir le site de réservation avec ce véhicule sélectionné|Apri il sito con questo veicolo selezionato|打开预订网站并预选此车型
 Choose a vehicle|Escolha um veículo|Choisissez un véhicule|Scegli un veicolo|选择车型

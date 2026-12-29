@@ -184,3 +184,41 @@ test('Suburban 1 VIP splits all 17 new Boston photos and keeps everyone’s exis
     assert.match(worker,/device==='vehicle-1'/);
   }finally{await new Promise(resolve=>server.close(resolve));}
 });
+
+
+test('optional split view remains backwards compatible and may be disabled per device', () => {
+  const old=structuredClone(defaults);delete old.flags.splitScreen;
+  assert.equal(validSettings(old),true);
+  assert.equal(publicConfig(old,{mode:'partner'}).flags.splitScreen,true);
+  assert.equal(Object.hasOwn(old.flags,'splitScreen'),false);
+  const off=structuredClone(defaults);off.flags.splitScreen=false;
+  assert.equal(validSettings(off),true);
+  assert.equal(publicConfig(off,{mode:'pimentel'}).flags.splitScreen,false);
+  assert.equal(publicConfig(defaults,{mode:'pimentel'}).flags.splitScreen,true);
+  const wrong=structuredClone(defaults);wrong.flags.splitScreen='true';
+  assert.equal(validSettings(wrong),false);
+  const partner=publicConfig(defaults,{mode:'partner'});
+  assert.equal(partner.flags.splitScreen,true);
+  assert.equal(partner.qr.booking,false);
+  assert.equal(partner.flags.booking,false);
+  assert.equal(partner.links.booking,undefined);
+});
+
+test('inline video is restricted to YouTube no-cookie frames on VIP public routes and not preview', async () => {
+  const app=express();
+  app.use(createVipRouter({db:{query:async()=>({rows:[]})},requireAdmin:(_q,r,n)=>n()}));
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  try {
+    const root='http://127.0.0.1:'+server.address().port;
+    for(const id of ['vehicle-1','vehicle-2','ipad-backup']){
+      const r=await fetch(root+'/passenger/'+id+'/vip/');
+      assert.equal(r.status,200);
+      assert.match(r.headers.get('content-security-policy'),/frame-src https:\/\/www\.youtube-nocookie\.com$/);
+      assert.equal(r.headers.get('referrer-policy'),'strict-origin-when-cross-origin');
+      const preview=await fetch(root+'/passenger/'+id+'/vip/preview/');
+      assert.equal(preview.status,200);
+      assert.doesNotMatch(preview.headers.get('content-security-policy'),/youtube/);
+    }
+  }finally{await new Promise(resolve=>server.close(resolve));}
+});

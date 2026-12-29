@@ -21,7 +21,7 @@ function validSettings(c) {
   const allowed = (list, items, max = items.length) => Array.isArray(list) && list.length <= max && new Set(list).size === list.length && list.every(x=>items.includes(x));
   const bools = (o, keys) => o && Object.keys(o).length === keys.length && keys.every(k=>typeof o[k]==='boolean');
   return !!(c && Object.keys(c).length===Object.keys(defaults).length &&
-    ['pimentel','partner','inherit'].includes(c.mode) && bools(c.flags,meta.flags) && bools(c.qr,['reviews','booking']) &&
+    ['pimentel','partner','inherit'].includes(c.mode) && (bools(c.flags,meta.flags) || bools(c.flags,meta.flags.filter(k=>k!=='splitScreen'))) && bools(c.qr,['reviews','booking']) &&
     c.links && Object.keys(c.links).length===2 && safeReview(c.links.reviews) && c.links.booking==='reserva' &&
     c.welcome && ['en','es'].every(k=>Object.hasOwn(c.welcome,k)) && Object.entries(c.welcome).every(([k,v])=>welcomeLanguages.includes(k) && typeof v==='string' && v.trim().length>0 && v.length<=64) &&
     allowed(c.slides,[...commercial,...scenic],10) && c.slides.length===10 && c.slides.every((s,i)=>(i%2?scenic:commercial).has(s)) &&
@@ -111,7 +111,7 @@ function createVipRouter({db,requireAdmin}) {
   });
   r.get(start+'/',(req,res)=>{
     if(!req.path.endsWith('/'))return res.redirect(req.path+'/');
-    const youtubeFrame=req.params.vehicle==='vehicle-1'?"; frame-src https://www.youtube-nocookie.com":"";
+    const youtubeFrame="; frame-src https://www.youtube-nocookie.com";
     // The embedded player requires an origin referrer, not the screen path or query.
     headers(res,screenPolicy+"'none'"+youtubeFrame,youtubeFrame?"strict-origin-when-cross-origin":undefined);
     if(req.params.vehicle==='ipad-backup')return res.type('html').send(backupHtml);

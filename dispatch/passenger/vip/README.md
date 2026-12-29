@@ -23,3 +23,12 @@ Source format: https://incompetech.com/music/royalty-free/index.html?Search=Sear
 3. In the private panel, select one screen and use Preview. Publish a reversible welcome message to that screen, confirm the second remained unchanged, and then Restore. Presence is a best-effort last signal reported in standalone mode, not proof that the device is online.
 4. While parked, stop the browser on the desired screen and use Settings → Accessibility → Guided Access to enable it. Open VIP, triple-click the iPad’s top button, choose Guided Access and leave **Touch** enabled. Start. The configured passcode or biometric authentication is required to end the session. Confirm Guided Access on the correct app only.
 5. After opening successfully online, use airplane mode to confirm the shell, cached screens and games still load. Music and videos may require connectivity; no personal information is stored in the offline cache.
+
+
+## Optional split view
+
+On any of the three VIP tablets, tap **Split view** to keep existing entertainment on the left and a rotating information card on the right (65/35 on landscape tablets). Tap **Full view** to restore the existing presentation. The choice stays on that device, independently of the other devices, unless disabled by the administrator. The existing VIP settings panel exposes a per-screen **Modo de pantalla dividida** switch. Older saved settings default to making the option available.
+
+Pimentel mode shows company photographs, the current vehicle-specific booking QR when enabled, and the published business phone. Neutral/partner mode displays scenic photographs only, without Pimentel booking or phone details; its existing dock remains unchanged. A separately configured review QR may appear in its side card. No new reservation, payment, or driver screen is created.
+
+Embedded YouTube is an optional passenger-initiated feature with normal Internet, provider and device restrictions; no audio starts automatically, and closing the player removes the iframe. Local games, media controls, reviews and tips retain their original entry points. The physical iPad/Android installation must still be tested with the owner while parked.

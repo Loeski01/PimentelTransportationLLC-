@@ -28,6 +28,89 @@ const fallback={mode:'partner',welcome,flags:{games:true,explore:true},qr:{revie
 let c=fallback,lang='en',route='home',slide=-1,idleTimer,cycleTimer,gameActive=false,cleanup=()=>{},player=null,sourceIndex=0,submission=null,pending;
 let stateSignature='',online=navigator.onLine,youtubeDock=null;
 const shell=document.querySelector('#shell');
+const stage=document.querySelector('#stage');
+const promo=elPromo();
+let split=false,promoTimer,promoIndex=0,promoSignature='',promoPaused=false;
+function elPromo(){
+  const n=document.createElement('section');n.id='vip-promo';n.hidden=true;
+  n.setAttribute('aria-label','VIP');stage.insertBefore(n,dock);return n;
+}
+function savedSplit(){try{return !preview&&localStorage.getItem('vip-split:'+id)==='1'}catch{return false}}
+function setSplit(value){
+  split=Boolean(value&&c.flags.splitScreen);
+  if(!preview){try{localStorage.setItem('vip-split:'+id,split?'1':'0')}catch{}}
+  if(!split&&youtubeDock)closeYouTubeDock();
+  syncSplit();
+}
+function syncSplit(){
+  shell.classList.toggle('vip-split',split);
+  promo.hidden=!split;
+  const toggle=menu.querySelector('[data-split-toggle]');
+  if(toggle){
+    toggle.setAttribute('aria-pressed',String(split));
+    toggle.querySelector('.split-label').textContent=split?t('Full view','Pantalla completa'):t('Split view','Pantalla dividida');
+    toggle.setAttribute('aria-label',toggle.querySelector('.split-label').textContent);
+  }
+  clearTimeout(promoTimer);
+  if(!split){promo.replaceChildren();promoSignature='';return;}
+  const signature=JSON.stringify([c.mode,c.slides,c.flags.booking,c.qr,c.links,lang]);
+  if(signature!==promoSignature||!promo.childElementCount){promoSignature=signature;promoIndex=0;promoPaused=false;paintPromo();}
+  armPromo();
+}
+function armPromo(){
+  clearTimeout(promoTimer);
+  if(split&&!promoPaused&&!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    promoTimer=setTimeout(()=>advancePromo(1),11000);
+}
+function advancePromo(step){
+  promoIndex+=step;paintPromo();armPromo();
+}
+function paintPromo(){
+  promo.replaceChildren();
+  promo.setAttribute('aria-label',t('Passenger information','Información del pasajero'));
+  const own=c.mode==='pimentel';
+  const pictures=Array.isArray(c.slides)?c.slides.filter(x=>typeof x==='string'&&/^[a-zA-Z0-9_.-]+\.(?:webp|jpg|png)$/.test(x)):[];
+  const entries=pictures.length?pictures:[own?'suburban.webp':'seaport.webp'];
+  promoIndex=(promoIndex%entries.length+entries.length)%entries.length;
+  const file=entries[promoIndex];
+  const caption=captionByFile[file]??(own?['Private transportation','Transporte privado']:['Explore New England','Explora Nueva Inglaterra']);
+  const header=el('div','',promo,'promo-header');
+  if(own)photo(asset('logo.png'),'Pimentel Transportation LLC',header);
+  const name=el('strong',own?'Pimentel Transportation LLC':t('VIP Passenger Lounge','Sala VIP de pasajeros'),header);
+  el('small',own?t('Private chauffeur service','Servicio de chofer privado'):'Boston · New England',header);
+  el('h2',own?t('Your next journey starts here','Tu próximo viaje empieza aquí'):t('Make yourself comfortable.','Ponte cómodo.'),promo,'promo-headline');
+  const figure=el('figure','',promo,'promo-photo');
+  photo(asset(lang==='es'?spanishFilms.get(file)??file:file),t(...caption),figure);
+  el('figcaption',t(...caption),figure);
+  const bottom=el('div','',promo,'promo-contact');
+  if(own&&c.flags.booking&&c.qr.booking){
+    const q=bookingLink('',bottom);q.className='promo-qr';
+    q.setAttribute('aria-label',t('Book a Ride','Reserva un viaje'));
+    photo(qrSrc('booking'),t('Book a Ride','Reserva un viaje'),q);
+    const copy=el('div','',bottom,'promo-copy');
+    el('strong',t('Scan to book','Escanea para reservar'),copy);
+    el('span','617-518-8281',copy);
+    el('small',t('Logan Airport','Aeropuerto Logan')+' · '+t('Hourly chauffeur','Chofer por horas'),copy);
+  }else if(own){
+    const copy=el('div','',bottom,'promo-copy');
+    el('strong',t('Thank you for riding with us','Gracias por viajar con nosotros'),copy);
+    el('span','617-518-8281',copy);
+  }else{
+    // A neutral/partner screen must never gain Pimentel booking or contact details.
+    // A separately configured review destination can be shown; preserve the existing dock.
+    if(c.qr.reviews&&c.links?.reviews&&c.links.reviews!==fallback.links.reviews){
+      const q=button('',()=>open('reviews'),bottom,'promo-qr');q.setAttribute('aria-label',t('Google reviews','Reseñas de Google'));
+      photo(qrSrc('reviews'),t('Google reviews','Reseñas de Google'),q);
+    }
+    el('strong',t('Thank you for riding with us','Gracias por viajar con nosotros'),bottom,'promo-copy');
+  }
+  const controls=el('div','',promo,'promo-controls');
+  button('‹',()=>advancePromo(-1),controls).setAttribute('aria-label',t('Previous','Anterior'));
+  el('span',(promoIndex+1)+' / '+entries.length,controls);
+  button(promoPaused?t('Play slideshow','Reproducir carrusel'):t('Pause slideshow','Pausar carrusel'),()=>{promoPaused=!promoPaused;paintPromo();armPromo();},controls).setAttribute('aria-label',promoPaused?t('Play slideshow','Reproducir carrusel'):t('Pause slideshow','Pausar carrusel'));
+  button('›',()=>advancePromo(1),controls).setAttribute('aria-label',t('Next','Siguiente'));
+}
+
 const brandedSuburban=()=>id==='vehicle-1'&&c.mode==='pimentel';
 const partnerBoston=()=>['vehicle-1','vehicle-2'].includes(id)&&c.mode==='partner';
 const wideVip=()=>brandedSuburban()||partnerBoston();
@@ -190,6 +273,11 @@ function paintMenu(){
     const b=k==='booking'?bookingLink('',menu):button('',()=>open(k),menu);el('span',labels[k][0],b,'icon').setAttribute('aria-hidden','true');el('span',label(k),b);
     b.setAttribute('aria-label',label(k));if(route===k)b.setAttribute('aria-current','page');
   }
+  if(c.flags.splitScreen){
+    const b=button('',()=>setSplit(!split),menu);
+    b.dataset.splitToggle='1';el('span','▥',b,'icon').setAttribute('aria-hidden','true');el('span','',b,'split-label');
+  }
+  syncSplit();
   if(hasDriverContact()||c.qr.reviews||(c.qr.booking&&visible('booking')))el('span',t('Thank you for riding with us','Gracias por viajar con nosotros'),dock,'dock-copy');
   if(c.qr.booking&&visible('booking'))qrDock(t('Book a ride','Reservar'),qrSrc('booking'),'booking');
   if(c.qr.reviews)qrDock(t('Google reviews','Reseñas de Google'),qrSrc('reviews'),'reviews');
@@ -216,6 +304,7 @@ function paintDriverContact(){
 }
 function open(k){
   if(!visible(k))k='home';
+  if(split&&youtubeDock)closeYouTubeDock();
   clearTimeout(cycleTimer);clearTimeout(idleTimer);
   if(player){player.pause();player.removeAttribute('src');player.load();player=null;}
   cleanup();cleanup=()=>{};gameActive=false;route=k;main.replaceChildren();main.className='';main.scrollTop=0;
@@ -457,7 +546,7 @@ function media(video){
       y.addEventListener('click',event=>{if(!navigator.onLine){event.preventDefault();note.hidden=false;return;}closeYouTubeDock();player?.pause();});
     }
     shortcut.append(note);
-    if(brandedSuburban()&&!preview)youtubeTrial();
+    if((brandedSuburban()||c.flags.splitScreen)&&!preview)youtubeTrial();
   }
   const list=video?c.videos:c.music;
   if(!list.length){el('p',t('No content available right now.','No hay contenido disponible ahora.'));return;}
@@ -512,10 +601,13 @@ function adopt(state){
   const signature=JSON.stringify(state);
   if(signature===stateSignature)return;
   const modeChanged=c.mode!==state.mode;
-  if(youtubeDock&&(state.mode!=='pimentel'||!state.flags?.youtube||!state.flags?.music))closeYouTubeDock();
-  if(protectedActivity()&&!modeChanged&&state.flags?.[route]!==false){pending=state;return}
+  if(youtubeDock&&(modeChanged||!state.flags?.youtube||!state.flags?.music||(!state.flags?.splitScreen&&!brandedSuburban())))closeYouTubeDock();
+  if(protectedActivity()&&!modeChanged&&state.flags?.[route]!==false&&c.flags.splitScreen===state.flags?.splitScreen){pending=state;return}
   if(modeChanged)block=0;
-  c=state;stateSignature=signature;pending=null;open(visible(route)?route:'home');
+  const first=!stateSignature;
+  c=state;stateSignature=signature;pending=null;
+  split=Boolean(c.flags.splitScreen&&(first?savedSplit():split));
+  open(visible(route)?route:'home');
 }
 async function refresh(){
   try{
@@ -553,8 +645,8 @@ if(!preview){
   addEventListener('offline',()=>{online=false;status();});
 }
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){clearTimeout(cycleTimer);closeYouTubeDock();}
-  else {if(route==='home')showHome();if(!preview)refresh();}
+  if(document.hidden){clearTimeout(cycleTimer);clearTimeout(promoTimer);closeYouTubeDock();}
+  else {if(route==='home')showHome();armPromo();if(!preview)refresh();}
 });
 for(const evt of ['pointerdown','keydown'])document.addEventListener(evt,()=>{
   if(pending&&!protectedActivity())setTimeout(()=>{if(pending&&!protectedActivity())adopt(pending);},0);
