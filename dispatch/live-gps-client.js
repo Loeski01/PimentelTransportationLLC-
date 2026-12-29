@@ -16,7 +16,19 @@
   let externalActive=false,externalBusy=false,externalSerial=0,externalTrip=null;
   const extStatus=message=>{$('gpsTraccarStatus').textContent=message;};
   function clearExtCode(){
-    $('gpsTraccarSetup').hidden=true;$('gpsTraccarCode').value='';$('gpsTraccarUrl').value='';
+    $('gpsTraccarSetup').hidden=true;$('gpsTraccarCode').value='';$('gpsTraccarUrl').value='';$('gpsTraccarCopyStatus').textContent='';
+  }
+  async function copyExt(id,label){
+    const field=$(id),gen=externalSerial;
+    if(!externalActive||externalBusy||!visible()||$('gpsTraccarSetup').hidden||!field.value)return;
+    try{
+      await navigator.clipboard.writeText(field.value);
+      if(gen===externalSerial&&!$('gpsTraccarSetup').hidden)$('gpsTraccarCopyStatus').textContent=label+' copiado. Pégalo en Traccar.';
+    }catch{
+      if(gen!==externalSerial||$('gpsTraccarSetup').hidden)return;
+      field.focus();field.select();field.setSelectionRange(0,field.value.length);
+      $('gpsTraccarCopyStatus').textContent='Mantén pulsado el campo y elige Copiar.';
+    }
   }
   function drawExt(){
     $('gpsTraccar').hidden=!(config?.traccarEnabled&&visible()&&tripId);
@@ -316,6 +328,7 @@
     finally{adminBusy=false;}
   }
   function init(){
+    $('gpsTraccarCopyUrl').onclick=()=>copyExt('gpsTraccarUrl','URL');$('gpsTraccarCopyCode').onclick=()=>copyExt('gpsTraccarCode','Identificador privado');
     $('gpsTraccarConsent').onchange=drawControl;$('gpsTraccarStart').onclick=()=>startExt();$('gpsTraccarStop').onclick=()=>stopExt();
     $('gpsConsent').onchange=drawControl;$('gpsStart').onclick=()=>start(false);$('gpsStop').onclick=()=>stop();
     $('gpsRefresh').onclick=()=>{adminEnabled=null;void refreshAdmin();};$('gpsFit').onclick=()=>{focusDriver=null;void refreshPlan();renderMap();};
