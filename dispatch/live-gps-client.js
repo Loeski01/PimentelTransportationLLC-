@@ -131,6 +131,30 @@
   }
 
   let adminRows=[],mapData=null,mapPending=false,adminBusy=false,adminSequence=0,focusDriver=null,adminEnabled=null;
+  // Planned reservation geometry, independent of the latest GPS point.
+  // Keep only the currently selected route in memory and discard it on logout/visibility changes.
+  let planKey=null,plan=null,planSeq=0,planCheckedAt=0,planPending=false;
+  const routedDriver=()=>{const points=adminRows.filter(r=>r.point);
+    return points.find(r=>String(r.driverId)===focusDriver)||(focusDriver===null&&points.length===1?points[0]:null);};
+  const routeKey=r=>r?String(r.tripId)+':'+String(r.routeVersion||''):null;
+  const clearPlan=()=>{planSeq++;planKey=null;plan=null;planCheckedAt=0;planPending=false;};
+  const coordinate=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90;
+  const verifiedPlan=p=>p?.status==='ready'&&p.geometry?.type==='LineString'&&
+    Array.isArray(p.geometry.coordinates)&&p.geometry.coordinates.length>=2&&p.geometry.coordinates.length<=8000&&p.geometry.coordinates.every(coordinate)&&
+    Array.isArray(p.waypoints)&&p.waypoints.length>=2&&p.waypoints.length<=7&&p.waypoints.every(coordinate);
+  async function refreshPlan(){
+    const driver=routedDriver(),key=routeKey(driver);
+    if(key!==planKey){clearPlan();planKey=key;}
+    if(!driver||!adminVisible()||planPending||(Date.now()-planCheckedAt<(plan?300000:60000)))return;
+    planPending=true;planCheckedAt=Date.now();const seq=++planSeq;
+    renderMap();
+    try{
+      const result=await request('/admin/live-gps/route/'+encodeURIComponent(String(driver.tripId)));
+      if(seq!==planSeq||key!==routeKey(routedDriver())||!adminVisible())return;
+      plan=verifiedPlan(result)?result:null;
+    }catch{if(seq===planSeq)plan=null;}
+    finally{if(seq===planSeq){planPending=false;if(adminVisible())renderMap();}}
+  }
   const NS='http://www.w3.org/2000/svg';
   const svgEl=(tag,attrs={},label)=>{const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(label!==undefined)e.textContent=label;return e;};
   const cities=[['Boston',-71.0589,42.3601],['Logan',-71.0096,42.3656],['Worcester',-71.8023,42.2626],['Providence',-71.4128,41.824],['Manchester',-71.4548,42.9956],['Springfield',-72.5898,42.1015],['Plymouth',-70.6673,41.9584],['Newport',-71.3128,41.4901],['New York',-74.006,40.7128],['Hartford',-72.6851,41.7637],['Portsmouth',-70.7626,43.0718],['Lowell',-71.3162,42.6334],['Framingham',-71.4162,42.2793]];
@@ -140,9 +164,17 @@
     svg.setAttribute('viewBox','0 0 '+W+' '+H);
     const points=adminRows.filter(r=>r.point);
     let focused=points.find(r=>String(r.driverId)===focusDriver);
+    const selected=routedDriver(),shownPlan=routeKey(selected)===planKey&&verifiedPlan(plan)?plan:null;
     let minX=-73.35,maxX=-69.9,minY=41.25,maxY=43.2;
     if(focused){minX=focused.point.longitude-.32;maxX=focused.point.longitude+.32;minY=focused.point.latitude-.16;maxY=focused.point.latitude+.16;}
     else if(points.length){minX=Math.min(...points.map(r=>r.point.longitude))-.25;maxX=Math.max(...points.map(r=>r.point.longitude))+.25;minY=Math.min(...points.map(r=>r.point.latitude))-.15;maxY=Math.max(...points.map(r=>r.point.latitude))+.15;}
+    if(shownPlan){
+      const all=[...shownPlan.geometry.coordinates,...shownPlan.waypoints,[selected.point.longitude,selected.point.latitude]];
+      const xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
+      const xPad=Math.max(.012,(Math.max(...xs)-Math.min(...xs))*.12);
+      const yPad=Math.max(.009,(Math.max(...ys)-Math.min(...ys))*.12);
+      minX=Math.min(...xs)-xPad;maxX=Math.max(...xs)+xPad;minY=Math.min(...ys)-yPad;maxY=Math.max(...ys)+yPad;
+    }
     const cos=Math.max(.2,Math.cos((minY+maxY)/2*Math.PI/180)), cx=(minX+maxX)/2,cy=(minY+maxY)/2;
     const scale=Math.min((W-42)/((maxX-minX)*cos),(H-72)/(maxY-minY));
     const project=(lon,lat)=>[W/2+(lon-cx)*cos*scale,H/2-(lat-cy)*scale];
@@ -163,22 +195,38 @@
     }
     for(const [name,lon,lat] of cities){
       const [x,y]=project(lon,lat);if(x<5||x>W-60||y<12||y>H-12)continue;
+      if(shownPlan&&[...shownPlan.waypoints,[selected.point.longitude,selected.point.latitude]].some(p=>{const [px,py]=project(...p);return Math.hypot(px-x,py-y)<65;}))continue;
       svg.append(svgEl('circle',{cx:x,cy:y,r:2.5,fill:'#ccd3d1'}),svgEl('text',{x:x+5,y:y-5,fill:'#dfe8de','font-size':11,'paint-order':'stroke',stroke:'#172b29','stroke-width':3},name));
+    }
+    if(shownPlan){
+      const d=pathFor(shownPlan.geometry);
+      svg.append(svgEl('path',{d,fill:'none',stroke:'#17273a','stroke-width':7,'stroke-linejoin':'round','stroke-linecap':'round'}));
+      svg.append(svgEl('path',{d,fill:'none',stroke:'#62a9f9','stroke-width':4,'stroke-linejoin':'round','stroke-linecap':'round','data-planned-route':'true'}));
+      for(const [i,coord] of shownPlan.waypoints.entries()){
+        const [x,y]=project(...coord),last=i===shownPlan.waypoints.length-1;
+        const label=i===0?'Recogida':last?'Destino':'Parada '+i;
+        const left=x>W-100;
+        svg.append(svgEl('circle',{cx:x,cy:y,r:6,fill:i===0?'#ffe68b':last?'#ffac85':'#e4e9f3',stroke:'#14202a','stroke-width':2}));
+        svg.append(svgEl('text',{x:x+(left?-9:9),y:y-7,'text-anchor':left?'end':'start',fill:'#fff','font-size':11,'font-weight':700,stroke:'#14201c','stroke-width':3,'paint-order':'stroke'},label));
+      }
     }
     for(const r of points){
       const [x,y]=project(r.point.longitude,r.point.latitude);if(x<0||x>W||y<0||y>H)continue;
       const labelLeft=x>W-145;
+      const overlapsWaypoint=shownPlan&&shownPlan.waypoints.some(p=>{const [px,py]=project(...p);return Math.abs(px-x)<110&&Math.abs(py-y)<26;});
+      const labelY=overlapsWaypoint?Math.min(H-8,y+22):y+4;
       const color=r.state==='live'?'#59dfa0':'#e9ba62';
       const accuracy=Math.min(140,Math.max(6,r.point.accuracy/111320*scale));
       svg.append(svgEl('circle',{cx:x,cy:y,r:accuracy,fill:color,'fill-opacity':.17,stroke:color,'stroke-opacity':.6}));
       svg.append(svgEl('circle',{cx:x,cy:y,r:8,fill:color,stroke:'#0c1110','stroke-width':3}),
-        svgEl('text',{x:x+(labelLeft?-11:11),y:y+4,'text-anchor':labelLeft?'end':'start',fill:'#fff','font-size':12,'font-weight':700,stroke:'#14201c','stroke-width':4,'paint-order':'stroke'},r.displayName));
+        svgEl('text',{x:x+(labelLeft?-11:11),y:labelY,'text-anchor':labelLeft?'end':'start',fill:'#fff','font-size':12,'font-weight':700,stroke:'#14201c','stroke-width':4,'paint-order':'stroke'},r.displayName));
     }
     const km=10**Math.floor(Math.log10(111.32*100/scale));
     const bar=km/111.32*scale;
     svg.append(svgEl('line',{x1:23,y1:H-21,x2:23+bar,y2:H-21,stroke:'#fff','stroke-width':3}),svgEl('text',{x:23,y:H-27,fill:'#fff','font-size':11},km+' km'));
     svg.append(svgEl('text',{x:W-24,y:26,fill:'#fff','font-size':16,'text-anchor':'end'},'↑ N'));
-    $('gpsMapStatus').textContent=mapData?'Mapa regional · US Census TIGERweb · sin tráfico en vivo':'Mapa regional: cartografía temporalmente no disponible';
+    const routeText=shownPlan?' · Azul: ruta prevista #'+selected.tripId+(shownPlan.approximate?' (Logan aproximado)':'')+' · No es historial de conducción':selected?(planPending?' · Calculando ruta prevista…':' · Ruta prevista no disponible todavía'):'';
+    $('gpsMapStatus').textContent=(mapData?'Mapa regional · US Census TIGERweb · sin tráfico en vivo':'Mapa regional: cartografía temporalmente no disponible')+routeText;
   }
   function renderDrivers(){
     const list=$('gpsDriverRows');list.replaceChildren();
@@ -190,10 +238,11 @@
       const state={'live':'🟢 En vivo','stale':'🟠 Sin señal reciente','paused':'🟠 GPS en pausa · última posición, si disponible','waiting':'Esperando GPS','not-sharing':'No comparte ubicación · GPS no confirmado','awaiting-departure':'Aceptó el viaje · esperando En camino y GPS'}[r.state]||'No disponible';
       detail.textContent=state+(r.point?' · '+new Date(r.point.observedAt).toLocaleTimeString('es-US',{timeZone:'America/New_York'})+' Boston · precisión ±'+r.point.accuracy+' m':'');
       card.append(line,detail);
-      if(r.point){const b=document.createElement('button');b.type='button';b.textContent='Centrar mapa';b.onclick=()=>{focusDriver=String(r.driverId);renderMap();};card.append(b);}
+      if(r.point){const b=document.createElement('button');b.type='button';b.textContent='Centrar mapa';b.onclick=()=>{focusDriver=String(r.driverId);void refreshPlan();renderMap();};card.append(b);}
       list.append(card);
     }
-    renderMap();
+    if(focusDriver!==null&&!adminRows.some(r=>r.point&&String(r.driverId)===focusDriver))focusDriver=null;
+    void refreshPlan();renderMap();
   }
   const adminVisible=()=>document.visibilityState==='visible'&&!$('admin').hidden&&$('login').hidden;
   async function refreshAdmin(){
@@ -211,16 +260,16 @@
       }
       $('gpsAdminStatus').textContent=r.enabled?'Actualizado '+new Date().toLocaleTimeString('es-US',{timeZone:'America/New_York'})+' Boston':'Piloto desactivado: todavía no se comparte ninguna ubicación.';
       renderDrivers();
-    }catch{if(seq===adminSequence){adminRows=[];$('gpsDriverRows').textContent='No se pudo actualizar el seguimiento.';$('gpsMap').replaceChildren();$('gpsAdminStatus').textContent='Sin conexión; ubicaciones ocultas.';}}
+    }catch{if(seq===adminSequence){adminRows=[];clearPlan();$('gpsDriverRows').textContent='No se pudo actualizar el seguimiento.';$('gpsMap').replaceChildren();$('gpsAdminStatus').textContent='Sin conexión; ubicaciones ocultas.';}}
     finally{adminBusy=false;}
   }
   function init(){
     $('gpsConsent').onchange=drawControl;$('gpsStart').onclick=()=>start(false);$('gpsStop').onclick=()=>stop();
-    $('gpsRefresh').onclick=()=>{adminEnabled=null;void refreshAdmin();};$('gpsFit').onclick=()=>{focusDriver=null;renderMap();};
-    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){pause();adminSequence++;adminRows=[];$('gpsMap').replaceChildren();$('gpsDriverRows').replaceChildren();}else{if(adminEnabled===false)adminEnabled=null;void refreshAdmin();}});
+    $('gpsRefresh').onclick=()=>{adminEnabled=null;void refreshAdmin();};$('gpsFit').onclick=()=>{focusDriver=null;void refreshPlan();renderMap();};
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){pause();adminSequence++;adminRows=[];clearPlan();$('gpsMap').replaceChildren();$('gpsDriverRows').replaceChildren();}else{if(adminEnabled===false)adminEnabled=null;void refreshAdmin();}});
     window.addEventListener('pagehide',event=>{if(event.persisted)pause();else stop();});
     window.addEventListener('resize',()=>{if(adminVisible()&&!$('gpsAdmin').hidden)renderMap();});
-    $('logout').addEventListener('click',()=>{acceptedConsent.clear();stop();config=null;adminSequence++;adminRows=[];$('gpsAdmin').hidden=true;$('gpsMap').replaceChildren();$('gpsDriverRows').replaceChildren();},true);
+    $('logout').addEventListener('click',()=>{acceptedConsent.clear();stop();config=null;adminSequence++;adminRows=[];clearPlan();$('gpsAdmin').hidden=true;$('gpsMap').replaceChildren();$('gpsDriverRows').replaceChildren();},true);
     setInterval(refreshAdmin,15000);
   }
   window.PimentelLiveGps={init,syncTrips,refreshAdmin,prepareAcceptance,depart};
