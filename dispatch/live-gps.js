@@ -1,6 +1,7 @@
 'use strict';
 const express = require('express');
 const crypto = require('node:crypto');
+const {createRouteLookup,itinerary,fingerprint}=require('./live-gps-route');
 
 const CONSENT = 'driver-gps-v2';
 const LEGACY_CONSENT = 'driver-gps-v1';
@@ -17,7 +18,7 @@ function validPosition(p, now) {
     finite(p.observedAt) && p.observedAt <= now + 5000 && p.observedAt >= now - 40_000;
 }
 
-function createLiveGpsRouter({db, requireAdmin, requireDriver, enabled=false, pilotDriverIds='', requireOnDeparture=false, now=Date.now}) {
+function createLiveGpsRouter({db, requireAdmin, requireDriver, enabled=false, pilotDriverIds='', requireOnDeparture=false, now=Date.now, routeLookup=createRouteLookup({now})}) {
   const router = express.Router();
   const allow = new Set(String(pilotDriverIds).split(',').map(x=>id(x.trim())).filter(Boolean));
   const on = enabled === true && allow.size > 0;
@@ -108,10 +109,34 @@ function createLiveGpsRouter({db, requireAdmin, requireDriver, enabled=false, pi
     if(record && record.sessionId===req.sessionID && record.token===req.body?.token)sharing.delete(driverId);
     return res.sendStatus(204);
   });
+  // Planned route only. The driver's precise position is never given to a map provider.
+  router.get('/admin/live-gps/route/:tripId',requireAdmin,wrap(async(req,res)=>{
+    purge();
+    const tripId=id(req.params.tripId);
+    if(!on||!tripId)return reject(res,404,'Route unavailable');
+    const record=[...sharing.values()].find(r=>r.tripId===tripId&&r.point);
+    const hasShare=()=>record&&sharing.get(record.driverId)===record&&allow.has(record.driverId)&&
+      record.point&&now()-record.point.observedAt<SESSION_TTL&&now()-record.lastReceived<SESSION_TTL;
+    if(!hasShare())return reject(res,404,'Route unavailable');
+    async function readPlan(){
+      const result=await db.query(`SELECT t.pickup_address,t.destination_address,t.stops,t.manual_service_type
+        FROM dispatch_trips t JOIN dispatch_drivers d ON d.id=t.driver_id
+        WHERE t.id=$1 AND t.driver_id=$2 AND d.active=TRUE AND ${eligible} LIMIT 1`,[tripId,record.driverId]);
+      if(result.rows.length!==1)return null;
+      try{return itinerary(result.rows[0]);}catch{return null;}
+    }
+    const plan=await readPlan();
+    if(!plan||!hasShare())return res.json({status:'unavailable'});
+    const route=await routeLookup(plan);
+    // Do not reveal a route from an ended, reassigned or edited reservation.
+    const latest=await readPlan();
+    if(!hasShare()||!latest||fingerprint(latest)!==fingerprint(plan))return res.json({status:'unavailable'});
+    return res.json(route);
+  }));
   router.get('/admin/live-gps',requireAdmin,wrap(async(req,res)=>{
     purge();
     if(!on)return res.json({enabled:false,drivers:[]});
-    const q=await db.query(`SELECT d.id AS driver_id,d.display_name,t.id AS trip_id,t.status,t.on_my_way_at
+    const q=await db.query(`SELECT d.id AS driver_id,d.display_name,t.id AS trip_id,t.status,t.on_my_way_at,t.updated_at
       FROM dispatch_drivers d JOIN dispatch_trips t ON t.driver_id=d.id
       WHERE d.active=TRUE AND d.id=ANY($1::bigint[]) AND (${eligible}${requireOnDeparture===true?" OR (t.status='accepted' AND t.on_my_way_at IS NULL)":''})
       ORDER BY d.id,t.id`,[[...allow]]);
@@ -125,7 +150,7 @@ function createLiveGpsRouter({db, requireAdmin, requireDriver, enabled=false, pi
       const point=age!==null && age<SESSION_TTL ? match.point:null;
       return {driverId:row.driver_id,displayName:row.display_name,tripId:row.trip_id,
         state:awaiting?'awaiting-departure':match?.paused?'paused':point?(age<=FRESH_MS?'live':'stale'):(match?'waiting':'not-sharing'),
-        point,receivedAt:point?match.lastReceived:null};
+        point,receivedAt:point?match.lastReceived:null,routeVersion:row.updated_at||null};
     });
     return res.json({enabled:true,drivers});
   }));
