@@ -13,19 +13,70 @@
   const active=trip=>trip.status==='started'||(trip.status==='accepted'&&!!trip.on_my_way_at);
   const visible=()=>document.visibilityState==='visible'&&!$('driver').hidden&&$('login').hidden;
   const status=message=>{$('gpsDriverStatus').textContent=message;};
+  let externalActive=false,externalBusy=false,externalSerial=0,externalTrip=null;
+  const extStatus=message=>{$('gpsTraccarStatus').textContent=message;};
+  function clearExtCode(){
+    $('gpsTraccarSetup').hidden=true;$('gpsTraccarCode').value='';$('gpsTraccarUrl').value='';
+  }
+  function drawExt(){
+    $('gpsTraccar').hidden=!(config?.traccarEnabled&&visible()&&tripId);
+    $('gpsTraccarConsent').disabled=externalActive||externalBusy;
+    $('gpsTraccarStart').disabled=!config?.traccarEnabled||!tripId||!$('gpsTraccarConsent').checked||
+      externalActive||externalBusy;
+    $('gpsTraccarStop').disabled=!externalActive||externalBusy;
+  }
+  async function refreshExt(){
+    if(!config?.traccarEnabled||!visible()||!tripId||externalBusy)return;
+    const gen=externalSerial,selected=tripId;
+    try{
+      const info=await request('/driver/live-gps/traccar/status');
+      if(gen!==externalSerial||selected!==tripId)return;
+      const was=externalActive;externalActive=info.active===true&&String(info.tripId)===tripId;
+      externalTrip=externalActive?tripId:null;
+      if(externalActive)extStatus(info.received?'GPS recibido por despacho. Detén Traccar al finalizar.':'Esperando el primer GPS de Traccar.');
+      else {clearExtCode();if(was){$('gpsTraccarConsent').checked=false;$('gpsTraccarReminder').hidden=false;extStatus('GPS de segundo plano no activo. Detén Traccar.');}}
+      drawControl();
+    }catch{extStatus('No se pudo comprobar el estado. Si deseas detenerlo, detén Traccar directamente.');}
+  }
+  async function startExt(){
+    if(!config?.traccarEnabled||!visible()||!tripId||externalActive||externalBusy||!$('gpsTraccarConsent').checked)return;
+    const gen=++externalSerial,selected=tripId;externalBusy=true;drawControl();
+    try{
+      const r=await request('/driver/live-gps/traccar/start',{tripId:selected,consent:true,consentVersion:'driver-gps-traccar-v1'});
+      if(gen!==externalSerial||selected!==tripId){void request('/driver/live-gps/traccar/stop',{tripId:selected},true).catch(()=>{});return;}
+      // Explicit handover only after server accepted the background session. Old web token cannot revoke it.
+      stop('Modo de prueba en segundo plano autorizado.');externalActive=true;externalTrip=selected;$('gpsTraccarReminder').hidden=true;
+      $('gpsTraccarUrl').value=location.origin+'/dispatch/live-gps/traccar';
+      $('gpsTraccarCode').value=r.deviceId;$('gpsTraccarSetup').hidden=false;
+      extStatus('Código generado. Activa Traccar solo cuando estés estacionado.');
+    }catch(e){extStatus('No se pudo crear el código; vuelve a comprobar el viaje.');}
+    finally{if(gen===externalSerial){externalBusy=false;drawControl();}}
+  }
+  async function stopExt(){
+    if(!externalTrip||externalBusy)return;
+    const gen=++externalSerial,selected=externalTrip;externalBusy=true;drawControl();
+    try{
+      await request('/driver/live-gps/traccar/stop',{tripId:selected},true);
+      if(gen!==externalSerial)return;
+      externalActive=false;externalTrip=null;clearExtCode();$('gpsTraccarConsent').checked=false;$('gpsTraccarReminder').hidden=false;
+      extStatus('Despacho ya no acepta tu GPS. Detén también la app Traccar.');
+    }catch{extStatus('No se confirmó la revocación. Detén Traccar directamente y vuelve a intentar.');}
+    finally{if(gen===externalSerial){externalBusy=false;drawControl();}}
+  }
   function drawControl(){
     $('gpsDriver').hidden=!(config?.enabled&&visible()&&tripId);
     $('gpsDeparturePolicy').hidden=!(config?.requiredDeparture===true&&visible());
     $('gpsDriverHeading').textContent=config?.requiredDeparture?'GPS del viaje':'Compartir GPS con despacho (opcional)';
     // Normal departure has no additional sharing button, only a visible status and stop control.
-    const automaticActive=config?.requiredDeparture&&(started||paused);
+    const automaticActive=config?.requiredDeparture&&(started||paused||externalActive);
     $('gpsConsentLabel').hidden=Boolean(automaticActive);
     $('gpsStart').hidden=Boolean(automaticActive);
     $('gpsStart').textContent=config?.requiredDeparture?'Reanudar GPS':'Compartir ubicación';
     $('gpsTrip').textContent=tripId?'Viaje activo #'+tripId:'';
-    $('gpsConsent').disabled=started||paused;
-    $('gpsStart').disabled=started||paused||!$('gpsConsent').checked||!tripId;
+    $('gpsConsent').disabled=started||paused||externalActive||externalBusy;
+    $('gpsStart').disabled=started||paused||externalActive||externalBusy||!$('gpsConsent').checked||!tripId;
     $('gpsStop').disabled=!started&&!paused;
+    drawExt();
   }
   function stop(message='Ubicación desactivada.'){
     if(tripId)acceptedConsent.delete(tripId);
@@ -64,7 +115,7 @@
     },{enableHighAccuracy:true,maximumAge:0,timeout:15000});
   }
   async function start(resume=false){
-    if(!config?.enabled||!tripId||!visible()||started||!$('gpsConsent').checked)return;
+    if(!config?.enabled||!tripId||!visible()||started||externalActive||externalBusy||!$('gpsConsent').checked)return;
     if(resume&&(!paused||!resumeAuthorized||config.consentVersion!=='driver-gps-v2'))return;
     if(!navigator.geolocation||!window.isSecureContext){status('GPS no disponible en este navegador seguro.');return;}
     const gen=++serial, selected=tripId;started=true;paused=false;drawControl();status(resume?'Reanudando ubicación del viaje...':'Solicitando permiso GPS...');
@@ -122,12 +173,13 @@
     latestTrips=trips;
     const next=trips.find(t=>t.status==='started')||trips.find(active);
     const nextId=next?String(next.id):null;
-    if(nextId!==tripId){stop();tripId=nextId;}
+    if(nextId!==tripId){stop();if(externalActive){extStatus('Viaje terminado. Detén Traccar directamente.');$('gpsTraccarReminder').hidden=false;}externalSerial++;externalActive=false;externalBusy=false;externalTrip=null;clearExtCode();$('gpsTraccarConsent').checked=false;tripId=nextId;}
     for(const id of acceptedConsent)if(!trips.some(t=>String(t.id)===id&&['assigned','accepted','started'].includes(t.status)))acceptedConsent.delete(id);
     if(!config&&visible())try{await ensureConfig();}catch{}
+    if(config?.traccarEnabled&&visible()&&tripId)await refreshExt();
     drawControl();
     // Only this fresh server-validated trip list can resume an opted-in session.
-    if(paused&&resumeAuthorized&&visible()&&tripId)void start(true);
+    if(paused&&resumeAuthorized&&visible()&&tripId&&!externalActive&&!externalBusy)void start(true);
   }
 
   let adminRows=[],mapData=null,mapPending=false,adminBusy=false,adminSequence=0,focusDriver=null,adminEnabled=null;
@@ -236,7 +288,7 @@
       const line=document.createElement('strong');line.textContent=r.displayName+' · Viaje #'+r.tripId;
       const detail=document.createElement('p');
       const state={'live':'🟢 En vivo','stale':'🟠 Sin señal reciente','paused':'🟠 GPS en pausa · última posición, si disponible','waiting':'Esperando GPS','not-sharing':'No comparte ubicación · GPS no confirmado','awaiting-departure':'Aceptó el viaje · esperando En camino y GPS'}[r.state]||'No disponible';
-      detail.textContent=state+(r.point?' · '+new Date(r.point.observedAt).toLocaleTimeString('es-US',{timeZone:'America/New_York'})+' Boston · precisión ±'+r.point.accuracy+' m':'');
+      detail.textContent=state+(r.source==='traccar'?' · segundo plano (Traccar)':'')+(r.point?' · '+new Date(r.point.observedAt).toLocaleTimeString('es-US',{timeZone:'America/New_York'})+' Boston · precisión ±'+r.point.accuracy+' m':'');
       card.append(line,detail);
       if(r.point){const b=document.createElement('button');b.type='button';b.textContent='Centrar mapa';b.onclick=()=>{focusDriver=String(r.driverId);void refreshPlan();renderMap();};card.append(b);}
       list.append(card);
@@ -264,12 +316,13 @@
     finally{adminBusy=false;}
   }
   function init(){
+    $('gpsTraccarConsent').onchange=drawControl;$('gpsTraccarStart').onclick=()=>startExt();$('gpsTraccarStop').onclick=()=>stopExt();
     $('gpsConsent').onchange=drawControl;$('gpsStart').onclick=()=>start(false);$('gpsStop').onclick=()=>stop();
     $('gpsRefresh').onclick=()=>{adminEnabled=null;void refreshAdmin();};$('gpsFit').onclick=()=>{focusDriver=null;void refreshPlan();renderMap();};
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){pause();adminSequence++;adminRows=[];clearPlan();$('gpsMap').replaceChildren();$('gpsDriverRows').replaceChildren();}else{if(adminEnabled===false)adminEnabled=null;void refreshAdmin();}});
     window.addEventListener('pagehide',event=>{if(event.persisted)pause();else stop();});
     window.addEventListener('resize',()=>{if(adminVisible()&&!$('gpsAdmin').hidden)renderMap();});
-    $('logout').addEventListener('click',()=>{acceptedConsent.clear();stop();config=null;adminSequence++;adminRows=[];clearPlan();$('gpsAdmin').hidden=true;$('gpsMap').replaceChildren();$('gpsDriverRows').replaceChildren();},true);
+    $('logout').addEventListener('click',()=>{if(externalActive){$('gpsTraccarReminder').hidden=false;clearExtCode();externalActive=false;externalBusy=false;externalTrip=null;externalSerial++;}acceptedConsent.clear();stop();config=null;adminSequence++;adminRows=[];clearPlan();$('gpsAdmin').hidden=true;$('gpsMap').replaceChildren();$('gpsDriverRows').replaceChildren();},true);
     setInterval(refreshAdmin,15000);
   }
   window.PimentelLiveGps={init,syncTrips,refreshAdmin,prepareAcceptance,depart};
