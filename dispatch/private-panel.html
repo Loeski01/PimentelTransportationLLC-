@@ -110,7 +110,16 @@
 }
 .arrival-sms-control{display:flex;align-items:flex-start;gap:12px;box-sizing:border-box;border:2px solid #edc652;border-radius:10px;padding:14px;background:#151515;cursor:pointer;min-height:52px}.arrival-sms-control input[type=checkbox]{flex:0 0 24px;width:24px!important;height:24px;margin:2px 0 0;accent-color:#edc652}.arrival-sms-control strong{display:block;color:#edc652;font-size:17px}.arrival-sms-control small{display:block;margin-top:4px;line-height:1.4}.arrival-sms-card{margin:10px 0;padding:10px;border:1px solid #777;border-radius:8px}.arrival-sms-card p{margin:0 0 4px}.arrival-sms-card button{min-height:44px}.arrival-sms-card[data-enabled=true] p{color:#92e4a9}
 .gps-row{border:1px solid #625e4b;padding:12px;border-radius:10px;margin-top:10px}.gps-row p{margin:6px 0}.gps-row button{min-height:44px}#gpsDriver,#gpsAdmin{border:1px solid #edc652;border-radius:14px;padding:16px;margin:16px 0;}
-#gpsTraccarSetup a{color:#edc652;font-weight:700;text-decoration:underline}#gpsTraccarSetup button{min-height:44px}#gpsTraccarSetup ol{padding-left:24px}#gpsTraccarSetup li{margin:10px 0}#gpsTraccarCopyStatus{color:#edc652}</style></head><body><main><h1>Pimentel Transportation LLC</h1><p><small>Para instalar en iPhone: abre esta página en Safari, pulsa Compartir y selecciona Añadir a pantalla de inicio.</small></p><p>Panel de despacho — servidor privado. Reservas sujetas a aprobación y asignación manual por el administrador.</p><section id="login"><h2>Acceso</h2><label>Tipo de acceso<select id="role"><option value="admin">Administrador</option><option value="driver">Conductor</option></select></label><label id="driverField" hidden>Número de conductor<input id="driverId" type="number" min="1" autocomplete="off"></label><label id="passwordField">Contraseña de administrador<input id="password" type="password" autocomplete="current-password"></label><label id="pinField" hidden>PIN de cuatro dígitos<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></label><button id="loginBtn">Entrar</button></section><section id="admin" hidden><section id="gpsAdmin" hidden>
+#gpsTraccarSetup a{color:#edc652;font-weight:700;text-decoration:underline}#gpsTraccarSetup button{min-height:44px}#gpsTraccarSetup ol{padding-left:24px}#gpsTraccarSetup li{margin:10px 0}#gpsTraccarCopyStatus{color:#edc652}/* Fold only the two administrative management groups. */
+#admin .admin-fold{margin:14px 0;border:1px solid #8c753b;border-radius:10px;background:#191919;overflow-wrap:anywhere}
+#admin .admin-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;box-sizing:border-box;padding:12px 14px;color:#edc652;font-weight:700;cursor:pointer;list-style:none}
+#admin .admin-fold>summary::-webkit-details-marker{display:none}
+#admin .admin-fold>summary::after{content:"+";font-size:24px;line-height:1;flex:none}
+#admin .admin-fold[open]>summary::after{content:"−"}
+#admin .admin-fold[open]>summary{border-bottom:1px solid #8c753b}
+#admin .admin-fold>summary:focus-visible{outline:3px solid #fff;outline-offset:3px;border-radius:8px}
+#admin .admin-fold-body{padding:4px 14px 14px}
+</style></head><body><main><h1>Pimentel Transportation LLC</h1><p><small>Para instalar en iPhone: abre esta página en Safari, pulsa Compartir y selecciona Añadir a pantalla de inicio.</small></p><p>Panel de despacho — servidor privado. Reservas sujetas a aprobación y asignación manual por el administrador.</p><section id="login"><h2>Acceso</h2><label>Tipo de acceso<select id="role"><option value="admin">Administrador</option><option value="driver">Conductor</option></select></label><label id="driverField" hidden>Número de conductor<input id="driverId" type="number" min="1" autocomplete="off"></label><label id="passwordField">Contraseña de administrador<input id="password" type="password" autocomplete="current-password"></label><label id="pinField" hidden>PIN de cuatro dígitos<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></label><button id="loginBtn">Entrar</button></section><section id="admin" hidden><section id="gpsAdmin" hidden>
 <h2>📍 Conductores en vivo</h2>
 <p>Ubicación voluntaria durante viajes activos. Verde: señal reciente; naranja: GPS pausado o última posición no actualizada.</p>
 <div id="gpsAdminStatus" role="status"></div>
@@ -118,9 +127,10 @@
 <small id="gpsMapStatus"></small>
 <div><button id="gpsFit" type="button">Ver todos</button> <button id="gpsRefresh" type="button">Actualizar mapa</button></div>
 <div id="gpsDriverRows"></div>
-</section><p><a href="/booking-admin" style="display:inline-block;background:#edc652;color:#171717;padding:14px 18px;border-radius:8px;font-weight:700;text-decoration:none">Ver reservas del website · Enviar a despacho</a></p><h2>Pantallas de pasajeros</h2>
+</section><p><a href="/booking-admin" style="display:inline-block;background:#edc652;color:#171717;padding:14px 18px;border-radius:8px;font-weight:700;text-decoration:none">Ver reservas del website · Enviar a despacho</a></p><details id="adminPassengerScreensFold" class="admin-fold"><summary>Pantallas de pasajeros · Suburban</summary><div class="admin-fold-body">
 <div id="passengerScreens"></div>
 <p><a href="/admin/passenger-vip" style="color:#edc652">Administrar Pimentel VIP Entertainment</a></p>
+</div></details>
 <button id="refreshScreens" type="button">Actualizar pantallas y valoraciones</button>
 <p id="screenStatus" role="status"></p>
 <h3>Valoraciones recientes</h3>
@@ -175,7 +185,7 @@
   <button id="create" type="submit">Crear viaje pendiente</button>
   <p id="createTripStatus" role="status" aria-live="polite"></p>
 </form>
-<h2>Nuevo conductor</h2><label>Nombre<input id="newDriverName" maxlength="100"></label><label>PIN (4 números)<input id="newDriverPin" type="password" inputmode="numeric" maxlength="4"></label><button id="addDriver">Registrar conductor</button><div id="driversList"></div><details id="driverReminderAdmin" hidden><summary>Recordatorios SMS para conductores</summary><div id="driverReminderRows"></div></details><h2>Notificaciones de conductores</h2><div id="adminNotifications" aria-live="polite"></div><details id="archivedAdminNotifications"><summary>Ver avisos archivados</summary><p><small>Historial guardado en este dispositivo y navegador.</small></p><div id="archivedAdminNotificationsList"></div></details><h2>Viajes</h2><button id="refreshAdmin">Actualizar</button><button id="deleteCompleted">Limpiar pantalla</button><button id="showHistory">Ver historial oculto</button><div id="history" hidden></div><div id="trips"></div></section><section id="driver" hidden><p id="gpsDeparturePolicy" hidden>GPS del servicio: al aceptar un viaje te comprometes a compartir la ubicación desde «En camino» hasta «Finalizar viaje». El GPS se activará con ese botón; no tendrás que pulsar otro. Si no hay señal, avisa a despacho estando estacionado.</p><section id="gpsDriver" hidden>
+<details id="adminDriversFold" class="admin-fold"><summary>Administrar conductores</summary><div class="admin-fold-body"><h2>Nuevo conductor</h2><label>Nombre<input id="newDriverName" maxlength="100"></label><label>PIN (4 números)<input id="newDriverPin" type="password" inputmode="numeric" maxlength="4"></label><button id="addDriver">Registrar conductor</button><div id="driversList"></div><details id="driverReminderAdmin" hidden><summary>Recordatorios SMS para conductores</summary><div id="driverReminderRows"></div></details></div></details><h2>Notificaciones de conductores</h2><div id="adminNotifications" aria-live="polite"></div><details id="archivedAdminNotifications"><summary>Ver avisos archivados</summary><p><small>Historial guardado en este dispositivo y navegador.</small></p><div id="archivedAdminNotificationsList"></div></details><h2>Viajes</h2><button id="refreshAdmin">Actualizar</button><button id="deleteCompleted">Limpiar pantalla</button><button id="showHistory">Ver historial oculto</button><div id="history" hidden></div><div id="trips"></div></section><section id="driver" hidden><p id="gpsDeparturePolicy" hidden>GPS del servicio: al aceptar un viaje te comprometes a compartir la ubicación desde «En camino» hasta «Finalizar viaje». El GPS se activará con ese botón; no tendrás que pulsar otro. Si no hay señal, avisa a despacho estando estacionado.</p><section id="gpsDriver" hidden>
 <h2 id="gpsDriverHeading">Compartir GPS con despacho (opcional)</h2>
 <p id="gpsTrip"></p>
 <p>Solo el administrador verá tu última ubicación durante el viaje activo. No se guarda historial y puedes detenerla en cualquier momento. El GPS se pausa al bloquear el teléfono o cambiar de app; el despacho podrá ver la última posición marcada como pausada por un máximo de dos minutos. Si ya compartiste durante este viaje, se reanuda al volver a la app abierta en la misma sesión. Al cerrar sesión, terminar el viaje o pulsar Dejar de compartir, se detiene. No manipules el teléfono al conducir.</p>
@@ -1180,7 +1190,7 @@ async function loadScreens() {
    el('passengerScreens').append(card);
   }
   screenStatus.textContent = '';
-  if (location.hash === '#passengerScreens') el('passengerScreens').scrollIntoView();
+  if (location.hash === '#passengerScreens') { el('adminPassengerScreensFold').open = true; el('passengerScreens').scrollIntoView(); }
  } catch {
   screenStatus.textContent = 'No se pudieron consultar las pantallas.';
  }
